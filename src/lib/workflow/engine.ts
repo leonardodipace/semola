@@ -260,7 +260,7 @@ const advance = async <TInput, TResult>(
           );
           throw new Paused();
         },
-        sleep: async (ms) => {
+        sleep: async (ms, options) => {
           const delayError = invalidSleepDelay(ms);
 
           if (delayError) throw delayError;
@@ -282,13 +282,19 @@ const advance = async <TInput, TResult>(
           // The first lease holder past fireAt records TimerFired, so the
           // timer stays fired whatever later replicas' clocks say.
           if (state?.status === "started") {
-            decision =
-              now < state.fireAt
-                ? { type: "waiting", until: state.fireAt }
-                : {
-                    type: "record",
-                    events: [{ type: "TimerFired", timerId, timestamp: now }],
-                  };
+            if (now < state.fireAt) {
+              decision = {
+                type: "waiting",
+                until: state.fireAt,
+                releaseSlot: options?.releaseSlot,
+              };
+            } else {
+              decision = {
+                type: "record",
+                events: [{ type: "TimerFired", timerId, timestamp: now }],
+              };
+            }
+
             throw new Paused();
           }
 
@@ -569,8 +575,15 @@ export class WorkflowEngine<TInput, TResult> {
     });
 
   // Commits the next due time; it stays in place when the lease is released.
-  private async waitUntil(executionId: string, run: LeaseRun, until: number) {
-    if (!(await this.commitRun(executionId, run, { dueAt: until }))) {
+  private async waitUntil(
+    executionId: string,
+    run: LeaseRun,
+    until: number,
+    releaseSlot?: boolean,
+  ) {
+    if (
+      !(await this.commitRun(executionId, run, { dueAt: until, releaseSlot }))
+    ) {
       return false;
     }
 
@@ -657,7 +670,11 @@ export class WorkflowEngine<TInput, TResult> {
       const { decision } = replay;
 
       if (decision.type === "waiting") {
-        if (!(await this.waitUntil(executionId, run, decision.until))) return;
+        const { until, releaseSlot } = decision;
+
+        if (!(await this.waitUntil(executionId, run, until, releaseSlot))) {
+          return;
+        }
 
         // A cancel reported by that commit is handled now, not at wake-up.
         if (!run.cancelRequested) return;

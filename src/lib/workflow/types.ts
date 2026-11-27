@@ -70,7 +70,13 @@ export type WorkflowHandlerContext<TInput> = {
     handler: StepHandler<TInput, TStep>,
     options?: StepOptions<TInput, TStep>,
   ) => Promise<TStep>;
-  sleep: (ms: number) => Promise<void>;
+  sleep: (ms: number, options?: WorkflowSleepOptions) => Promise<void>;
+};
+
+export type WorkflowSleepOptions = {
+  // Frees the capacity slot until the timer is due; the execution is
+  // admitted again (and may queue behind others) before it continues.
+  releaseSlot?: boolean;
 };
 
 export type WorkflowStepErrorRecord = {
@@ -388,7 +394,7 @@ export type WorkflowDecision =
       handler: StepHandler<unknown, unknown>;
     }
   | { type: "record"; events: HistoryEvent[] }
-  | { type: "waiting"; until: number }
+  | { type: "waiting"; until: number; releaseSlot?: boolean }
   | { type: "complete"; result: string; events: HistoryEvent[] }
   | { type: "fail"; error: WorkflowFailure; events: HistoryEvent[] }
   | { type: "cancel"; events: HistoryEvent[] };
@@ -535,6 +541,9 @@ export type CommitInput = {
   // With dueAt, keeps a held capacity slot until dueAt + slotTtlMs, so a
   // crash before releaseLease still holds the slot through the wait.
   slotTtlMs?: number;
+  // With dueAt, frees the capacity slot until the next claim, unless a cancel
+  // is pending (then the slot is kept so the unwind runs in the same run).
+  releaseSlot?: boolean;
   // Present only for terminal transitions: leave the due set + retention.
   retention?: CommitRetention;
 };

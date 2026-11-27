@@ -83,7 +83,8 @@ return 1
 // Releases the lease and lowers (never raises) the due score, so a cancel
 // that lowered it after the last commit is kept. A held capacity slot is kept
 // until the slot expiry (due + lockTTL), so a sleeping execution keeps it with
-// nobody refreshing it.
+// nobody refreshing it. ZADD XX never re-adds a slot, so a slot freed by a
+// COMMIT with the release flag stays freed.
 export const RELEASE_LEASE = `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return 0
@@ -117,13 +118,16 @@ return 1
 
 // KEYS: lease, history, meta, due, terminal, capacity
 // ARGV: token, executionId, event count n, due, ttlMs, trackedAt,
-//       slot expiry, n event payloads, meta field/value pairs...
+//       slot expiry, release flag, n event payloads, meta field/value pairs...
 // Lease-fenced write of history events + meta fields. due "" leaves the due
 // score, a number sets it (and a held slot's expiry, unless slot expiry is
 // ""), "done" marks a terminal transition: leave the due set and the
 // capacity key and apply retention (ttlMs "" keeps keys, "0" unlinks
 // meta/history/lease, otherwise PEXPIREs meta + history; trackedAt "" skips
 // the retentionMax zset).
+// Release flag "1" with a numeric due frees the slot instead of extending
+// it, unless a cancel is pending: then the slot is kept, so the caller can
+// unwind in the same run.
 // Returns 0 when the lease is not held, 2 when committed and meta carries a
 // cancel request, 1 when committed otherwise.
 export const COMMIT = `
@@ -132,12 +136,12 @@ if redis.call('GET', KEYS[1]) ~= ARGV[1] then
 end
 
 local n = tonumber(ARGV[3])
-for i = 8, 7 + n do
+for i = 9, 8 + n do
   redis.call('RPUSH', KEYS[2], ARGV[i])
 end
 
-if #ARGV > 7 + n then
-  redis.call('HSET', KEYS[3], unpack(ARGV, 8 + n))
+if #ARGV > 8 + n then
+  redis.call('HSET', KEYS[3], unpack(ARGV, 9 + n))
 end
 
 local r = 1
@@ -152,7 +156,9 @@ end
 
 if ARGV[4] ~= 'done' then
   redis.call('ZADD', KEYS[4], 'XX', ARGV[4], ARGV[2])
-  if ARGV[7] ~= '' then
+  if ARGV[8] == '1' and r == 1 then
+    redis.call('ZREM', KEYS[6], ARGV[2])
+  elseif ARGV[7] ~= '' then
     redis.call('ZADD', KEYS[6], 'XX', ARGV[7], ARGV[2])
   end
   return r
@@ -290,10 +296,13 @@ export class WorkflowStore {
     let ttl = "";
     let trackedAt = "";
     let slotExpiry = "";
+    let releaseFlag = "";
 
     if (dueAt !== undefined) {
       if (slotTtlMs !== undefined) slotExpiry = String(dueAt + slotTtlMs);
     }
+
+    if (input.releaseSlot) releaseFlag = "1";
 
     if (retention) {
       due = "done";
@@ -328,6 +337,7 @@ export class WorkflowStore {
         ttl,
         trackedAt,
         slotExpiry,
+        releaseFlag,
         ...payloads,
         ...metaEntries(fields),
       ]),
