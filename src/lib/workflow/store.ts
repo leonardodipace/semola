@@ -83,8 +83,7 @@ return 1
 // Releases the lease and lowers (never raises) the due score, so a cancel
 // that lowered it after the last commit is kept. A held capacity slot is kept
 // until the slot expiry (due + lockTTL), so a sleeping execution keeps it with
-// nobody refreshing it. ZADD XX never re-adds a slot, so a slot freed by a
-// COMMIT with the release flag stays freed.
+// nobody refreshing it.
 export const RELEASE_LEASE = `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return 0
@@ -125,9 +124,10 @@ return 1
 // capacity key and apply retention (ttlMs "" keeps keys, "0" unlinks
 // meta/history/lease, otherwise PEXPIREs meta + history; trackedAt "" skips
 // the retentionMax zset).
-// Release flag "1" with a numeric due frees the slot instead of extending
+// Release flag "true" with a numeric due frees the slot instead of extending
 // it, unless a cancel is pending: then the slot is kept, so the caller can
-// unwind in the same run.
+// unwind in the same run. Heartbeat and release only touch a held slot
+// (ZADD XX), so a freed slot stays freed until the next acquire.
 // Returns 0 when the lease is not held, 2 when committed and meta carries a
 // cancel request, 1 when committed otherwise.
 export const COMMIT = `
@@ -156,7 +156,7 @@ end
 
 if ARGV[4] ~= 'done' then
   redis.call('ZADD', KEYS[4], 'XX', ARGV[4], ARGV[2])
-  if ARGV[8] == '1' and r == 1 then
+  if ARGV[8] == 'true' and r == 1 then
     redis.call('ZREM', KEYS[6], ARGV[2])
   elseif ARGV[7] ~= '' then
     redis.call('ZADD', KEYS[6], 'XX', ARGV[7], ARGV[2])
@@ -288,7 +288,13 @@ export class WorkflowStore {
 
   public async commit(input: CommitInput): Promise<CommitResult> {
     const { executionId, leaseToken, events = [], fields = {} } = input;
-    const { retention, dueAt, capacityKey = "*", slotTtlMs } = input;
+    const {
+      retention,
+      dueAt,
+      capacityKey = "*",
+      slotTtlMs,
+      releaseSlot,
+    } = input;
     const payloads = events.map((event) =>
       toJson(event, `history event for ${executionId}`),
     );
@@ -296,13 +302,10 @@ export class WorkflowStore {
     let ttl = "";
     let trackedAt = "";
     let slotExpiry = "";
-    let releaseFlag = "";
 
     if (dueAt !== undefined) {
       if (slotTtlMs !== undefined) slotExpiry = String(dueAt + slotTtlMs);
     }
-
-    if (input.releaseSlot) releaseFlag = "1";
 
     if (retention) {
       due = "done";
@@ -337,7 +340,7 @@ export class WorkflowStore {
         ttl,
         trackedAt,
         slotExpiry,
-        releaseFlag,
+        String(releaseSlot === true),
         ...payloads,
         ...metaEntries(fields),
       ]),

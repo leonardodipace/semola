@@ -404,6 +404,8 @@ export type TerminalDecision = Extract<
   { type: "fail" | "cancel" }
 >;
 
+export type WaitingDecision = Extract<WorkflowDecision, { type: "waiting" }>;
+
 export type NextStepTarget = {
   stepId: string;
   stepName: string;

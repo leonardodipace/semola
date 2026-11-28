@@ -356,7 +356,7 @@ await deploy.start({ envId: "production" });
 await deploy.start({ envId: "staging" }, { partitionKey: "shared" });
 ```
 
-Different keys do not share the cap. Same-key executions are limited to `concurrency` across all replicas, not counting executions in a `sleep` that uses `releaseSlot`. Each process also runs at most `concurrency` handlers at a time, whatever the number of keys, so cross-key parallelism comes from running more replicas (or raising `concurrency`).
+Different keys do not share the cap. Same-key executions are limited to `concurrency` across all replicas. Each process also runs at most `concurrency` handlers at a time, whatever the number of keys, so cross-key parallelism comes from running more replicas (or raising `concurrency`).
 
 A durable `sleep` keeps the execution's slot by default. For long waits where the execution does no work, pass `releaseSlot: true` to free the slot until the timer is due:
 
@@ -377,7 +377,7 @@ const copyTemplate = defineWorkflow<{ envId: string; jobId: string }, void>({
 });
 ```
 
-When the timer is due, the execution must get a slot again before it continues. A woken sleeper has no priority over other executions and may queue behind them. Steps between released sleeps, like `check-job` above, run under the cap. While the key is full the sleep interval is a minimum, not a schedule. Each iteration of a polling loop adds events to the execution's history, which is replayed on every wake, so pick an interval that fits how long the wait can last.
+When the timer is due, the execution must get a slot again before it continues, with no priority over other executions, so while the key is full the sleep interval is a minimum, not a schedule. Each iteration of a polling loop adds events to the execution's history, which is replayed on every wake, so pick an interval that fits how long the wait can last.
 
 ### Keep terminal history
 
@@ -412,7 +412,7 @@ await onboard.stop();
 
 - `input`, `executionId`, `signal`
 - `step(name, handler, options?)` - durable side effect; handler gets `{ input, signal, fail }`. `options.compensate` undoes a started step on failure or cancel; it gets `{ input, completed, result, signal, fail }` (`result` only when `completed`). Forward `signal` is aborted only by `stop()` or a lost lease. Compensate `signal` is never aborted, so cleanup can finish.
-- `sleep(ms, options?)` - durable timer (survives replay and restarts). It counts as fired once a lease holder sees its fire time pass and records `TimerFired`; it stays fired after that, even if replica clocks disagree. By default the execution keeps its capacity slot while it sleeps. `options.releaseSlot: true` (`WorkflowSleepOptions`) frees the slot until the timer is due; the execution is admitted again before it continues and may queue behind others. Use it for long waits where the execution does no work.
+- `sleep(ms, options?)` - durable timer (survives replay and restarts). It counts as fired once a lease holder sees its fire time pass and records `TimerFired`; it stays fired after that, even if replica clocks disagree. By default the execution keeps its capacity slot while it sleeps; `options.releaseSlot: true` (`WorkflowSleepOptions`) frees it until the timer is due (see [Limit concurrency by partition](#limit-concurrency-by-partition)).
 
 `fail(error)` inside a step marks a non-retryable failure and passes that `Error` to `onError`. Same inside `compensate`. History and status store the failure's `name` and message. `throw new NonRetryableStepError(...)` remains non-retryable without going through `fail`.
 
@@ -428,7 +428,7 @@ await onboard.stop();
 - **`retentionTTL`** - how long terminal executions (`completed` / `failed` / `cancelled`) stay in Redis, in ms (default: 86400000, 24h). `Infinity` keeps them forever. Any other value must be a non-negative number. `0` unlinks immediately after terminal. Pending, running, and compensating keys are never expired. Failed executions can be `resume`d only while they still exist. Retention is applied when the execution becomes terminal, using the replica's settings at that moment; changing `retentionTTL` later does not touch executions that are already terminal.
 - **`retentionMax`** - optional cap on terminal executions per workflow name. Must be a positive integer. Oldest are `UNLINK`ed when the cap is exceeded. Works with or without a finite `retentionTTL`.
 - **`concurrency`** - max running or waiting executions per capacity key across replicas (default: 1), and the number of handlers one process runs at a time. A `sleep` with `releaseSlot` does not count while it waits. Without `partitionBy`, all executions share one pool (key `*`). With `partitionBy`, each key has its own pool of size `concurrency` (no global cap). Each replica admits against its own `concurrency`, so if replicas disagree the effective cap is the max.
-- **`partitionBy`** - `(input) => string` for per-key concurrency across replicas. Empty keys throw. Cap applies for the whole execution, including durable waits, unless the sleep uses `releaseSlot`. Replaces the global `concurrency` cap. The key `*` is reserved for the unpartitioned pool.
+- **`partitionBy`** - `(input) => string` for per-key concurrency across replicas. Empty keys throw. Replaces the global `concurrency` cap. The key `*` is reserved for the unpartitioned pool.
 - **`pollInterval`** - idle poll backoff ms (default: 100)
 - **`errors`** - error classes `startSync` rebuilds failures into, matched by `name` (see [Fail without retrying](#fail-without-retrying)). A class without its own `name`, one that cannot be constructed without arguments, or two classes with the same `name` throws `WorkflowStoreError`
 

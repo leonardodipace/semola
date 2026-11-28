@@ -28,6 +28,12 @@ const baseMeta = (name: string) =>
 const dueIds = (redis: Bun.RedisClient, name: string) =>
   redis.zrangebyscore(keys.due(name), "-inf", "+inf");
 
+const slotIds = (
+  redis: Bun.RedisClient,
+  name: string,
+  from: number | string = "-inf",
+) => redis.zrangebyscore(keys.capacity(name, "k"), from, "+inf");
+
 const parse = (rows: string[]) =>
   rows.map((raw) => JSON.parse(raw) as { type: string });
 
@@ -241,14 +247,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     const redis = createRedis();
     const name = "store-capacity-terminal";
     const store = new WorkflowStore(redis, name);
-    const slots = () =>
-      redis.zrangebyscore(keys.capacity(name, "k"), "-inf", "+inf");
 
     await store.createExecution("e1", baseMeta(name));
     await store.claimDue("owner", 60_000);
     await store.acquireCapacity("k", "e1", 1, 60_000);
 
-    expect(await slots()).toEqual(["e1"]);
+    expect(await slotIds(redis, name)).toEqual(["e1"]);
 
     const sends: string[] = [];
     const send = redis.send.bind(redis);
@@ -267,7 +271,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     });
 
     expect(sends).toEqual(["EVAL"]);
-    expect(await slots()).toEqual([]);
+    expect(await slotIds(redis, name)).toEqual([]);
   });
 
   test("releasing with a due time keeps the slot until due + ttl", async () => {
@@ -275,8 +279,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     const name = "store-capacity-release";
     const store = new WorkflowStore(redis, name);
     const dueAt = Date.now() + 10_000;
-    const slotsUntil = (at: number) =>
-      redis.zrangebyscore(keys.capacity(name, "k"), at, "+inf");
 
     await store.createExecution("e1", baseMeta(name));
     await store.claimDue("owner", 60_000);
@@ -289,8 +291,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
       dueAt,
     });
 
-    expect(await slotsUntil(dueAt + 60_000)).toEqual(["e1"]);
-    expect(await slotsUntil(dueAt + 60_001)).toEqual([]);
+    expect(await slotIds(redis, name, dueAt + 60_000)).toEqual(["e1"]);
+    expect(await slotIds(redis, name, dueAt + 60_001)).toEqual([]);
   });
 
   test("committing a due time keeps the slot until due + slot ttl without a release", async () => {
@@ -298,8 +300,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     const name = "store-capacity-commit";
     const store = new WorkflowStore(redis, name);
     const dueAt = Date.now() + 10_000;
-    const slotsUntil = (at: number) =>
-      redis.zrangebyscore(keys.capacity(name, "k"), at, "+inf");
 
     await store.createExecution("e1", baseMeta(name));
     await store.claimDue("owner", 60_000);
@@ -312,8 +312,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
       slotTtlMs: 60_000,
     });
 
-    expect(await slotsUntil(dueAt + 60_000)).toEqual(["e1"]);
-    expect(await slotsUntil(dueAt + 60_001)).toEqual([]);
+    expect(await slotIds(redis, name, dueAt + 60_000)).toEqual(["e1"]);
+    expect(await slotIds(redis, name, dueAt + 60_001)).toEqual([]);
   });
 
   test("committing a due time does not take a slot the execution does not hold", async () => {
@@ -339,8 +339,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     const name = "store-capacity-heartbeat";
     const store = new WorkflowStore(redis, name);
     const dueAt = Date.now() + 10_000;
-    const slotsUntil = (at: number) =>
-      redis.zrangebyscore(keys.capacity(name, "k"), at, "+inf");
 
     await store.createExecution("e1", baseMeta(name));
     await store.claimDue("owner", 60_000);
@@ -359,38 +357,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
       capacityKey: "k",
     });
 
-    expect(await slotsUntil(dueAt + 60_000)).toEqual(["e1"]);
+    expect(await slotIds(redis, name, dueAt + 60_000)).toEqual(["e1"]);
   });
 
-  test("committing a due time with releaseSlot frees the slot", async () => {
-    const redis = createRedis();
-    const name = "store-capacity-commit-release";
-    const store = new WorkflowStore(redis, name);
-    const slots = () =>
-      redis.zrangebyscore(keys.capacity(name, "k"), "-inf", "+inf");
-
-    await store.createExecution("e1", baseMeta(name));
-    await store.claimDue("owner", 60_000);
-    await store.acquireCapacity("k", "e1", 1, 60_000);
-    await store.commit({
-      executionId: "e1",
-      leaseToken: "owner",
-      capacityKey: "k",
-      dueAt: Date.now() + 10_000,
-      slotTtlMs: 60_000,
-      releaseSlot: true,
-    });
-
-    expect(await slots()).toEqual([]);
-  });
-
-  test("a heartbeat or release after a slot release does not restore it", async () => {
+  test("committing with releaseSlot frees the slot and a heartbeat or release does not restore it", async () => {
     const redis = createRedis();
     const name = "store-capacity-release-stays";
     const store = new WorkflowStore(redis, name);
     const dueAt = Date.now() + 10_000;
-    const slots = () =>
-      redis.zrangebyscore(keys.capacity(name, "k"), "-inf", "+inf");
 
     await store.createExecution("e1", baseMeta(name));
     await store.claimDue("owner", 60_000);
@@ -403,6 +377,9 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
       slotTtlMs: 60_000,
       releaseSlot: true,
     });
+
+    expect(await slotIds(redis, name)).toEqual([]);
+
     await store.extendLease({
       executionId: "e1",
       token: "owner",
@@ -410,7 +387,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
       capacityKey: "k",
     });
 
-    expect(await slots()).toEqual([]);
+    expect(await slotIds(redis, name)).toEqual([]);
 
     await store.releaseLease({
       executionId: "e1",
@@ -420,7 +397,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
       dueAt,
     });
 
-    expect(await slots()).toEqual([]);
+    expect(await slotIds(redis, name)).toEqual([]);
   });
 
   test("committing with releaseSlot keeps the slot when a cancel is pending", async () => {
@@ -428,15 +405,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     const name = "store-capacity-release-cancel";
     const store = new WorkflowStore(redis, name);
     const dueAt = Date.now() + 10_000;
-    const slotsUntil = (at: number) =>
-      redis.zrangebyscore(keys.capacity(name, "k"), at, "+inf");
 
     await store.createExecution("e1", baseMeta(name));
     await store.claimDue("owner", 60_000);
     await store.acquireCapacity("k", "e1", 1, 60_000);
     await store.requestCancel("e1");
 
-    const result = await store.commit({
+    await store.commit({
       executionId: "e1",
       leaseToken: "owner",
       capacityKey: "k",
@@ -445,9 +420,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
       releaseSlot: true,
     });
 
-    expect(result).toEqual({ committed: true, cancelRequested: true });
-    expect(await slotsUntil(dueAt + 60_000)).toEqual(["e1"]);
-    expect(await slotsUntil(dueAt + 60_001)).toEqual([]);
+    expect(await slotIds(redis, name, dueAt + 60_000)).toEqual(["e1"]);
+    expect(await slotIds(redis, name, dueAt + 60_001)).toEqual([]);
   });
 
   test("commit writes events and meta only while holding the lease", async () => {

@@ -37,6 +37,7 @@ import type {
   StepHandler,
   StepState,
   TerminalDecision,
+  WaitingDecision,
   WorkflowDecision,
   WorkflowFailContext,
   WorkflowFailure,
@@ -260,7 +261,7 @@ const advance = async <TInput, TResult>(
           );
           throw new Paused();
         },
-        sleep: async (ms, options) => {
+        sleep: async (ms, sleepOptions) => {
           const delayError = invalidSleepDelay(ms);
 
           if (delayError) throw delayError;
@@ -286,7 +287,7 @@ const advance = async <TInput, TResult>(
               decision = {
                 type: "waiting",
                 until: state.fireAt,
-                releaseSlot: options?.releaseSlot,
+                releaseSlot: sleepOptions?.releaseSlot,
               };
             } else {
               decision = {
@@ -578,14 +579,15 @@ export class WorkflowEngine<TInput, TResult> {
   private async waitUntil(
     executionId: string,
     run: LeaseRun,
-    until: number,
-    releaseSlot?: boolean,
+    wait: WaitingDecision,
   ) {
-    if (
-      !(await this.commitRun(executionId, run, { dueAt: until, releaseSlot }))
-    ) {
-      return false;
-    }
+    const { until, releaseSlot } = wait;
+    const committed = await this.commitRun(executionId, run, {
+      dueAt: until,
+      releaseSlot,
+    });
+
+    if (!committed) return false;
 
     run.dueAt = until;
     return true;
@@ -670,11 +672,7 @@ export class WorkflowEngine<TInput, TResult> {
       const { decision } = replay;
 
       if (decision.type === "waiting") {
-        const { until, releaseSlot } = decision;
-
-        if (!(await this.waitUntil(executionId, run, until, releaseSlot))) {
-          return;
-        }
+        if (!(await this.waitUntil(executionId, run, decision))) return;
 
         // A cancel reported by that commit is handled now, not at wake-up.
         if (!run.cancelRequested) return;
@@ -976,7 +974,7 @@ export class WorkflowEngine<TInput, TResult> {
       );
 
       if (next.type === "waiting") {
-        await this.waitUntil(executionId, run, next.until);
+        await this.waitUntil(executionId, run, next);
         return false;
       }
 
