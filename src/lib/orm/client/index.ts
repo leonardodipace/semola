@@ -2,7 +2,6 @@ import { OrmError } from "../errors.js";
 import { fromBunSql, UNSUPPORTED_CLIENT_MESSAGE } from "./bun-sql.js";
 import type { OrmClientInput } from "./types.js";
 
-// Bun.SQL is a callable function; wrapped clients are plain objects.
 const isClientLike = (client: unknown) => {
   if (typeof client === "function") return true;
   if (typeof client !== "object") return false;

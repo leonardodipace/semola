@@ -86,7 +86,7 @@ Ask the user to approve. Do not implement until they do. If they change it, upda
 ## 3. Implement
 
 1. Bugs: reproduce first with a failing test in the colocated `*.test.ts`. Features: a failing test per acceptance item.
-2. Write the smallest change that passes, matching the nearest precedent and `AGENTS.md` style.
+2. Write the smallest change that passes, matching the nearest precedent and `AGENTS.md` style. No comments unless the code cannot be made clear by naming; then one line at most, saying why, not what.
 3. Update docs per `AGENTS.md` Documentation.
 4. Green gates: `bun test src/lib/<module>` (plus modules whose callers changed), then `bun check`. Outside `src/lib` (docs site, CI, skills): `bun check` plus whatever runs that surface (example: build `apps/docs`), and the adversary and QA target that surface instead of a module.
 
@@ -135,7 +135,7 @@ Report: what you ran, what broke, where the docs, the plan's API preview, and re
 
 ```text
 Read-only. Assume the change is too big. Read every changed line fresh, including tests, against AGENTS.md "Code Style" and the two nearest sibling modules.
-Flag: lines, branches, files, types, or tests that can be deleted with the plan still met; helpers with one call site; pass-through wrappers; duplicated responsibility (a caller or the platform already does it); frameworks for two or three variants; defensive checks siblings do not have; redundant or duplicate tests; drift from sibling style.
+Flag: lines, branches, files, types, or tests that can be deleted with the plan still met; helpers with one call site; pass-through wrappers; duplicated responsibility (a caller or the platform already does it); frameworks for two or three variants; defensive checks siblings do not have; redundant or duplicate tests; drift from sibling style; comments (code and tests) that restate the code, explain what instead of why, or run longer than one line.
 Then answer: is the overall design over-engineered? If yes, describe the smaller design from first principles, as if no code existed, and how many lines it saves.
 ```
 

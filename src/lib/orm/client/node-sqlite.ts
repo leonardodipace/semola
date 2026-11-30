@@ -1,3 +1,4 @@
+import { OrmError } from "../errors.js";
 import { splitStatements } from "../migrations/sql.js";
 import { runStatementTransaction } from "./transaction.js";
 import type {
@@ -6,7 +7,6 @@ import type {
   SqlTransactionFn,
 } from "./types.js";
 
-// node:sqlite rejects booleans and undefined as parameters.
 const toSqliteParam = (value: unknown) => {
   if (value === true) return 1;
   if (value === false) return 0;
@@ -23,19 +23,22 @@ const isMultiStatement = (text: string) => {
 
 export const fromNodeSqlite = (db: NodeSqliteDatabase) => {
   const unsafe = async (text: string, params: unknown[] = []) => {
-    // prepare() silently runs only the first statement; exec() runs them all
-    // but cannot bind parameters.
-    if (params.length === 0) {
-      if (isMultiStatement(text)) {
-        db.exec(text);
-
-        return [];
+    // prepare() runs only the first statement; exec() runs all but cannot bind params.
+    if (isMultiStatement(text)) {
+      if (params.length > 0) {
+        throw new OrmError(
+          "node:sqlite cannot bind parameters to multiple statements",
+        );
       }
+
+      db.exec(text);
+
+      return [];
     }
 
     const rows = db.prepare(text).all(...params.map(toSqliteParam));
 
-    // node:sqlite rows have a null prototype; match the other drivers.
+    // node:sqlite rows have a null prototype.
     return rows.map((row) => ({ ...row }));
   };
 

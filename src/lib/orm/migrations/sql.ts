@@ -415,15 +415,20 @@ const skipQuoted = (source: string, start: number, quote: string) => {
   return source.length - 1;
 };
 
+const BLOCK_COMMENT = /\/\*[\s\S]*?(\*\/|$)/g;
+
 const isSqlStatement = (text: string) => {
-  return text.split("\n").some((line) => {
-    const trimmed = line.trim();
+  return text
+    .replace(BLOCK_COMMENT, "")
+    .split("\n")
+    .some((line) => {
+      const trimmed = line.trim();
 
-    if (!trimmed) return false;
-    if (trimmed.startsWith("--")) return false;
+      if (!trimmed) return false;
+      if (trimmed.startsWith("--")) return false;
 
-    return true;
-  });
+      return true;
+    });
 };
 
 export const splitStatements = (sqlText: string) => {

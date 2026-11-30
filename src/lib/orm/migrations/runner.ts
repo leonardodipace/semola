@@ -102,8 +102,7 @@ const hasCurrentHistoryTable = async (sql: SqlClient) => {
 };
 
 const ensureHistoryTable = async (sql: SqlClient) => {
-  // Skip DDL once the table is current: IF NOT EXISTS still raises a NOTICE
-  // that postgres.js prints by default.
+  // IF NOT EXISTS still raises a NOTICE that postgres.js prints.
   if (await hasCurrentHistoryTable(sql)) return;
 
   await sql.unsafe(`

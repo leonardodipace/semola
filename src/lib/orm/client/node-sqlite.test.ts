@@ -79,4 +79,28 @@ describe("fromNodeSqlite", () => {
 
     await sql.close();
   });
+
+  test("keeps a statement with a trailing block comment on the prepared path", async () => {
+    const sql = await openDb();
+
+    expect(await sql.unsafe("SELECT 1 AS one; /* done */")).toEqual([
+      { one: 1 },
+    ]);
+
+    await sql.close();
+  });
+
+  test("rejects parameters on multi-statement text before writing", async () => {
+    const sql = await openDb();
+
+    const run = sql.unsafe(
+      "INSERT INTO t VALUES (?, 'a'); INSERT INTO t VALUES (2, 'b')",
+      [1],
+    );
+
+    await expect(run).rejects.toThrow("multiple statements");
+    expect(await sql.unsafe("SELECT * FROM t")).toEqual([]);
+
+    await sql.close();
+  });
 });

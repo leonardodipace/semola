@@ -24,7 +24,6 @@ import type { LoadedConfig } from "./types.js";
 
 const openConfigs: LoadedConfig[] = [];
 
-// loadConfig hands back the schema module's live client; close it before cleanup.
 const openConfig = async (root: string) => {
   const config = await loadConfig(root);
 
@@ -3241,7 +3240,6 @@ if (SEMOLA_POSTGRES_URL) {
 
     for (const driver of postgresDrivers(url).slice(1)) {
       describe(`with ${driver.name}`, () => {
-        // Swap the schema module's Bun.SQL client for the driver under test.
         const openDriverConfig = async (root: string) => {
           const config = await openConfig(root);
           const db = createOrm({
@@ -3323,7 +3321,6 @@ if (SEMOLA_POSTGRES_URL) {
             ),
           ).toEqual([]);
 
-          // The client stays usable after the aborted transaction.
           expect(await config.db.$raw.unsafe("SELECT 1 AS one")).toEqual([
             { one: 1 },
           ]);

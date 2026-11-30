@@ -104,7 +104,6 @@ const promptDestructive = async () => {
   });
 };
 
-// The schema module owns the connection; close it so the process can exit.
 const withLoadedConfig = async <T>(
   fn: (config: LoadedConfig) => Promise<T>,
 ) => {

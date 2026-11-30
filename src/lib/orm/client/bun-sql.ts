@@ -10,7 +10,6 @@ import type {
 export const UNSUPPORTED_CLIENT_MESSAGE =
   "Unsupported client. Pass Bun.SQL, or wrap with fromPg, fromPostgresJs, or fromNodeSqlite";
 
-// Bun.SQL and postgres.js share this transaction shape.
 export const wrapNativeTransaction = (driverTx: unknown) => {
   const tx = driverTx as NativeSqlTransaction;
 
@@ -41,14 +40,20 @@ const readBunAdapter = (sql: BunSqlClient) => {
   throw new OrmError(UNSUPPORTED_CLIENT_MESSAGE);
 };
 
+// One wrapper per Bun.SQL so the sqlite nested-begin guard sees shared connections.
+const wrappedClients = new WeakMap<BunSqlClient, SqlClient>();
+
 export const fromBunSql = (sql: BunSqlClient) => {
+  const cached = wrappedClients.get(sql);
+
+  if (cached) return cached;
+
   const adapter = readBunAdapter(sql);
 
   const begin = async <T>(fn: SqlTransactionFn<T>) => {
     const run = (tx: unknown) => fn(wrapNativeTransaction(tx));
 
-    // IMMEDIATE takes the write lock up front, so two connections cannot
-    // deadlock upgrading a read lock.
+    // IMMEDIATE avoids deadlocks when two connections upgrade read locks.
     if (adapter === "sqlite") {
       return (await sql.begin("IMMEDIATE", run)) as T;
     }
@@ -62,6 +67,8 @@ export const fromBunSql = (sql: BunSqlClient) => {
     begin,
     close: () => sql.close(),
   };
+
+  wrappedClients.set(sql, client);
 
   return client;
 };

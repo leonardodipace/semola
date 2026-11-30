@@ -134,7 +134,6 @@ export type MigrationDialectSpec = {
   renderRenameColumn?: (
     op: Extract<MigrationOp, { kind: "renameColumn" }>,
   ) => string;
-  // Returns a function that undoes the connection settings.
   prepareConnection?: (sql: SqlClient) => Promise<RestoreConnection>;
   assertForeignKeys?: (sql: SqlExecutor) => Promise<void>;
   lockMigrations?: (sql: SqlExecutor) => Promise<void>;

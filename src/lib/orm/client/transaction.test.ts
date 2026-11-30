@@ -124,4 +124,15 @@ describe("runStatementTransaction", () => {
     await expect(run).rejects.toThrow("BEGIN failed");
     expect(statements).toEqual(["BEGIN"]);
   });
+
+  test("rolls back when the callback throws synchronously", async () => {
+    const { statements, query } = recordingQuery();
+
+    const run = runStatementTransaction(query, "BEGIN", () => {
+      throw new Error("sync");
+    });
+
+    await expect(run).rejects.toThrow("sync");
+    expect(statements).toEqual(["BEGIN", "ROLLBACK"]);
+  });
 });

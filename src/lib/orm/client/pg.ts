@@ -24,7 +24,7 @@ export const fromPg = (pool: PgPool) => {
     );
 
     if (error) {
-      // A failed ROLLBACK leaves the connection unusable; drop it from the pool.
+      // After a failed ROLLBACK the connection state is unknown; destroy it.
       connection.release(error instanceof SqlRollbackError);
       throw error;
     }

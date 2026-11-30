@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { OrmError } from "../errors.js";
+import { createOrm } from "../orm/index.js";
 import { fromBunSql } from "./bun-sql.js";
 
 const fakeBunSql = (adapter?: string) => {
@@ -56,5 +57,27 @@ describe("fromBunSql", () => {
 
     expect(() => fromBunSql(sql)).toThrow(OrmError);
     expect(() => fromBunSql(sql)).toThrow("wrap with fromPg");
+  });
+
+  test("reuses one wrapper per Bun.SQL instance", () => {
+    const sql = new Bun.SQL(":memory:");
+
+    expect(fromBunSql(sql)).toBe(fromBunSql(sql));
+  });
+
+  test("rejects nested $transaction across two ORMs sharing one Bun.SQL", async () => {
+    const sql = new Bun.SQL(":memory:");
+    const a = createOrm({ client: sql, tables: {} });
+    const b = createOrm({ client: sql, tables: {} });
+
+    const run = a.$transaction(async () => {
+      await b.$transaction(async () => undefined);
+    });
+
+    await expect(run).rejects.toThrow(
+      "cannot start a transaction within a transaction",
+    );
+
+    await sql.close();
   });
 });

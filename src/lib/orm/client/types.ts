@@ -20,14 +20,12 @@ export type SqlExecutor = SqlClient | SqlTransaction;
 
 export type SqlQuery = (text: string, params?: unknown[]) => Promise<SqlRow[]>;
 
-// Shared by Bun.SQL and postgres.js transactions.
 export type NativeSqlTransaction = {
   unsafe(text: string, params?: unknown[]): Promise<SqlRow[]>;
   savepoint(fn: NativeTransactionCallback): Promise<unknown>;
 };
 
-// `unknown` lets each driver's own transaction type satisfy the callback;
-// the wrappers read it as NativeSqlTransaction.
+// `unknown` so real driver transaction types fit; wrapNativeTransaction casts it.
 export type NativeTransactionCallback = (tx: unknown) => Promise<unknown>;
 
 export type BunSqlOptions = {

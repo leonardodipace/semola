@@ -80,7 +80,7 @@ bunx --bun semola orm migrations create "initialize_database"
 bunx --bun semola orm migrations apply
 ```
 
-On Node, run `npx semola orm migrations ...` instead.
+On Node, the schema module must use a Node client, for example `client: fromNodeSqlite(new DatabaseSync("./dev.db"))` instead of `new Bun.SQL(...)`. Then run `npx semola orm migrations ...`.
 
 Review generated SQL before applying. For later schema changes, edit the table definitions and run both commands again.
 

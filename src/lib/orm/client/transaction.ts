@@ -2,8 +2,6 @@ import { mightThrow } from "../../errors/index.js";
 import { SqlRollbackError } from "../errors.js";
 import type { SqlQuery, SqlTransaction, SqlTransactionFn } from "./types.js";
 
-// Throws the original error, or SqlRollbackError when ROLLBACK itself fails
-// (the connection is then in an unknown state).
 const rollbackAndThrow = async (
   query: SqlQuery,
   rollbackStatement: string,
@@ -20,8 +18,11 @@ const rollbackAndThrow = async (
   throw error;
 };
 
-// For drivers without native transactions: issues BEGIN / SAVEPOINT statements
-// on one connection.
+// Turns a synchronous throw into a rejection so it still rolls back.
+const callAsync = async <T>(fn: SqlTransactionFn<T>, tx: SqlTransaction) => {
+  return fn(tx);
+};
+
 const createStatementTransaction = (query: SqlQuery) => {
   let savepointCount = 0;
 
@@ -34,7 +35,7 @@ const createStatementTransaction = (query: SqlQuery) => {
 
       await query(`SAVEPOINT ${name}`);
 
-      const [error, result] = await mightThrow(fn(tx));
+      const [error, result] = await mightThrow(callAsync(fn, tx));
 
       if (error) {
         await rollbackAndThrow(query, `ROLLBACK TO SAVEPOINT ${name}`, error);
@@ -57,7 +58,7 @@ export const runStatementTransaction = async <T>(
   await query(beginStatement);
 
   const [error, result] = await mightThrow(
-    fn(createStatementTransaction(query)),
+    callAsync(fn, createStatementTransaction(query)),
   );
 
   if (error) {

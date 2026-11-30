@@ -171,7 +171,6 @@ const readPragmaNumber = async (sql: SqlClient, pragma: string) => {
   return Number(Object.values(row ?? {})[0] ?? 0);
 };
 
-// Migrations may run on the app's own connection; put its settings back after.
 const prepareConnection = async (sql: SqlClient) => {
   const foreignKeys = await readPragmaNumber(sql, "foreign_keys");
   const busyTimeout = await readPragmaNumber(sql, "busy_timeout");
