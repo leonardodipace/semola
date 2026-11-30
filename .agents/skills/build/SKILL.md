@@ -88,7 +88,7 @@ Ask the user to approve. Do not implement until they do. If they change it, upda
 1. Bugs: reproduce first with a failing test in the colocated `*.test.ts`. Features: a failing test per acceptance item.
 2. Write the smallest change that passes, matching the nearest precedent and `AGENTS.md` style.
 3. Update docs per `AGENTS.md` Documentation.
-4. Green gates: `bun test src/lib/<module>` (plus modules whose callers changed), then `bun check`.
+4. Green gates: `bun test src/lib/<module>` (plus modules whose callers changed), then `bun check`. Outside `src/lib` (docs site, CI, skills): `bun check` plus whatever runs that surface (example: build `apps/docs`), and the adversary and QA target that surface instead of a module.
 
 ## 4. Loop
 
@@ -156,7 +156,7 @@ If the simplifier says the design is over-engineered, or one mechanism keeps pro
 
 ### Verify and repeat
 
-After fixes: `bun test` for touched modules, `bun check`, real runtime when behavior is runtime-specific. Re-read code you wrote in earlier rounds as if someone else wrote it; fixes create the next bug.
+Read every passing test the adversary added; keep only those guarding a real risk not already covered, delete the rest. Then, every round, fixes or not: `bun test` for touched modules, `bun check`, real runtime when behavior is runtime-specific. Re-read code you wrote in earlier rounds as if someone else wrote it; fixes create the next bug.
 
 Hot path touched: benchmark against a baseline worktree at the merge base (detached `git worktree add` at a unique path, junction `node_modules`, remove both after). Say when numbers are within noise.
 
