@@ -8,7 +8,7 @@ Semola is a zero-dependency TypeScript utility library for Bun: type-safe APIs, 
 
 ## Workflow
 
-1. Read relevant skill files before coding (see below).
+1. Run every code change through the **build** skill (see below).
 2. Keep diffs minimal and scoped to the task.
 3. Run targeted tests: `bun test src/lib/<module>`.
 4. Run `bun check` before finishing (lint, format, typecheck).
@@ -22,11 +22,9 @@ Read each skill file and follow its instructions.
 | Skill | When | Path |
 |-------|------|------|
 | **caveman** | Default for communication (terse, accurate) | `.agents/skills/caveman/SKILL.md` |
-| **review-loop** | After a feature lands: code review, fix, rethink, repeat until a review round finds nothing new | `.agents/skills/review-loop/SKILL.md` |
-| **pr-review** | Before merge: one fresh subagent reviews the whole PR cold, verifies findings by running them, reports only | `.agents/skills/pr-review/SKILL.md` |
-| **rethink** | Assume the implementation is wrong: recommend a smaller design, apply, re-review in a loop until nothing is left to cut | `.agents/skills/rethink/SKILL.md` |
+| **build** | Any code change (feature, bug fix, refactor, tests): clarify, plan least code, implement after approval, loop review + adversarial tests + QA + simplify until clean, summarize | `.agents/skills/build/SKILL.md` |
 
-Caveman is always on. Review-loop, pr-review, and rethink are task-triggered. Caveman affects prose only - never reduce code quality, test coverage, or correctness.
+Caveman is always on, including in subagents. Build runs for every code change. Caveman affects prose only - never reduce code quality, test coverage, or correctness.
 
 ## Repo Constraints
 
