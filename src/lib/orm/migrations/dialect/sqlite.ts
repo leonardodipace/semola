@@ -1,3 +1,4 @@
+import type { SqlClient, SqlExecutor } from "../../client/types.js";
 import { SQLITE_SPEC } from "../../dialect/sqlite.js";
 import { MigrationError } from "../../errors.js";
 import type {
@@ -164,12 +165,27 @@ const foldOpsByTable = (
   return folded;
 };
 
-const prepareConnection = async (sql: Bun.SQL) => {
-  await sql.unsafe("PRAGMA foreign_keys = OFF");
-  await sql.unsafe("PRAGMA busy_timeout = 250");
+const readPragmaNumber = async (sql: SqlClient, pragma: string) => {
+  const [row] = await sql.unsafe(`PRAGMA ${pragma}`);
+
+  return Number(Object.values(row ?? {})[0] ?? 0);
 };
 
-const assertForeignKeys = async (sql: Bun.SQL) => {
+// Migrations may run on the app's own connection; put its settings back after.
+const prepareConnection = async (sql: SqlClient) => {
+  const foreignKeys = await readPragmaNumber(sql, "foreign_keys");
+  const busyTimeout = await readPragmaNumber(sql, "busy_timeout");
+
+  await sql.unsafe("PRAGMA foreign_keys = OFF");
+  await sql.unsafe("PRAGMA busy_timeout = 250");
+
+  return async () => {
+    await sql.unsafe(`PRAGMA foreign_keys = ${foreignKeys}`);
+    await sql.unsafe(`PRAGMA busy_timeout = ${busyTimeout}`);
+  };
+};
+
+const assertForeignKeys = async (sql: SqlExecutor) => {
   const violations = [...(await sql.unsafe("PRAGMA foreign_key_check"))];
 
   if (violations.length === 0) return;
@@ -190,5 +206,4 @@ export const SQLITE_MIGRATION_SPEC: MigrationDialectSpec = {
   normalizeOps: foldOpsByTable,
   prepareConnection,
   assertForeignKeys,
-  beginMigration: (sql, fn) => sql.begin("IMMEDIATE", fn),
 };

@@ -1,4 +1,6 @@
 export { check } from "./checks/index.js";
+export { fromNodeSqlite, fromPg, fromPostgresJs } from "./client/index.js";
+export type { SqlClient, SqlRow, SqlTransaction } from "./client/types.js";
 export {
   boolean,
   date,
@@ -9,7 +11,7 @@ export {
   string,
   uuid,
 } from "./column/index.js";
-export { MigrationError, OrmError } from "./errors.js";
+export { MigrationError, OrmError, SqlRollbackError } from "./errors.js";
 export { index, uniqueIndex } from "./indexes/index.js";
 export { applyMigrations, loadConfig } from "./migrations/runner.js";
 export type { LoadedConfig } from "./migrations/types.js";

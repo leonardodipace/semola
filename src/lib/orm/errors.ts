@@ -11,3 +11,10 @@ export class MigrationError extends OrmError {
     this.name = "MigrationError";
   }
 }
+
+export class SqlRollbackError extends OrmError {
+  public constructor(message: string) {
+    super(message);
+    this.name = "SqlRollbackError";
+  }
+}

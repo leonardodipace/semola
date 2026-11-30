@@ -1,4 +1,5 @@
 import type { CheckSnapshot } from "../checks/types.js";
+import type { SqlClient, SqlExecutor } from "../client/types.js";
 import type { Column } from "../column/types.js";
 import type { Adapter } from "../dialect/types.js";
 import type { IndexSnapshot } from "../indexes/types.js";
@@ -87,14 +88,20 @@ export type RenameHandler = (
 
 export type OrmConfig = {
   adapter: Adapter;
-  url: string;
   tables: Record<string, Table>;
+};
+
+export type MigrationDb = {
+  $raw: SqlClient;
+  $config: OrmConfig;
 };
 
 export type LoadedConfig = {
   migrationsDir: string;
-  orm: OrmConfig;
+  db: MigrationDb;
 };
+
+export type RestoreConnection = () => Promise<void>;
 
 export type MigrationRenderHelpers = {
   sqlTypeFor: (column: ColumnSnapshot) => string;
@@ -127,11 +134,8 @@ export type MigrationDialectSpec = {
   renderRenameColumn?: (
     op: Extract<MigrationOp, { kind: "renameColumn" }>,
   ) => string;
-  prepareConnection?: (sql: Bun.SQL) => Promise<void>;
-  assertForeignKeys?: (sql: Bun.SQL) => Promise<void>;
-  lockMigrations?: (sql: Bun.SQL) => Promise<void>;
-  beginMigration?: <T>(
-    sql: Bun.SQL,
-    fn: (tx: Bun.SQL) => Promise<T>,
-  ) => Promise<T>;
+  // Returns a function that undoes the connection settings.
+  prepareConnection?: (sql: SqlClient) => Promise<RestoreConnection>;
+  assertForeignKeys?: (sql: SqlExecutor) => Promise<void>;
+  lockMigrations?: (sql: SqlExecutor) => Promise<void>;
 };

@@ -1,4 +1,5 @@
 import { mightThrowSync } from "../../errors/index.js";
+import type { SqlExecutor } from "../client/types.js";
 import type { Table } from "../table/types.js";
 import type {
   CoerceRelationItemsInput,
@@ -25,7 +26,11 @@ export class RowParser {
     }
   }
 
-  public async executeQuery(sql: Bun.SQL, table: Table, query: ReturningQuery) {
+  public async executeQuery(
+    sql: SqlExecutor,
+    table: Table,
+    query: ReturningQuery,
+  ) {
     const rows = [...(await sql.unsafe(query.statement, query.params))];
 
     this.parseRows({ table, rows, descriptors: query.includeDescriptors });

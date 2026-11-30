@@ -393,8 +393,7 @@ const users = defineTable({
 });
 
 const db = createOrm({
-  adapter: "sqlite",
-  url: ":memory:",
+  client: new Bun.SQL(":memory:"),
   tables: { users },
 });
 

@@ -1,3 +1,4 @@
+import type { SqlExecutor, SqlTransaction } from "../client/types.js";
 import type {
   CreateManyOptions,
   CreateOptions,
@@ -37,7 +38,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   public async findMany<const TOptions extends FindManyOptions<T, R>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options?: TOptions,
   ) {
     const query = this.builder.buildFindMany(options);
@@ -53,7 +54,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   public async findFirst<const TOptions extends FindFirstOptions<T, R>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options?: TOptions,
   ) {
     const query = this.builder.buildFindFirst(options);
@@ -63,7 +64,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   public async findUnique<const TOptions extends FindUniqueOptions<T, R>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: TOptions,
   ) {
     const query = this.builder.buildFindUnique(options);
@@ -73,7 +74,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   public async create<const TOptions extends CreateOptions<T, R>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: TOptions,
   ) {
     if (this.hasRelationWrites(options.data)) {
@@ -89,7 +90,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     return this.executeOne(sql, query, "insert");
   }
 
-  public async createMany(sql: Bun.SQL, options: CreateManyOptions<T>) {
+  public async createMany(sql: SqlExecutor, options: CreateManyOptions<T>) {
     if (!options.data.length) {
       return [];
     }
@@ -100,7 +101,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   public async update<const TOptions extends UpdateOptions<T, R>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: TOptions,
   ) {
     if (this.hasRelationWrites(options.data)) {
@@ -123,14 +124,14 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     return this.executeOne(sql, query, "update");
   }
 
-  public async updateMany(sql: Bun.SQL, options: UpdateManyOptions<T, R>) {
+  public async updateMany(sql: SqlExecutor, options: UpdateManyOptions<T, R>) {
     const query = this.builder.buildUpdateMany(options);
 
     return this.executeQuery(sql, query);
   }
 
   public async delete<const TOptions extends DeleteOptions<T, R>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: TOptions,
   ) {
     const query = this.builder.buildDelete(options);
@@ -138,7 +139,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     return this.executeOne(sql, query, "delete");
   }
 
-  public async deleteMany(sql: Bun.SQL, options: DeleteManyOptions<T, R>) {
+  public async deleteMany(sql: SqlExecutor, options: DeleteManyOptions<T, R>) {
     const query = this.builder.buildDeleteMany(options);
 
     return this.executeQuery(sql, query);
@@ -149,11 +150,11 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   private async withRelationWrites(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: RelationWriteOptions<T, R>,
-    write: (tx: Bun.SQL, data: Row) => Promise<Row>,
+    write: (tx: SqlTransaction, data: Row) => Promise<Row>,
   ) {
-    const run = async (tx: Bun.SQL) => {
+    const run = async (tx: SqlTransaction) => {
       const data: Row = {};
       const hasManyWrites: Array<[HasMany<Table>, HasManyWriteInput]> = [];
 
@@ -196,14 +197,14 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     };
 
     if ("savepoint" in sql) {
-      return (sql as Bun.TransactionSQL).savepoint(run);
+      return sql.savepoint(run);
     }
 
     return this.builder.spec.begin(sql, run);
   }
 
   private async applyHasOneWrite(
-    tx: Bun.SQL,
+    tx: SqlExecutor,
     relation: HasOne<Table>,
     input: HasOneWriteInput,
     data: Row,
@@ -228,7 +229,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   private async applyHasManyWrite(
-    tx: Bun.SQL,
+    tx: SqlExecutor,
     relation: HasMany<Table>,
     input: HasManyWriteInput,
     row: Row,
@@ -259,7 +260,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   private async findExisting(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     where: Row,
     options?: Omit<RelationWriteOptions<T, R>, "data">,
   ) {
@@ -277,14 +278,14 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     return row;
   }
 
-  private async executeQuery(sql: Bun.SQL, query: ReturningQuery) {
+  private async executeQuery(sql: SqlExecutor, query: ReturningQuery) {
     await this.builder.spec.prepareConnection?.(sql);
 
     return this.parser.executeQuery(sql, this.builder.table, query);
   }
 
   private async executeOne(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     query: ReturningQuery,
     operation: string,
   ) {

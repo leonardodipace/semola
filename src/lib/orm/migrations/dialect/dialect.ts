@@ -1,4 +1,5 @@
 import type { CheckSnapshot } from "../../checks/types.js";
+import type { SqlClient, SqlExecutor } from "../../client/types.js";
 import { MigrationError } from "../../errors.js";
 import type { IndexSnapshot } from "../../indexes/types.js";
 import { quoteIdentifier } from "../../utils.js";
@@ -31,24 +32,20 @@ export class MigrationDialect {
     this.name = spec.name;
   }
 
-  public async prepareConnection(sql: Bun.SQL) {
-    await this.spec.prepareConnection?.(sql);
+  public async prepareConnection(sql: SqlClient) {
+    if (!this.spec.prepareConnection) {
+      return async () => {};
+    }
+
+    return this.spec.prepareConnection(sql);
   }
 
-  public async assertForeignKeys(sql: Bun.SQL) {
+  public async assertForeignKeys(sql: SqlExecutor) {
     await this.spec.assertForeignKeys?.(sql);
   }
 
-  public async lockMigrations(sql: Bun.SQL) {
+  public async lockMigrations(sql: SqlExecutor) {
     await this.spec.lockMigrations?.(sql);
-  }
-
-  public beginMigration<T>(sql: Bun.SQL, fn: (tx: Bun.SQL) => Promise<T>) {
-    if (this.spec.beginMigration) {
-      return this.spec.beginMigration(sql, fn);
-    }
-
-    return sql.begin(fn);
   }
 
   public placeholders(count: number) {

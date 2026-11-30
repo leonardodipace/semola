@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mightThrow } from "../../errors/index.js";
+import type { SqlClient } from "../client/types.js";
 import { boolean, date, json, number, string, uuid } from "../column/index.js";
 import type { Column } from "../column/types.js";
 import {
@@ -7,12 +8,10 @@ import {
   PG_ID,
   PG_ID_2,
   PG_ID_3,
-  SEMOLA_POSTGRES_URL,
 } from "../integration-helpers.js";
 import { defineTable } from "../table/index.js";
 import type { Table } from "../table/types.js";
 import { createOrm, many, one } from "./index.js";
-import { getOrmConnectionUrl } from "./orm.js";
 
 const usersTable = defineTable({
   sqlName: "users",
@@ -74,7 +73,7 @@ const schemaSql = {
 } as const;
 
 for (const live of integrationAdapters()) {
-  describe(`${live.adapter} orm integration`, () => {
+  describe(`${live.name} orm integration`, () => {
     const ddl = schemaSql[live.adapter];
     const id = live.adapter === "postgres" ? PG_ID : "u1";
     const id2 = live.adapter === "postgres" ? PG_ID_2 : "u2";
@@ -84,8 +83,7 @@ for (const live of integrationAdapters()) {
       await live.beforeEach?.();
 
       const orm = createOrm({
-        adapter: live.adapter,
-        url: live.url,
+        client: live.createSql(),
         tables: {
           users: usersTable,
           posts: postsTable,
@@ -110,7 +108,9 @@ for (const live of integrationAdapters()) {
       return orm;
     };
 
-    const createAda = (orm: Awaited<ReturnType<typeof open>>) => {
+    const createAda = (
+      orm: Pick<Awaited<ReturnType<typeof open>>, "users">,
+    ) => {
       return orm.users.create({
         data: {
           id,
@@ -310,8 +310,7 @@ for (const live of integrationAdapters()) {
 
       const sqlType = live.adapter === "postgres" ? "JSON" : "TEXT";
       const orm = createOrm({
-        adapter: live.adapter,
-        url: live.url,
+        client: live.createSql(),
         tables: { items },
       });
 
@@ -417,6 +416,125 @@ for (const live of integrationAdapters()) {
 
       await orm.$raw.close();
     });
+
+    test("createMany and updateMany return booleans, not integers", async () => {
+      const orm = await open();
+
+      const created = await orm.users.createMany({
+        data: [
+          {
+            id,
+            name: "Ada",
+            email: "ada@example.com",
+            isActive: false,
+            createdAt: new Date("2025-01-01T00:00:00.000Z"),
+          },
+          {
+            id: id2,
+            name: "Grace",
+            email: "grace@example.com",
+            createdAt: new Date("2025-01-02T00:00:00.000Z"),
+          },
+        ],
+      });
+      const updated = await orm.users.updateMany({
+        where: { isActive: true },
+        data: { isActive: false },
+      });
+      const stillActive = await orm.users.findMany({
+        where: { isActive: true },
+      });
+
+      expect(created.map((user) => user.isActive).sort()).toEqual([
+        false,
+        true,
+      ]);
+      expect(updated.map((user) => user.isActive)).toEqual([false]);
+      expect(stillActive).toEqual([]);
+
+      await orm.$raw.close();
+    });
+
+    test("json columns round-trip arrays, strings, numbers, and nested values", async () => {
+      const orm = await open();
+      const values = [
+        ["a", "b"],
+        'he said "hi" and it\'s fine',
+        42,
+        { nested: { list: [1, null, true], text: "café" } },
+      ];
+      const pgIds = [id, id2, postId, "44444444-4444-4444-4444-444444444444"];
+
+      for (const [index, payload] of values.entries()) {
+        const rowId = live.adapter === "postgres" ? pgIds[index] : `m${index}`;
+
+        if (!rowId) throw new Error("missing id");
+
+        await orm.meta.create({ data: { id: rowId, payload } });
+
+        const found = await orm.meta.findUnique({ where: { id: rowId } });
+
+        expect(found?.payload).toEqual(payload);
+      }
+
+      await orm.$raw.close();
+    });
+
+    test("constraint violation inside $transaction rolls back earlier writes", async () => {
+      const orm = await open();
+
+      const [error] = await mightThrow(
+        orm.$transaction(async (tx) => {
+          await createAda(tx);
+          await tx.posts.create({
+            data: { id: postId, title: "A", authorId: id },
+          });
+          await tx.posts.create({
+            data: { id: postId, title: "B", authorId: id },
+          });
+        }),
+      );
+
+      expect(error).toBeInstanceOf(Error);
+      expect(await orm.users.findMany()).toHaveLength(0);
+      expect(await orm.posts.findMany()).toHaveLength(0);
+
+      await orm.$raw.close();
+    });
+
+    test("failed relation write inside $transaction only undoes its own savepoint", async () => {
+      const orm = await open();
+
+      await orm.$transaction(async (tx) => {
+        await createAda(tx);
+
+        const [error] = await mightThrow(
+          tx.users.create({
+            data: {
+              id: id2,
+              name: "Grace",
+              email: "grace@example.com",
+              createdAt: new Date("2025-01-02T00:00:00.000Z"),
+              notes: { connect: [{ id: postId }] },
+            },
+          }),
+        );
+
+        expect(error?.message).toContain("notes");
+
+        await tx.notes.create({
+          data: { id: postId, user: { connect: { id } } },
+        });
+      });
+
+      expect((await orm.users.findMany()).map((user) => user.id)).toEqual([id]);
+
+      const note = await orm.notes.findUnique({ where: { id: postId } });
+
+      expect(note?.userId).toBe(id);
+
+      await orm.$raw.close();
+    });
   });
 }
 
@@ -440,15 +558,13 @@ describe("sqlite orm integration", () => {
 
   const createUsersOrm = () =>
     createOrm({
-      adapter: "sqlite",
-      url: ":memory:",
+      client: new Bun.SQL(":memory:"),
       tables: { users: usersTable },
     });
 
   const createUsersOrmWithModifyingBeforeCreate = () =>
     createOrm({
-      adapter: "sqlite",
-      url: ":memory:",
+      client: new Bun.SQL(":memory:"),
       tables: { users: usersTable },
       hooks: {
         beforeCreate(ctx) {
@@ -462,13 +578,13 @@ describe("sqlite orm integration", () => {
       },
     });
 
-  const createUsersSchema = async (sql: Bun.SQL) => {
+  const createUsersSchema = async (sql: SqlClient) => {
     await sql.unsafe(
       "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL)",
     );
   };
 
-  const seedSingleUser = async (sql: Bun.SQL) => {
+  const seedSingleUser = async (sql: SqlClient) => {
     await sql.unsafe("INSERT INTO users VALUES (?, ?, ?)", [
       "u1",
       "Alice",
@@ -476,7 +592,7 @@ describe("sqlite orm integration", () => {
     ]);
   };
 
-  const seedTwoUsers = async (sql: Bun.SQL) => {
+  const seedTwoUsers = async (sql: SqlClient) => {
     await sql.unsafe("INSERT INTO users VALUES (?, ?, ?), (?, ?, ?)", [
       "u1",
       "Alice",
@@ -510,8 +626,7 @@ describe("sqlite orm integration", () => {
   describe("relation helpers", () => {
     test("createOrm() wires table clients and exposes raw SQL client", async () => {
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: {
           users: usersTable,
         },
@@ -522,63 +637,18 @@ describe("sqlite orm integration", () => {
       expect(typeof orm.users.findUnique).toBe("function");
       expect(orm.$raw).toBeDefined();
       expect(orm.$config.adapter).toBe("sqlite");
-      expect(orm.$config.url).toBe(":memory:");
       expect(orm.$config.tables.users).toBe(usersTable);
-      expect(orm.$config.pool).toBeUndefined();
-
-      await orm.$raw.close();
-    });
-
-    test("applies pool options to Bun.SQL and echoes them on $config", async () => {
-      const pool = {
-        max: 4,
-        idleTimeout: 30,
-        maxLifetime: 3600,
-        connectionTimeout: 10,
-      };
-      const orm = createOrm({
-        adapter: "postgres",
-        url: "postgres://user:secret@localhost:5432/app",
-        tables: { users: usersTable },
-        pool,
-      });
-
-      expect(orm.$config.pool).toEqual(pool);
-      expect(orm.$raw.options.max).toBe(4);
-      expect(orm.$raw.options.idleTimeout).toBe(30_000);
-      expect(orm.$raw.options.maxLifetime).toBe(3_600_000);
-      expect(orm.$raw.options.connectionTimeout).toBe(10_000);
 
       await orm.$raw.close();
     });
 
     test("$ping() resolves against sqlite", async () => {
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable },
       });
 
       await orm.$ping();
-
-      await orm.$raw.close();
-    });
-
-    test("redacts credentials from the public $config url", async () => {
-      const orm = createOrm({
-        adapter: "postgres",
-        url: "postgres://user:secret@localhost:5432/app",
-        tables: {
-          users: usersTable,
-        },
-      });
-
-      expect(orm.$config.url).not.toContain("secret");
-      expect(orm.$config.url).not.toContain("user");
-      expect(orm.$config.url).toContain("localhost");
-      expect(getOrmConnectionUrl(orm)).toBe(
-        "postgres://user:secret@localhost:5432/app",
-      );
 
       await orm.$raw.close();
     });
@@ -600,18 +670,17 @@ describe("sqlite orm integration", () => {
         },
       });
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { authors, posts },
       });
 
-      await orm.$raw`
+      await orm.$raw.unsafe(`
       CREATE TABLE authors (id TEXT PRIMARY KEY NOT NULL);
       CREATE TABLE posts (
         id TEXT PRIMARY KEY NOT NULL,
         author_id TEXT NOT NULL REFERENCES authors(id)
       );
-    `;
+    `);
 
       const [error] = await mightThrow(
         orm.$transaction(async (tx) => {
@@ -628,8 +697,7 @@ describe("sqlite orm integration", () => {
 
     test("table client findMany, findFirst, and findUnique execute through the dialect", async () => {
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: {
           users: usersTable,
         },
@@ -709,8 +777,7 @@ describe("sqlite orm integration", () => {
         },
       });
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { items: table },
       });
 
@@ -753,8 +820,7 @@ describe("sqlite orm integration", () => {
       });
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: {
           users: table,
         },
@@ -804,8 +870,7 @@ describe("sqlite orm integration", () => {
       });
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: {
           users: table,
         },
@@ -941,15 +1006,14 @@ describe("sqlite orm integration", () => {
 
     const createOrmWithPosts = () =>
       createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable, posts: postsTable },
         relations: {
           users: { posts: many(() => postsTable) },
         },
       });
 
-    const seedRelationFilterData = async (sql: Bun.SQL) => {
+    const seedRelationFilterData = async (sql: SqlClient) => {
       await sql.unsafe(
         "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE)",
       );
@@ -1082,8 +1146,7 @@ describe("sqlite orm integration", () => {
 
     const createOrmWithPosts = () =>
       createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable, posts: authoredPostsTable },
         relations: {
           users: { posts: many(() => authoredPostsTable) },
@@ -1121,8 +1184,7 @@ describe("sqlite orm integration", () => {
       postsTable: TPostsTable,
     ) =>
       createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable, posts: postsTable },
         relations: {
           users: { posts: many(() => postsTable) },
@@ -1131,7 +1193,7 @@ describe("sqlite orm integration", () => {
       });
 
     const createNestedIncludeSchemaAndRows = async (
-      sql: Bun.SQL,
+      sql: SqlClient,
       postsSqlName: string,
     ) => {
       await sql.unsafe(
@@ -1258,8 +1320,7 @@ describe("sqlite orm integration", () => {
       });
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: {
           users: exampleUsersTable,
           posts: examplePostsTable,
@@ -1274,7 +1335,7 @@ describe("sqlite orm integration", () => {
         },
       });
 
-      await orm.$raw`
+      await orm.$raw.unsafe(`
       CREATE TABLE users (
         id TEXT PRIMARY KEY NOT NULL,
         first_name TEXT NOT NULL,
@@ -1287,7 +1348,7 @@ describe("sqlite orm integration", () => {
         content TEXT NOT NULL,
         author_id TEXT NOT NULL REFERENCES users(id)
       );
-    `;
+    `);
 
       const leo = await orm.users.create({
         data: {
@@ -1396,8 +1457,7 @@ describe("sqlite orm integration", () => {
       );
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: {
           students: studentTable,
           exams: examsTable,
@@ -1418,7 +1478,7 @@ describe("sqlite orm integration", () => {
         },
       });
 
-      await orm.$raw`
+      await orm.$raw.unsafe(`
         CREATE TABLE students (
             id TEXT PRIMARY KEY NOT NULL,
             created_at TEXT NOT NULL,
@@ -1439,7 +1499,7 @@ describe("sqlite orm integration", () => {
           exam_id TEXT NOT NULL REFERENCES exams(id),
           PRIMARY KEY (student_id, exam_id)
         );
-    `;
+    `);
 
       await orm.exams.createMany({
         data: [
@@ -1539,8 +1599,7 @@ describe("sqlite orm integration", () => {
       );
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: {
           students: studentTable,
           exams: examsTable,
@@ -1553,7 +1612,7 @@ describe("sqlite orm integration", () => {
         },
       });
 
-      await orm.$raw`
+      await orm.$raw.unsafe(`
       CREATE TABLE students (id TEXT PRIMARY KEY NOT NULL, first_name TEXT NOT NULL);
       CREATE TABLE exams (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL);
       CREATE TABLE students_to_exams (
@@ -1561,7 +1620,7 @@ describe("sqlite orm integration", () => {
         exam_id TEXT NOT NULL REFERENCES exams(id),
         PRIMARY KEY (student_id, exam_id)
       );
-    `;
+    `);
 
       await orm.students.createMany({
         data: [{ id: "S1", firstName: "John" }],
@@ -1601,8 +1660,7 @@ describe("sqlite orm integration", () => {
       let afterResult: unknown;
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable },
         hooks: {
           afterCreate(ctx) {
@@ -1628,8 +1686,7 @@ describe("sqlite orm integration", () => {
       let afterRowCount: number | undefined;
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable },
         hooks: {
           beforeFindMany(ctx) {
@@ -1656,8 +1713,7 @@ describe("sqlite orm integration", () => {
 
     test("throwing from a hook aborts the operation", async () => {
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable },
         hooks: {
           beforeCreate() {
@@ -1684,8 +1740,7 @@ describe("sqlite orm integration", () => {
       let hookCalls = 0;
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable },
         hooks: {
           beforeCreate() {
@@ -1711,8 +1766,7 @@ describe("sqlite orm integration", () => {
 
     test("throwing from a hook inside $transaction rolls back", async () => {
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable },
         hooks: {
           afterCreate() {
@@ -1772,8 +1826,7 @@ describe("sqlite orm integration", () => {
       let postsHookCalls = 0;
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable, posts: postsTable },
         hooks: {
           tables: {
@@ -1818,8 +1871,7 @@ describe("sqlite orm integration", () => {
       const callOrder: string[] = [];
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable },
         hooks: {
           beforeCreate(ctx) {
@@ -1860,8 +1912,7 @@ describe("sqlite orm integration", () => {
       let hookCalls = 0;
 
       const orm = createOrm({
-        adapter: "sqlite",
-        url: ":memory:",
+        client: new Bun.SQL(":memory:"),
         tables: { users: usersTable },
         hooks: {
           beforeCreate() {
@@ -1886,24 +1937,3 @@ describe("sqlite orm integration", () => {
     });
   });
 });
-
-if (SEMOLA_POSTGRES_URL) {
-  const postgresUrl = SEMOLA_POSTGRES_URL;
-
-  describe("postgres connection pool", () => {
-    test("honors max pool size against a live database", async () => {
-      const orm = createOrm({
-        adapter: "postgres",
-        url: postgresUrl,
-        tables: { users: usersTable },
-        pool: { max: 1 },
-      });
-
-      expect(orm.$raw.options.max).toBe(1);
-
-      await Promise.all([orm.$ping(), orm.$ping(), orm.$ping()]);
-
-      await orm.$raw.close();
-    });
-  });
-}

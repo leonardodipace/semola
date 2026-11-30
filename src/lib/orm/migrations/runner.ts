@@ -11,8 +11,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { SemolaConfig } from "../../config.js";
 import { mightThrow, mightThrowSync } from "../../errors/index.js";
+import type { SqlClient, SqlExecutor } from "../client/types.js";
 import { MigrationError } from "../errors.js";
-import { getOrmConnectionUrl } from "../orm/orm.js";
 import type { MigrationDialect } from "./dialect/index.js";
 import { getMigrationDialect } from "./dialect/index.js";
 import { hasDestructiveOps } from "./dialect/warnings.js";
@@ -22,8 +22,8 @@ import { emptySchema, snapshotSchema } from "./snapshot.js";
 import { assertSchemaSnapshot, splitStatements } from "./sql.js";
 import type {
   LoadedConfig,
+  MigrationDb,
   MigrationOp,
-  OrmConfig,
   RenameHandler,
   SchemaSnapshot,
 } from "./types.js";
@@ -55,7 +55,7 @@ const resolveOrmFromModule = (mod: Record<string, unknown>) => {
   for (const value of candidates) {
     if (!isOrmClient(value)) continue;
 
-    return value as { $config: OrmConfig; $raw: Bun.SQL };
+    return value as MigrationDb;
   }
 
   throw new MigrationError(
@@ -75,17 +75,37 @@ const parseSchema = (raw: string, label: string) => {
   return assertSchemaSnapshot(parsed, label);
 };
 
+const bunHint = (message: string) => {
+  if (!message.includes("Bun is not defined")) return "";
+
+  return " (the schema module uses Bun APIs; run with `bunx --bun semola`)";
+};
+
 const importModule = async (filePath: string, label: string) => {
   const [error, mod] = await mightThrow(import(pathToFileURL(filePath).href));
 
   if (error) {
-    throw new MigrationError(`Could not load ${label}: ${error.message}`);
+    throw new MigrationError(
+      `Could not load ${label}: ${error.message}${bunHint(error.message)}`,
+    );
   }
 
   return mod;
 };
 
-const ensureHistoryTable = async (sql: Bun.SQL) => {
+const hasCurrentHistoryTable = async (sql: SqlClient) => {
+  const [error] = await mightThrow(
+    sql.unsafe(`SELECT up_checksum FROM ${HISTORY_TABLE} WHERE 1 = 0`),
+  );
+
+  return !error;
+};
+
+const ensureHistoryTable = async (sql: SqlClient) => {
+  // Skip DDL once the table is current: IF NOT EXISTS still raises a NOTICE
+  // that postgres.js prints by default.
+  if (await hasCurrentHistoryTable(sql)) return;
+
   await sql.unsafe(`
     CREATE TABLE IF NOT EXISTS ${HISTORY_TABLE} (
       name TEXT PRIMARY KEY NOT NULL,
@@ -113,19 +133,19 @@ const ensureHistoryTable = async (sql: Bun.SQL) => {
 
 const withConnection = async <T>(
   config: LoadedConfig,
-  fn: (sql: Bun.SQL, dialect: MigrationDialect) => Promise<T>,
+  fn: (sql: SqlClient, dialect: MigrationDialect) => Promise<T>,
 ) => {
-  const dialect = getMigrationDialect(config.orm.adapter);
-  const sql = new Bun.SQL(config.orm.url, { adapter: config.orm.adapter });
+  const sql = config.db.$raw;
+  const dialect = getMigrationDialect(config.db.$config.adapter);
+  const restoreConnection = await dialect.prepareConnection(sql);
 
   try {
-    await dialect.prepareConnection(sql);
     // Outside tx: failed ALTER aborts Postgres transactions.
     await ensureHistoryTable(sql);
 
     return await fn(sql, dialect);
   } finally {
-    await sql.close();
+    await restoreConnection();
   }
 };
 
@@ -142,18 +162,11 @@ export const loadConfig = async (cwd = process.cwd()) => {
 
   const schemaPath = resolve(cwd, config.orm.schema);
   const schemaMod = await importModule(schemaPath, "schema module");
-  const client = resolveOrmFromModule(schemaMod as Record<string, unknown>);
-  const url = getOrmConnectionUrl(client) ?? client.$config.url;
-
-  await client.$raw.close();
+  const db = resolveOrmFromModule(schemaMod as Record<string, unknown>);
 
   return {
     migrationsDir: resolve(cwd, config.orm.migrationsDir ?? "migrations"),
-    orm: {
-      adapter: client.$config.adapter,
-      url,
-      tables: client.$config.tables,
-    },
+    db,
   };
 };
 
@@ -214,7 +227,7 @@ const readSqlFile = async (filePath: string, label: string) => {
   return text;
 };
 
-const readApplied = async (sql: Bun.SQL) => {
+const readApplied = async (sql: SqlExecutor) => {
   const rows = (await sql.unsafe(
     `SELECT name, schema, up_checksum AS "upChecksum" FROM ${HISTORY_TABLE} ORDER BY name ASC`,
   )) as HistoryRow[];
@@ -291,7 +304,7 @@ const validateHistory = async (
   await assertUpChecksums(migrationsDir, applied);
 };
 
-const loadHistory = async (sql: Bun.SQL, migrationsDir: string) => {
+const loadHistory = async (sql: SqlExecutor, migrationsDir: string) => {
   const applied = await readApplied(sql);
   const dirs = await listMigrationDirs(migrationsDir);
 
@@ -301,7 +314,7 @@ const loadHistory = async (sql: Bun.SQL, migrationsDir: string) => {
 };
 
 const withMigrationLock = async <T>(
-  tx: Bun.SQL,
+  tx: SqlExecutor,
   dialect: MigrationDialect,
   fn: () => Promise<T>,
 ) => {
@@ -338,7 +351,7 @@ const assertCreateBaselineUnchanged = (
   }
 };
 
-const runSqlText = async (sql: Bun.SQL, text: string, label: string) => {
+const runSqlText = async (sql: SqlExecutor, text: string, label: string) => {
   const statements = splitStatements(text);
 
   if (statements.length === 0) {
@@ -424,7 +437,7 @@ export const createMigration = async (input: {
   const { name, config } = input;
 
   const baseline = await withConnection(config, async (sql, dialect) => {
-    return dialect.beginMigration(sql, async (tx) => {
+    return sql.begin(async (tx) => {
       const { applied, dirs } = await withMigrationLock(tx, dialect, () => {
         return loadHistory(tx, config.migrationsDir);
       });
@@ -444,8 +457,8 @@ export const createMigration = async (input: {
     });
   });
 
-  const dialect = getMigrationDialect(config.orm.adapter);
-  const to = snapshotSchema(config.orm.tables);
+  const dialect = getMigrationDialect(config.db.$config.adapter);
+  const to = snapshotSchema(config.db.$config.tables);
   const renamed = await resolveRenames(baseline.fromSchema, to, input.onRename);
   const diffOps = diffSchemas(renamed.from, to, dialect);
   const ops = [...renamed.ops, ...diffOps];
@@ -473,7 +486,7 @@ export const createMigration = async (input: {
   }
 
   return withConnection(config, async (sql, dialect) => {
-    return dialect.beginMigration(sql, async (tx) => {
+    return sql.begin(async (tx) => {
       // Name lists only - full checksum scan already ran on the baseline pass.
       const { applied, dirs } = await withMigrationLock(
         tx,
@@ -502,7 +515,11 @@ export const createMigration = async (input: {
   });
 };
 
-const runSqlFile = async (sql: Bun.SQL, filePath: string, label: string) => {
+const runSqlFile = async (
+  sql: SqlExecutor,
+  filePath: string,
+  label: string,
+) => {
   await runSqlText(sql, await readSqlFile(filePath, label), label);
 };
 
@@ -531,7 +548,7 @@ export const applyMigrations = async (config: LoadedConfig) => {
       const folderPath = join(config.migrationsDir, name);
       const upPath = join(folderPath, "up.sql");
 
-      await dialect.beginMigration(sql, async (tx) => {
+      await sql.begin(async (tx) => {
         const appliedNow = await withMigrationLock(tx, dialect, async () => {
           const applied = await readApplied(tx);
 
@@ -582,7 +599,7 @@ export const rollbackMigration = async (config: LoadedConfig) => {
     const deletePh = dialect.placeholders(1);
     let rolledBack: string | undefined;
 
-    await dialect.beginMigration(sql, async (tx) => {
+    await sql.begin(async (tx) => {
       const appliedNow = await withMigrationLock(tx, dialect, async () => {
         const applied = await readApplied(tx);
 

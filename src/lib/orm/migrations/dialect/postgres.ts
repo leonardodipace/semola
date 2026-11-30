@@ -1,3 +1,4 @@
+import type { SqlExecutor } from "../../client/types.js";
 import { POSTGRES_SPEC } from "../../dialect/postgres.js";
 import { quoteIdentifier } from "../../utils.js";
 import type {
@@ -65,7 +66,7 @@ const formatDefault = (value: string) => {
   return value;
 };
 
-const lockMigrations = async (sql: Bun.SQL) => {
+const lockMigrations = async (sql: SqlExecutor) => {
   // Fixed key pair reserved for Semola migrations (avoids hashtext collisions).
   await sql.unsafe("SELECT pg_advisory_xact_lock(872314055, 1)");
 };

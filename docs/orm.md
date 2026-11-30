@@ -1,13 +1,43 @@
 ---
 title: ORM
-description: Semola ORM - typed tables, queries, and migrations for Bun SQL (SQLite or Postgres)
+description: Semola ORM - typed tables, queries, and migrations for SQLite and Postgres on Bun and Node
 ---
 
-Define tables once, then use typed create, find, update, and delete helpers. Semola uses Bun's SQL client and supports SQLite and Postgres.
+Define tables once, then use typed create, find, update, and delete helpers. Semola supports SQLite and Postgres on Bun and Node 22.18+, through the database client you already use.
+
+## Clients
+
+`createOrm` takes a database client and infers the adapter from it. `Bun.SQL` works as-is. Other clients go through an adapter from `semola/orm`.
+
+| Client | Runtime | Package | Pass as |
+| --- | --- | --- | --- |
+| Bun SQL (SQLite or Postgres) | Bun | built in | `new Bun.SQL(url)` |
+| `node:sqlite` | Node, Bun | built in | `fromNodeSqlite(new DatabaseSync(path))` |
+| node-postgres | any | `pg` | `fromPg(new pg.Pool(...))` |
+| postgres.js | any | `postgres` | `fromPostgresJs(postgres(url))` |
+
+Semola has no dependency on these packages. Adapters only rely on the client's shape.
+
+```typescript
+import { DatabaseSync } from "node:sqlite";
+import pg from "pg";
+import postgres from "postgres";
+import { createOrm, fromNodeSqlite, fromPg, fromPostgresJs } from "semola/orm";
+
+createOrm({ client: new Bun.SQL("file:./dev.db"), tables });
+createOrm({ client: fromNodeSqlite(new DatabaseSync("./dev.db")), tables });
+createOrm({ client: fromPg(new pg.Pool({ connectionString: url })), tables });
+createOrm({ client: fromPostgresJs(postgres(url)), tables });
+```
+
+- Bun infers the SQLite adapter from `:memory:`, `file:`, and `sqlite://` URLs. A bare path such as `./dev.db` is read as Postgres, so pass `new Bun.SQL(path, { adapter: "sqlite" })`.
+- Passing an unwrapped client (a `pg.Pool` or a postgres.js `sql`) throws an `OrmError` that names the adapters.
+- Connection pooling belongs to your client: set pool size and timeouts where you construct `Bun.SQL`, `pg.Pool`, or `postgres()`.
+- Semola `date` columns are Postgres `TIMESTAMP` (no time zone). Bun SQL and postgres.js read them as UTC; `pg` reads them in the process time zone. With `pg`, run with `TZ=UTC` or register a UTC parser for type 1114 (`pg.types.setTypeParser`).
 
 ## Quick start
 
-Use a persistent database URL. Migration commands open their own connection, so `:memory:` does not survive from `create` to `apply`.
+Use a persistent database. Migrations reuse the schema module's client, so a `:memory:` database does not survive from `create` to `apply`.
 
 ### 1. Define a table and client
 
@@ -25,8 +55,7 @@ export const users = defineTable({
 });
 
 export const db = createOrm({
-  adapter: "sqlite",
-  url: "file:./dev.db",
+  client: new Bun.SQL("file:./dev.db"),
   tables: { users },
 });
 ```
@@ -47,9 +76,11 @@ export default defineConfig({
 ```
 
 ```sh
-bunx semola orm migrations create "initialize_database"
-bunx semola orm migrations apply
+bunx --bun semola orm migrations create "initialize_database"
+bunx --bun semola orm migrations apply
 ```
+
+On Node, run `npx semola orm migrations ...` instead.
 
 Review generated SQL before applying. For later schema changes, edit the table definitions and run both commands again.
 
@@ -138,8 +169,7 @@ const posts = defineTable({
 });
 
 const db = createOrm({
-  adapter: "sqlite",
-  url: "file:./dev.db",
+  client: new Bun.SQL("file:./dev.db"),
   tables: { users, posts },
   relations: {
     users: {
@@ -313,24 +343,6 @@ await db.users.update({
 
 The whole write runs in one transaction (a savepoint inside `$transaction`). A missing record throws and rolls everything back.
 
-### Connect and disconnect
-
-`create` and `update` accept relation keys in `data` to link existing records by a unique key.
-
-```typescript
-await db.posts.create({
-  data: { id: "p1", title: "Hello", author: { connect: { id: "u1" } } },
-});
-
-await db.users.update({
-  where: { id: "u1" },
-  data: { posts: { connect: [{ id: "p2" }], disconnect: [{ id: "p3" }] } },
-  include: { posts: true },
-});
-```
-
-`one()` relations take `connect: { ... }` or `disconnect: true`. `many()` relations take arrays. The whole write runs in a transaction (a savepoint inside `$transaction`), so a missing record throws and nothing is saved.
-
 ## Transactions and raw SQL
 
 ```typescript
@@ -339,30 +351,23 @@ await db.$transaction(async (tx) => {
   await tx.posts.create({ data: { /* ... */ } });
 });
 
-await db.$raw.unsafe(`SELECT 1`);
-```
-
-`$raw` is the underlying `Bun.SQL` instance. Prefer migrations for schema changes.
-
-## Connection pooling
-
-Postgres reuses connections through Bun's SQL pool. Queries wait in Bun's queue when every connection is busy. Pass `pool` to set size, idle cleanup, max lifetime, and connect timeout. `pool` is only available when `adapter` is `"postgres"`.
-
-```typescript
-const db = createOrm({
-  adapter: "postgres",
-  url: process.env.DATABASE_URL!,
-  tables: { users },
-  pool: {
-    max: 20,
-    idleTimeout: 30,
-    maxLifetime: 3600,
-    connectionTimeout: 10,
-  },
-});
+const rows = await db.$raw.unsafe("SELECT * FROM users WHERE id = ?", ["u1"]);
 
 await db.$ping();
+await db.$raw.close();
 ```
+
+`$raw` is a `SqlClient`, the same small contract on every client:
+
+- `unsafe(text, params?)` runs SQL and resolves to plain row objects. Placeholders follow the database: `?` for SQLite, `$1` for Postgres.
+- `begin(fn)` runs `fn` in a transaction. SQLite transactions start with `BEGIN IMMEDIATE`. Prefer `$transaction`: on SQLite it queues overlapping transactions per client, while concurrent `$raw.begin` calls on `node:sqlite` reject.
+- `close()` closes the underlying client.
+
+SQLite clients use one connection, so a root-client query issued while a `$transaction` is open runs inside that transaction and is rolled back with it. Make writes that overlap a transaction through `tx`.
+
+Inside `$transaction`, `tx.$raw` is a `SqlTransaction` with `unsafe` and `savepoint(fn)`. Implement `SqlClient` yourself to plug in another driver. Prefer migrations for schema changes.
+
+On `pg` and `node:sqlite`, Semola issues `BEGIN`, `COMMIT`, and `SAVEPOINT` itself (`pg` on one checked-out pool connection). If `ROLLBACK` fails, the transaction rejects with `SqlRollbackError` and the `pg` connection is dropped from the pool.
 
 `$ping()` is a public client method. It runs `SELECT 1` and rejects if the database is unreachable.
 
@@ -372,8 +377,7 @@ Before-hooks may return patched options. After-hooks and read hooks receive cont
 
 ```typescript
 const db = createOrm({
-  adapter: "sqlite",
-  url: "file:./dev.db",
+  client: new Bun.SQL("file:./dev.db"),
   tables: { users },
   hooks: {
     tables: {
@@ -419,10 +423,12 @@ export default defineConfig({
 ### Commands
 
 ```sh
-bunx semola orm migrations create "add_user_roles"
-bunx semola orm migrations apply
-bunx semola orm migrations rollback
+npx semola orm migrations create "add_user_roles"
+npx semola orm migrations apply
+npx semola orm migrations rollback
 ```
+
+The CLI runs on Node 22.18+, which loads `semola.config.ts` and the schema module with built-in type stripping. Node does not rewrite `.js` import specifiers to `.ts`, so relative imports inside the schema module must name the `.ts` file (`import { users } from "./tables.ts"`), which needs `allowImportingTsExtensions` in your tsconfig. If the schema module builds a `Bun.SQL` client, run the CLI on Bun with `bunx --bun semola ...`. The CLI closes the schema module's client when the command finishes.
 
 ### Programmatic apply
 
@@ -433,22 +439,16 @@ const config = await loadConfig();
 const applied = await applyMigrations(config);
 ```
 
-`loadConfig(cwd?)` reads `semola.config.ts` and the schema module (same as the CLI). Pass a `LoadedConfig` yourself when you already know the adapter, URL, and migrations directory:
+`loadConfig(cwd?)` reads `semola.config.ts` and the schema module (same as the CLI). Or pass your own client and migrations directory:
 
 ```typescript
 import { applyMigrations } from "semola/orm";
+import { db } from "./db.js";
 
-await applyMigrations({
-  migrationsDir: "./migrations",
-  orm: {
-    adapter: "sqlite",
-    url: "file:./dev.db",
-    tables: {},
-  },
-});
+await applyMigrations({ migrationsDir: "./migrations", db });
 ```
 
-Apply opens its own connection and closes it when finished. Prefer a file URL over `:memory:` so the schema is visible to later clients.
+Migrations run on `db.$raw` and leave it open. On SQLite they turn `foreign_keys` off and set `busy_timeout` while running, then restore the previous values. Apply migrations before the app starts serving queries on the same client.
 
 - Apply pending migrations before creating another one.
 - `create` fails when nothing changed.
@@ -517,21 +517,19 @@ On SQLite, overlapping `$transaction` calls (and nested relation writes that ope
 
 | Option | Meaning |
 | --- | --- |
-| `adapter` | `"sqlite"` or `"postgres"` |
-| `url` | Connection URL (e.g. `"file:./dev.db"`) |
+| `client` | `Bun.SQL`, or a client wrapped with `fromNodeSqlite`, `fromPg`, or `fromPostgresJs` |
 | `tables` | Map of `defineTable` results |
 | `relations` | Optional `one` / `many` map |
 | `hooks` | Global and per-table lifecycle hooks |
-| `pool` | Optional Bun SQL pool settings for Postgres: `max`, `idleTimeout`, `maxLifetime`, `connectionTimeout` (seconds) |
 
 ### Client
 
 | Member | Meaning |
 | --- | --- |
 | `db.<table>` | Typed table client |
-| `db.$raw` | Underlying `Bun.SQL` |
+| `db.$raw` | `SqlClient`: `unsafe`, `begin`, `close` |
 | `db.$transaction(cb)` | Run work in a transaction |
-| `db.$config` | Adapter, redacted URL, tables, and pool |
+| `db.$config` | Adapter and tables |
 | `db.$ping()` | Health check (`SELECT 1`) |
 
 ### Migrations API
@@ -541,4 +539,4 @@ On SQLite, overlapping `$transaction` calls (and nested relation writes that ope
 | `loadConfig(cwd?)` | Load `semola.config.ts` and schema into a `LoadedConfig` |
 | `applyMigrations(config)` | Apply pending migrations (history, lock, checksum) |
 | `MigrationError` | Thrown on migration failures |
-| `LoadedConfig` | `{ migrationsDir, orm: { adapter, url, tables } }` |
+| `LoadedConfig` | `{ migrationsDir, db }` where `db` is a `createOrm()` client |

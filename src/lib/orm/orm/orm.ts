@@ -1,4 +1,9 @@
-import { mightThrowSync } from "../../errors/index.js";
+import { toSqlClient } from "../client/index.js";
+import type {
+  SqlClient,
+  SqlExecutor,
+  SqlTransaction,
+} from "../client/types.js";
 import { getDialectSpec } from "../dialect/index.js";
 import type { Table } from "../table/types.js";
 import { pickGlobalHooks } from "./hook-runner.js";
@@ -7,7 +12,6 @@ import type {
   CreateOrmOptions,
   ObjectEntries,
   OrmClient,
-  OrmPoolOptions,
   OrmTableClients,
   RelationsFor,
   StringKeyOf,
@@ -16,81 +20,36 @@ import type {
   TransactionClient,
 } from "./types.js";
 
-const connectionUrls = new WeakMap<object, string>();
-
-const redactDatabaseUrl = (url: string) => {
-  if (!url.includes("://")) return url;
-
-  const [error, parsed] = mightThrowSync(() => new URL(url));
-
-  if (error) return url;
-  if (!parsed.username) {
-    if (!parsed.password) return url;
-  }
-
-  parsed.username = "";
-  parsed.password = "";
-
-  return parsed.href;
-};
-
-export const getOrmConnectionUrl = (client: object) => {
-  return connectionUrls.get(client);
-};
-
 export class Orm<T extends Record<string, Table>, R extends RelationsFor<T>> {
-  public readonly $raw: Bun.SQL;
+  public readonly $raw: SqlClient;
   private options: CreateOrmOptions<T, R>;
   private tableRelationsMap = new Map<Table, TableRelations>();
 
   public constructor(options: CreateOrmOptions<T, R>) {
     this.options = options;
 
-    let sqlOptions: Bun.SQL.Options = {
-      adapter: options.adapter,
-    };
-
-    if (options.adapter === "postgres") {
-      if (options.pool) {
-        sqlOptions = {
-          adapter: options.adapter,
-          ...options.pool,
-        };
-      }
-    }
-
-    this.$raw = new Bun.SQL(options.url, sqlOptions);
+    this.$raw = toSqlClient(options.client);
   }
 
   public buildClient(): OrmClient<T, R> {
     const tableClients = this.buildTableClients(this.$raw);
     const transaction = this.buildTransaction();
 
-    let pool: OrmPoolOptions | undefined;
-
-    if (this.options.adapter === "postgres") {
-      pool = this.options.pool;
-    }
-
     const client = {
       ...tableClients,
       $raw: this.$raw,
       $config: {
-        adapter: this.options.adapter,
-        url: redactDatabaseUrl(this.options.url),
+        adapter: this.$raw.adapter,
         tables: this.options.tables,
-        pool,
       },
       $transaction: transaction,
       $ping: () => this.ping(),
     };
 
-    connectionUrls.set(client, this.options.url);
-
     return client;
   }
 
-  private buildTableClients(sql: Bun.SQL): OrmTableClients<T, R> {
+  private buildTableClients(sql: SqlExecutor): OrmTableClients<T, R> {
     const clients = Object.create(null);
 
     for (const entry of this.toObjectEntries(this.options.tables)) {
@@ -102,7 +61,7 @@ export class Orm<T extends Record<string, Table>, R extends RelationsFor<T>> {
 
   private setTableClient<K extends StringKeyOf<T>>(
     clients: OrmTableClients<T, R>,
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     tableName: K,
     table: T[K],
   ) {
@@ -118,7 +77,7 @@ export class Orm<T extends Record<string, Table>, R extends RelationsFor<T>> {
       sql,
       tableName,
       table,
-      adapter: this.options.adapter,
+      adapter: this.$raw.adapter,
       // @ts-expect-error TableRelationsFor and NonNullable<R[K]> are equivalent here
       relations: tableRelations,
       tableRelationsMap: this.tableRelationsMap,
@@ -131,7 +90,7 @@ export class Orm<T extends Record<string, Table>, R extends RelationsFor<T>> {
     return async <TResult>(
       callback: (tx: TransactionClient<T, R>) => Promise<TResult>,
     ): Promise<TResult> => {
-      const run = async (txSql: Bun.TransactionSQL) => {
+      const run = async (txSql: SqlTransaction) => {
         const txTableClients = this.buildTableClients(txSql);
         const txClient: TransactionClient<T, R> = {
           ...txTableClients,
@@ -141,7 +100,7 @@ export class Orm<T extends Record<string, Table>, R extends RelationsFor<T>> {
         return await callback(txClient);
       };
 
-      return await getDialectSpec(this.options.adapter).begin(this.$raw, run);
+      return await getDialectSpec(this.$raw.adapter).begin(this.$raw, run);
     };
   }
 
