@@ -337,6 +337,11 @@ const advance = async <TInput, TResult>(
     ),
   );
 
+  // `now` is the policy time for retry and timer decisions made during replay.
+  // Terminal events are stamped after the handler settles, so they include
+  // time the handler spent outside steps.
+  const settledAt = Date.now();
+
   // Every recorded step and timer must be replayed; skipping one diverges.
   for (const stepId of view.steps.keys()) {
     if (consumed.steps.has(stepId)) continue;
@@ -356,7 +361,7 @@ const advance = async <TInput, TResult>(
 
   if (fatal) {
     return {
-      decision: failDecision(fatal, now),
+      decision: failDecision(fatal, settledAt),
       undo: [],
       fatal,
     };
@@ -368,7 +373,7 @@ const advance = async <TInput, TResult>(
     return {
       decision: {
         type: "cancel",
-        events: [{ type: "WorkflowCancelled", timestamp: now }],
+        events: [{ type: "WorkflowCancelled", timestamp: settledAt }],
       },
       undo,
     };
@@ -380,7 +385,7 @@ const advance = async <TInput, TResult>(
   if (decision) return { decision, undo };
 
   if (handlerError) {
-    return { decision: failDecision(handlerError, now), undo };
+    return { decision: failDecision(handlerError, settledAt), undo };
   }
 
   const [serializeError, serialized] = mightThrowSync(() =>
@@ -388,7 +393,7 @@ const advance = async <TInput, TResult>(
   );
 
   if (serializeError) {
-    return { decision: failDecision(serializeError, now), undo };
+    return { decision: failDecision(serializeError, settledAt), undo };
   }
 
   return {
@@ -399,7 +404,7 @@ const advance = async <TInput, TResult>(
         {
           type: "WorkflowCompleted",
           result: serialized,
-          timestamp: now,
+          timestamp: settledAt,
         },
       ],
     },

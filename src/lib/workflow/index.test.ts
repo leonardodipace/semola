@@ -1173,6 +1173,44 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     expect(durations[0]).toBeLessThan(hookDelayMs);
   });
 
+  test("terminal events are stamped after the handler settles", async () => {
+    const redis = createRedis();
+    const handlerDelayMs = 200;
+    const durations: Record<string, number> = {};
+
+    const wf = defineWorkflow<{ fail: boolean }, void>({
+      name: `on-event-settled-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onEvent: ({ startedAt, event }) => {
+          if (event.type === "WorkflowCompleted") {
+            durations.completed = event.timestamp - startedAt;
+          }
+
+          if (event.type === "WorkflowFailed") {
+            durations.failed = event.timestamp - startedAt;
+          }
+        },
+      },
+      handler: async ({ input }) => {
+        await sleep(handlerDelayMs);
+
+        if (input.fail) throw new Error("late failure");
+      },
+    });
+
+    const completed = await wf.start({ fail: false });
+    const failed = await wf.start({ fail: true });
+    await waitStatus(wf, completed.executionId, "completed");
+    await waitStatus(wf, failed.executionId, "failed");
+    await wf.stop();
+
+    expect(durations.completed).toBeGreaterThanOrEqual(handlerDelayMs);
+    expect(durations.failed).toBeGreaterThanOrEqual(handlerDelayMs);
+  });
+
   test("duplicate workflow name throws", async () => {
     const redis = createRedis();
     const name = `dup-${crypto.randomUUID()}`;
