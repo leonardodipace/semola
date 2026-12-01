@@ -34,6 +34,7 @@ createOrm({ client: fromPostgresJs(postgres(url)), tables });
 - Passing an unwrapped client (a `pg.Pool` or a postgres.js `sql`) throws an `OrmError` that names the adapters.
 - Connection pooling belongs to your client: set pool size and timeouts where you construct `Bun.SQL`, `pg.Pool`, or `postgres()`.
 - Semola `date` columns are Postgres `TIMESTAMP` (no time zone). Bun SQL and postgres.js read them as UTC; `pg` reads them in the process time zone. With `pg`, run with `TZ=UTC` or register a UTC parser for type 1114 (`pg.types.setTypeParser`).
+- Postgres `json` and `jsonb` columns store real JSON with every client, so `->`, `->>`, and `jsonb_typeof` work on ORM-written rows.
 
 ## Quick start
 

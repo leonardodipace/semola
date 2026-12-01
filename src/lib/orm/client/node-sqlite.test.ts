@@ -80,6 +80,15 @@ describe("fromNodeSqlite", () => {
     await sql.close();
   });
 
+  test("keeps semicolons inside quoted identifiers on the prepared path", async () => {
+    const sql = await openDb();
+
+    expect(await sql.unsafe("SELECT ? AS [a;b]", [1])).toEqual([{ "a;b": 1 }]);
+    expect(await sql.unsafe("SELECT ? AS `c;d`", [2])).toEqual([{ "c;d": 2 }]);
+
+    await sql.close();
+  });
+
   test("keeps a statement with a trailing block comment on the prepared path", async () => {
     const sql = await openDb();
 

@@ -24,6 +24,7 @@ import {
 } from "./sql-helpers.js";
 import type {
   DialectSpec,
+  NextPlaceholder,
   QueryBuilderInput,
   QueryBuilderReturningInput,
   QueryBuilderSelectInput,
@@ -336,7 +337,7 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
   }
 
   private buildInclude(
-    nextPlaceholder: () => string,
+    nextPlaceholder: NextPlaceholder,
     include?: TableInclude<R>,
   ) {
     return includeBuilder.build({
@@ -351,7 +352,7 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
   }
 
   private buildSelectIncludeWhere(
-    nextPlaceholder: () => string,
+    nextPlaceholder: NextPlaceholder,
     input: QueryBuilderSelectInput<T, R>,
   ) {
     const include = this.buildInclude(nextPlaceholder, input.include);
@@ -369,7 +370,7 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
   }
 
   private buildWhereIncludeReturning(
-    nextPlaceholder: () => string,
+    nextPlaceholder: NextPlaceholder,
     input: QueryBuilderReturningInput<T, R>,
   ) {
     const where = WhereBuilder.from({

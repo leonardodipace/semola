@@ -76,6 +76,7 @@ export const beginSqlite = <TResult>(
 export const SQLITE_SPEC: DialectSpec = {
   name: "sqlite",
   formatPlaceholder: () => "?",
+  returnsJsonAsText: true,
   unlimitedOffsetKeyword: "LIMIT -1 OFFSET",
   jsonObjectFunctionName: "json_object",
   jsonArrayAggregateFunctionName: "json_group_array",

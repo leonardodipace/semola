@@ -15,7 +15,7 @@ const eventsTable = defineTable({
   },
 });
 
-const rowParser = new RowParser();
+const rowParser = new RowParser(true);
 
 describe("row-parser", () => {
   test("coerces root boolean and JSON column values", () => {
@@ -59,6 +59,22 @@ describe("row-parser", () => {
         meta: "anon",
         published: true,
       },
+    ]);
+  });
+
+  test("keeps driver-decoded JSON strings when JSON is not returned as text", () => {
+    const rows: Array<Record<string, unknown>> = [
+      { id: "e-1", payload: "42", meta: "true", published: true },
+    ];
+
+    new RowParser(false).parseRows({
+      table: eventsTable,
+      rows,
+      descriptors: [],
+    });
+
+    expect(rows).toEqual([
+      { id: "e-1", payload: "42", meta: "true", published: true },
     ]);
   });
 

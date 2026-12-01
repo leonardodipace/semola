@@ -30,10 +30,11 @@ import type {
 export class SqlDialect<T extends Table, R extends TableRelations> {
   public readonly name;
   private builder: DialectQueryBuilder<T, R>;
-  private parser = new RowParser();
+  private parser;
 
   public constructor(input: CreateDialectInput<T, R>) {
     this.name = input.spec.name;
+    this.parser = new RowParser(input.spec.returnsJsonAsText);
     this.builder = new DialectQueryBuilder(input);
   }
 

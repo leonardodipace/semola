@@ -462,8 +462,17 @@ for (const live of integrationAdapters()) {
         'he said "hi" and it\'s fine',
         42,
         { nested: { list: [1, null, true], text: "café" } },
+        "42",
+        "true",
       ];
-      const pgIds = [id, id2, postId, "44444444-4444-4444-4444-444444444444"];
+      const pgIds = [
+        id,
+        id2,
+        postId,
+        "44444444-4444-4444-4444-444444444444",
+        "55555555-5555-5555-5555-555555555555",
+        "66666666-6666-6666-6666-666666666666",
+      ];
 
       for (const [index, payload] of values.entries()) {
         const rowId = live.adapter === "postgres" ? pgIds[index] : `m${index}`;
@@ -475,6 +484,15 @@ for (const live of integrationAdapters()) {
         const found = await orm.meta.findUnique({ where: { id: rowId } });
 
         expect(found?.payload).toEqual(payload);
+      }
+
+      if (live.adapter === "postgres") {
+        const [stored] = await orm.$raw.unsafe(
+          "SELECT jsonb_typeof(payload) AS type FROM meta WHERE id = $1",
+          [id],
+        );
+
+        expect(stored?.type).toBe("array");
       }
 
       await orm.$raw.close();

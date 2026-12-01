@@ -16,6 +16,7 @@ import type {
   LogicalNotOperator,
   LogicalWhereJoinKey,
   LogicalWhereKey,
+  NextPlaceholder,
   ParsedRelationFilter,
   SqlFragment,
 } from "./types.js";
@@ -97,7 +98,7 @@ export class WhereBuilder<
     private table: T,
     private relations: R | undefined,
     private parentAlias: string | undefined,
-    private nextPlaceholder: () => string,
+    private nextPlaceholder: NextPlaceholder,
   ) {}
 
   public static from<T extends Table, R extends TableRelations>(
@@ -183,7 +184,7 @@ export class WhereBuilder<
       return;
     }
 
-    this.clauses.push(`${sqlName} = ${this.nextPlaceholder()}`);
+    this.clauses.push(`${sqlName} = ${this.nextPlaceholder(column)}`);
     this.params.push(serializeColumnValue(column, value));
   }
 
@@ -221,7 +222,9 @@ export class WhereBuilder<
         continue;
       }
 
-      this.clauses.push(`${sqlName} ${operator.sql(this.nextPlaceholder())}`);
+      this.clauses.push(
+        `${sqlName} ${operator.sql(this.nextPlaceholder(column))}`,
+      );
       this.params.push(
         operator.transform(serializeColumnValue(column, operand)),
       );
@@ -250,7 +253,7 @@ export class WhereBuilder<
       return;
     }
 
-    const placeholders = operand.map(() => this.nextPlaceholder());
+    const placeholders = operand.map(() => this.nextPlaceholder(column));
     let keyword = "NOT IN";
 
     if (op === "in") {
@@ -283,8 +286,8 @@ export class WhereBuilder<
     }
 
     const [min, max] = operand;
-    const ph1 = this.nextPlaceholder();
-    const ph2 = this.nextPlaceholder();
+    const ph1 = this.nextPlaceholder(column);
+    const ph2 = this.nextPlaceholder(column);
 
     this.clauses.push(`${sqlName} BETWEEN ${ph1} AND ${ph2}`);
     this.params.push(

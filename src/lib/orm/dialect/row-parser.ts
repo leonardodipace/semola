@@ -17,6 +17,8 @@ type ColumnKeysByType = {
 type ColumnKeyCache = Map<Table, ColumnKeysByType>;
 
 export class RowParser {
+  public constructor(private returnsJsonAsText: boolean) {}
+
   public parseRows(input: ParseIncludeRowsInput) {
     const { table, rows, descriptors } = input;
     const columnKeyCache: ColumnKeyCache = new Map();
@@ -171,6 +173,7 @@ export class RowParser {
   }
 
   private coerceJsonValue(val: unknown) {
+    if (!this.returnsJsonAsText) return val;
     if (typeof val !== "string") return val;
 
     const [error, parsed] = mightThrowSync(() => JSON.parse(val));

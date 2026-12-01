@@ -5,6 +5,7 @@ import type {
   BuildSelectStatementInput,
   DialectSpec,
   IncludeClause,
+  NextPlaceholder,
   SqlFragment,
 } from "./types.js";
 
@@ -96,7 +97,7 @@ export class SelectClauseBuilder {
 
   public buildPagination(
     spec: DialectSpec,
-    nextPlaceholder: () => string,
+    nextPlaceholder: NextPlaceholder,
     take?: number,
     skip?: number,
   ): SqlFragment {

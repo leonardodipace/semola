@@ -1,7 +1,7 @@
 import type { Column } from "../column/types.js";
 import type { Table } from "../table/types.js";
 import { quoteIdentifier } from "../utils.js";
-import type { BuildSetClausesInput } from "./types.js";
+import type { BuildSetClausesInput, NextPlaceholder } from "./types.js";
 
 export const serializeParam = (value: unknown) => {
   if (value instanceof Date) return value.toISOString();
@@ -29,17 +29,17 @@ export const resolveCreateValue = (column: Column, provided: unknown) => {
 export const bindCreateValue = (
   column: Column,
   provided: unknown,
-  nextPlaceholder: () => string,
+  nextPlaceholder: NextPlaceholder,
   params: unknown[],
 ) => {
   if (provided !== undefined) {
     params.push(serializeColumnValue(column, provided));
-    return nextPlaceholder();
+    return nextPlaceholder(column);
   }
 
   if (column._meta.default) {
     params.push(serializeColumnValue(column, column._meta.default()));
-    return nextPlaceholder();
+    return nextPlaceholder(column);
   }
 
   if (column._meta.dbDefault !== undefined) {
@@ -48,7 +48,7 @@ export const bindCreateValue = (
 
   params.push(serializeColumnValue(column, null));
 
-  return nextPlaceholder();
+  return nextPlaceholder(column);
 };
 
 export const columnKey = (table: Table, column: object) => {
@@ -158,7 +158,7 @@ export const resolveFindManyPagination = (input: {
   cursor?: Record<string, unknown>;
   orderBy?: Record<string, "asc" | "desc" | undefined>;
   take?: number;
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
 }) => {
   const reverse = input.take !== undefined && input.take < 0;
   const take = input.take === undefined ? undefined : Math.abs(input.take);
@@ -208,7 +208,7 @@ export const resolveFindManyPagination = (input: {
 
     const op = !reverse === (direction === "asc") ? ">=" : "<=";
 
-    cursorSql = `${quoteIdentifier(column.sqlName)} ${op} ${input.nextPlaceholder()}`;
+    cursorSql = `${quoteIdentifier(column.sqlName)} ${op} ${input.nextPlaceholder(column)}`;
     cursorParams.push(serializeColumnValue(column, value));
   }
 
@@ -255,7 +255,7 @@ export const buildSetClauses = <T extends Table>(
     }
 
     setClauses.push(
-      `${quoteIdentifier(column.sqlName)} = ${nextPlaceholder()}`,
+      `${quoteIdentifier(column.sqlName)} = ${nextPlaceholder(column)}`,
     );
     params.push(serializeColumnValue(column, value));
   }

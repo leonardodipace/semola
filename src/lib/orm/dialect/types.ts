@@ -30,6 +30,8 @@ import type { Table } from "../table/types.js";
 
 export type Adapter = "sqlite" | "postgres";
 
+export type NextPlaceholder = (column?: Column) => string;
+
 export type DistinctClause = {
   // Inserted after SELECT, e.g. `DISTINCT ON ("title")`. Empty when unused.
   selectPrefix: string;
@@ -52,6 +54,10 @@ export type DialectSpec = {
   name: Adapter;
   // SQLite: ignores index, returns `?`. Postgres: returns `$${index}`.
   formatPlaceholder: (index: number) => string;
+  // Postgres casts JSON params from text so drivers do not encode them again.
+  formatColumnPlaceholder?: (placeholder: string, column: Column) => string;
+  // SQLite returns JSON columns as text; Postgres drivers decode them.
+  returnsJsonAsText: boolean;
   // Pagination for skip without take. SQLite: `LIMIT -1 OFFSET`. Postgres: `LIMIT ALL OFFSET`.
   // The builder appends the placeholder itself.
   unlimitedOffsetKeyword: string;
@@ -166,7 +172,7 @@ export type GetDialectInput<T extends Table, R extends TableRelations> = {
 };
 
 export type BuildSetClausesInput<T extends Table> = {
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
   table: T;
   data: Record<string, unknown>;
 };
@@ -175,7 +181,7 @@ export type BuildWhereClauseInput<
   T extends Table,
   R extends TableRelations = Record<never, never>,
 > = {
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
   table: T;
   where?: TableWhere<T, R>;
   relations?: R;
@@ -200,7 +206,7 @@ export type BuildIncludeClauseInput<
   R extends TableRelations,
 > = {
   spec: DialectSpec;
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
   table: T;
   parentAlias: string;
   relations: R;
@@ -210,7 +216,7 @@ export type BuildIncludeClauseInput<
 
 export type BuildPaginationClauseInput = {
   spec: DialectSpec;
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
   take?: number;
   skip?: number;
 };
