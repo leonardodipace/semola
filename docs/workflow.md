@@ -222,7 +222,7 @@ const requested = await cancelWorkflow(redisClient, {
 console.log(requested.status);
 ```
 
-`cancelWorkflow()` only records the cancel request. A process running `defineWorkflow` for that name picks it up and moves the execution to `cancelled` (after unwinding `compensate` steps); until then status stays as it was.
+`cancelWorkflow()` only records the cancel request. A process running `defineWorkflow` for that name picks it up and moves the execution to `cancelled` (after unwinding `compensate` steps); until then status stays as it was. Terminal (`completed`, `failed`, `cancelled`) and `compensating` executions record no request and stay unchanged; the returned `status` shows where they are.
 
 ### Compensate steps
 
