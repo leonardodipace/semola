@@ -337,6 +337,57 @@ const sync = defineWorkflow<{ accountId: string }, { synced: true }>({
 });
 ```
 
+### Emit metrics from events
+
+`onEvent` is the single place to instrument a workflow. Durations come from event timestamps, so they stay correct across retries, backoff, and worker handoffs. Undo steps arrive as ordinary step events named `undo:<name>`.
+
+```typescript
+const order = defineWorkflow<{ orderId: string }, void>({
+  name: "process-order",
+  redis: redisClient,
+  hooks: {
+    onEvent: ({ startedAt, stepStartedAt, event }) => {
+      if (event.type === "StepStarted") {
+        if (event.attempt > 1) {
+          stepRetries.add(1, { step: event.stepName });
+        }
+      }
+
+      if (event.type === "StepCompleted") {
+        if (stepStartedAt !== undefined) {
+          stepDuration.record(event.timestamp - stepStartedAt, {
+            step: event.stepName,
+            outcome: "completed",
+          });
+        }
+      }
+
+      if (event.type === "StepFailed") {
+        stepFailures.add(1, { step: event.stepName });
+
+        if (stepStartedAt !== undefined) {
+          stepDuration.record(event.timestamp - stepStartedAt, {
+            step: event.stepName,
+            outcome: "failed",
+          });
+        }
+      }
+
+      if (event.type === "WorkflowCompleted") {
+        workflowDuration.record(event.timestamp - startedAt, {
+          status: "completed",
+        });
+      }
+    },
+  },
+  handler: async ({ step }) => {
+    await step("charge", () => charge());
+  },
+});
+```
+
+Step duration is per attempt: each retry has its own `StepStarted`. For whole-workflow duration, subtract `startedAt` from a terminal event's `timestamp`; it is correct on any worker. Compensation (`CompensationStarted` to a terminal event) can cross workers, so keep that start timestamp in shared storage when running several replicas. Keep `executionId` and error messages out of metric attributes.
+
 ### Limit concurrency by partition
 
 Without `partitionBy`, `concurrency` is global. With `partitionBy`, it is per key. `partitionKey` on `start` overrides `partitionBy`; resume keeps the stored key.
@@ -423,7 +474,7 @@ await onboard.stop();
 - **`handler`** (required)
 - **`retries`** - step retries before workflow fails (default: 3; `0` = fail on first error)
 - **`retryBackoff`** - `{ baseDelay, multiplier, maxDelay }` (defaults: 1000 / 2x / 30000)
-- **`hooks`** - `onStart`, `onRetry`, `onError`, `onFail`, `onComplete`, `onCancel` (see [Hooks](#hooks))
+- **`hooks`** - `onEvent`, `onStart`, `onRetry`, `onError`, `onFail`, `onComplete`, `onCancel` (see [Hooks](#hooks))
 - **`lockTTL`** - execution lease TTL in ms (default: 300000); also how long a crashed replica's execution waits before another replica picks it up, and the grace period on capacity slots. The lease and the slot are renewed every 40% of `lockTTL` while a step runs. When a run stops to wait (`sleep`, retry backoff) the slot is kept (except for a `sleep` with `releaseSlot`, which frees it) until the wait ends plus `lockTTL`, with no process refreshing it; whoever runs the execution next renews it. If every replica is gone, the slot frees itself `lockTTL` after the execution was due. Terminal executions free their slot in the same write that records the final status.
 - **`retentionTTL`** - how long terminal executions (`completed` / `failed` / `cancelled`) stay in Redis, in ms (default: 86400000, 24h). `Infinity` keeps them forever. Any other value must be a non-negative number. `0` unlinks immediately after terminal. Pending, running, and compensating keys are never expired. Failed executions can be `resume`d only while they still exist. Retention is applied when the execution becomes terminal, using the replica's settings at that moment; changing `retentionTTL` later does not touch executions that are already terminal.
 - **`retentionMax`** - optional cap on terminal executions per workflow name. Must be a positive integer. Oldest are `UNLINK`ed when the cap is exceeded. Works with or without a finite `retentionTTL`.
@@ -446,6 +497,7 @@ Failed steps retry with exponential backoff before the workflow is marked `faile
 
 Optional lifecycle callbacks. Hooks fire on real transitions, not every history replay: each hook fires at most once per transition, after that transition is committed. Errors a hook throws (including `onFail`) are swallowed, never fail the workflow, and the hook is not retried. A crash between the commit and the hook skips that hook, so for reliable handling reconcile against `get`, `listWorkflows`, or `startSync`.
 
+- `onEvent` - every history event of an execution, in order, after it is committed: `WorkflowStarted`, `StepStarted`, `StepCompleted`, `StepFailed`, `TimerStarted`, `TimerFired`, `CompensationStarted`, `WorkflowResumed`, `WorkflowCompleted`, `WorkflowFailed`, `WorkflowCancelled`. Receives `{ executionId, input, startedAt, stepStartedAt, event }`; `startedAt` is the timestamp of the execution's `WorkflowStarted` event (unchanged by `resume`), `stepStartedAt` is set on `StepCompleted` and `StepFailed` to the `StepStarted` timestamp of that attempt, and `event` is a `HistoryEvent`, a union discriminated on `type`, each with a `timestamp` (Unix ms). Always fires on the worker holding the lease: the events written by `start()` and `resume()` are delivered when a worker claims the execution. Delivery is at-most-once, so a worker crash right after a commit drops that event. See [Emit metrics from events](#emit-metrics-from-events).
 - `onStart` - once when the execution first moves `pending` → `running`
 - `onRetry` - before each step retry backoff (`attempt`, `nextRetryDelayMs`, `retriesRemaining`, …), including undo steps (`stepName` is `undo:<name>`).
 - `onError` - a step's retries are exhausted or it called `fail()`, including undo steps (`undo:<name>`; may fire for both the forward step and an undo). `error` is the thrown/`fail()` `Error` instance (use `instanceof` for typed branches), even without `errors`. `errorHistory` lists that step's failed attempts since the last resume (messages as strings). For a forward step it fires before any unwind starts; use `onFail` for the final outcome.

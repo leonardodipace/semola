@@ -27,6 +27,7 @@ import type {
   FailExecutionInput,
   FinishCompensationInput,
   HandleStepFailureInput,
+  HistoryEvent,
   LeaseRun,
   NextStepTarget,
   Replay,
@@ -126,6 +127,25 @@ const timerDelayMismatch = (
   return new Error(
     `nondeterminism: timer ${timerId} expected delay ${expected}, got ${actual}`,
   );
+};
+
+// Start time of the attempt that a StepCompleted or StepFailed event ends:
+// the latest StepStarted of that step. `events` already ends with `ended`.
+const attemptStartedAt = (events: HistoryEvent[], ended: HistoryEvent) => {
+  if (ended.type !== "StepCompleted") {
+    if (ended.type !== "StepFailed") return undefined;
+  }
+
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+
+    if (event?.type !== "StepStarted") continue;
+    if (event.stepId !== ended.stepId) continue;
+
+    return event.timestamp;
+  }
+
+  return undefined;
 };
 
 const failDecision = (
@@ -545,7 +565,7 @@ export class WorkflowEngine<TInput, TResult> {
   // run never re-reads history while it holds the lease.
   private async commitRun(
     executionId: string,
-    run: LeaseRun,
+    run: LeaseRun<TInput>,
     input: RunCommitInput,
   ) {
     const result = await this.store.commit({
@@ -564,7 +584,32 @@ export class WorkflowEngine<TInput, TResult> {
 
     if (result.cancelRequested) run.cancelRequested = true;
 
+    for (const event of input.events ?? []) {
+      await this.emitEvent(executionId, run, event);
+    }
+
     return true;
+  }
+
+  private async emitEvent(
+    executionId: string,
+    run: LeaseRun<TInput>,
+    event: HistoryEvent,
+  ) {
+    // History always opens with WorkflowStarted.
+    const [first] = run.view.events;
+    const startedAt = first?.timestamp ?? event.timestamp;
+    const stepStartedAt = attemptStartedAt(run.view.events, event);
+
+    await runHook(() =>
+      this.options.hooks?.onEvent?.({
+        executionId,
+        input: run.input,
+        startedAt,
+        stepStartedAt,
+        event,
+      }),
+    );
   }
 
   private backoff = (attempt: number) =>
@@ -578,7 +623,7 @@ export class WorkflowEngine<TInput, TResult> {
   // Commits the next due time; it stays in place when the lease is released.
   private async waitUntil(
     executionId: string,
-    run: LeaseRun,
+    run: LeaseRun<TInput>,
     wait: WaitingDecision,
   ) {
     const { until, releaseSlot } = wait;
@@ -636,6 +681,12 @@ export class WorkflowEngine<TInput, TResult> {
       });
 
       if (!updated) return;
+
+      // start() and resume() write their event without a lease; the claim
+      // that follows delivers it, so every onEvent fires on a worker.
+      const queued = view.events[view.events.length - 1];
+
+      if (queued) await this.emitEvent(executionId, run, queued);
 
       if (view.events.length === 1) {
         await runHook(() =>
@@ -895,7 +946,7 @@ export class WorkflowEngine<TInput, TResult> {
   // steps to undo. False when nothing needs undoing or the lease is gone.
   private async startUnwind(
     executionId: string,
-    run: LeaseRun,
+    run: LeaseRun<TInput>,
     decision: TerminalDecision,
     undo: CompensationItem[],
   ) {
@@ -1111,7 +1162,7 @@ export class WorkflowEngine<TInput, TResult> {
 
   // One lease-fenced script appends the terminal event, writes terminal meta,
   // leaves the due set, frees the capacity slot and applies retention.
-  private async commitTerminal(input: CommitTerminalInput) {
+  private async commitTerminal(input: CommitTerminalInput<TInput>) {
     const { executionId, events, fields, endedAt, run } = input;
 
     return this.commitRun(executionId, run, {
@@ -1211,7 +1262,7 @@ export class WorkflowEngine<TInput, TResult> {
   // Unreadable data fails every claim alike; only meta can record it, no hooks.
   private async failUnreadable(
     executionId: string,
-    run: LeaseRun,
+    run: LeaseRun<TInput>,
     error: SerializationError,
   ) {
     const now = Date.now();

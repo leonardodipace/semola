@@ -6,6 +6,7 @@ import {
   DuplicateWorkflowError,
   defineWorkflow,
   getWorkflow,
+  type HistoryEvent,
   listWorkflows,
   NonRetryableStepError,
   NotFoundError,
@@ -1023,6 +1024,120 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     expect(stepRuns).toBe(1);
 
     await wf.stop();
+  });
+
+  test("onEvent receives every history event in order, including undo steps", async () => {
+    const redis = createRedis();
+    const name = `on-event-${crypto.randomUUID()}`;
+    const seen: HistoryEvent[] = [];
+    const inputs = new Set<number>();
+    const startedAts = new Set<number>();
+    const stepStartedAts: (number | undefined)[] = [];
+
+    const wf = defineWorkflow<{ id: number }, void>({
+      name,
+      redis,
+      ...fast,
+      retries: 1,
+      hooks: {
+        onEvent: ({ input, startedAt, stepStartedAt, event }) => {
+          inputs.add(input.id);
+          startedAts.add(startedAt);
+          stepStartedAts.push(stepStartedAt);
+          seen.push(event);
+        },
+      },
+      handler: async ({ step, sleep: pause }) => {
+        await step("create", async () => 1, { compensate: async () => {} });
+        await pause(1);
+        await step("charge", async () => {
+          throw new Error("declined");
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({ id: 7 });
+    await waitStatus(wf, executionId, "failed");
+    await wf.stop();
+
+    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
+    const history = rows.map((raw) => JSON.parse(raw));
+
+    expect(seen).toEqual(history);
+    expect(seen.map((event) => event.type)).toEqual([
+      "WorkflowStarted",
+      "StepStarted",
+      "StepCompleted",
+      "TimerStarted",
+      "TimerFired",
+      "StepStarted",
+      "StepFailed",
+      "StepStarted",
+      "StepFailed",
+      "CompensationStarted",
+      "StepStarted",
+      "StepCompleted",
+      "WorkflowFailed",
+    ]);
+    expect([...inputs]).toEqual([7]);
+    expect([...startedAts]).toEqual([history[0].timestamp]);
+
+    const at = (index: number) => history[index].timestamp;
+
+    // Each step end carries the start of its own attempt, undo included.
+    expect(stepStartedAts).toEqual([
+      undefined,
+      undefined,
+      at(1),
+      undefined,
+      undefined,
+      undefined,
+      at(5),
+      undefined,
+      at(7),
+      undefined,
+      undefined,
+      at(10),
+      undefined,
+    ]);
+  });
+
+  test("onEvent delivers WorkflowResumed once and a throwing hook does not fail the run", async () => {
+    const redis = createRedis();
+    const types: string[] = [];
+    let shouldFail = true;
+
+    const wf = defineWorkflow({
+      name: `on-event-resume-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onEvent: ({ event }) => {
+          types.push(event.type);
+          throw new Error("hook boom");
+        },
+      },
+      handler: async () => {
+        if (!shouldFail) return;
+
+        shouldFail = false;
+        throw new Error("first run fails");
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "failed");
+    await wf.resume(executionId);
+    await waitStatus(wf, executionId, "completed");
+    await wf.stop();
+
+    expect(types).toEqual([
+      "WorkflowStarted",
+      "WorkflowFailed",
+      "WorkflowResumed",
+      "WorkflowCompleted",
+    ]);
   });
 
   test("duplicate workflow name throws", async () => {

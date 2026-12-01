@@ -111,7 +111,19 @@ export type WorkflowFailContext<TInput> = {
   compensationError?: Error;
 };
 
+export type WorkflowEventContext<TInput> = {
+  executionId: string;
+  input: TInput;
+  // Timestamp of the execution's WorkflowStarted event.
+  startedAt: number;
+  // Timestamp of the StepStarted event of the attempt that a StepCompleted
+  // or StepFailed event ends; undefined for every other event.
+  stepStartedAt?: number;
+  event: HistoryEvent;
+};
+
 export type WorkflowHooks<TInput, TResult> = {
+  onEvent?: (context: WorkflowEventContext<TInput>) => void | Promise<void>;
   onStart?: (context: {
     executionId: string;
     input: TInput;
@@ -508,12 +520,12 @@ export type CancelExecutionInput<TInput = unknown> = {
   run: LeaseRun<TInput>;
 };
 
-export type CommitTerminalInput = {
+export type CommitTerminalInput<TInput = unknown> = {
   executionId: string;
   events: HistoryEvent[];
   fields: Partial<WorkflowMeta>;
   endedAt: number;
-  run: LeaseRun;
+  run: LeaseRun<TInput>;
 };
 
 export type LeaseInput = {

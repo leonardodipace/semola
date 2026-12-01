@@ -586,6 +586,7 @@ export {
 } from "./errors.js";
 
 export type {
+  HistoryEvent,
   StepCompensateContext,
   StepCompensateHandler,
   StepContext,
@@ -595,6 +596,7 @@ export type {
   Workflow,
   WorkflowCancelResult,
   WorkflowErrorClass,
+  WorkflowEventContext,
   WorkflowExecution,
   WorkflowExecutionRef,
   WorkflowFailContext,
