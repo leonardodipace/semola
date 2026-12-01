@@ -1140,6 +1140,39 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     ]);
   });
 
+  test("a slow async onEvent does not delay the run or inflate step duration", async () => {
+    const redis = createRedis();
+    const hookDelayMs = 300;
+    const durations: number[] = [];
+
+    const wf = defineWorkflow({
+      name: `on-event-slow-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      hooks: {
+        onEvent: async ({ stepStartedAt, event }) => {
+          if (event.type === "StepCompleted") {
+            if (stepStartedAt !== undefined) {
+              durations.push(event.timestamp - stepStartedAt);
+            }
+          }
+
+          await sleep(hookDelayMs);
+        },
+      },
+      handler: async ({ step }) => {
+        await step("fast", () => "ok");
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "completed");
+    await wf.stop();
+
+    expect(durations).toHaveLength(1);
+    expect(durations[0]).toBeLessThan(hookDelayMs);
+  });
+
   test("duplicate workflow name throws", async () => {
     const redis = createRedis();
     const name = `dup-${crypto.randomUUID()}`;

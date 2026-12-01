@@ -585,13 +585,14 @@ export class WorkflowEngine<TInput, TResult> {
     if (result.cancelRequested) run.cancelRequested = true;
 
     for (const event of input.events ?? []) {
-      await this.emitEvent(executionId, run, event);
+      this.emitEvent(executionId, run, event);
     }
 
     return true;
   }
 
-  private async emitEvent(
+  // Not awaited: a slow exporter must not delay the run or skew step timing.
+  private emitEvent(
     executionId: string,
     run: LeaseRun<TInput>,
     event: HistoryEvent,
@@ -601,7 +602,7 @@ export class WorkflowEngine<TInput, TResult> {
     const startedAt = first?.timestamp ?? event.timestamp;
     const stepStartedAt = attemptStartedAt(run.view.events, event);
 
-    await runHook(() =>
+    void runHook(() =>
       this.options.hooks?.onEvent?.({
         executionId,
         input: run.input,
@@ -686,7 +687,7 @@ export class WorkflowEngine<TInput, TResult> {
       // that follows delivers it, so every onEvent fires on a worker.
       const queued = view.events[view.events.length - 1];
 
-      if (queued) await this.emitEvent(executionId, run, queued);
+      if (queued) this.emitEvent(executionId, run, queued);
 
       if (view.events.length === 1) {
         await runHook(() =>
