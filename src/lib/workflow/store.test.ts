@@ -42,7 +42,12 @@ const commitFailed = async (
     executionId,
     leaseToken: "owner",
     events: [{ type: "WorkflowFailed", error: "boom", timestamp: 2 }],
-    fields: { status: "failed", error: "boom", failedAt: "2" },
+    fields: {
+      status: "failed",
+      error: "boom",
+      errorName: "BoomError",
+      failedAt: "2",
+    },
     retention,
   });
 
@@ -480,6 +485,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     const meta = await store.getMeta(executionId);
     expect(meta?.status).toBe("pending");
     expect(meta?.error).toBe("");
+    expect(meta?.errorName).toBe("");
     expect(meta?.failedAt).toBe("");
     expect(
       parse(await store.loadHistory(executionId)).map((e) => e.type),

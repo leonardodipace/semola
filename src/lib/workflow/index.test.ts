@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mightThrow } from "../errors/index.js";
 import { WorkflowEngine } from "./engine.js";
 import {
@@ -11,6 +11,7 @@ import {
   NotFoundError,
   SerializationError,
   type Workflow,
+  type WorkflowErrorClass,
   type WorkflowHandlerContext,
   type WorkflowOptions,
   WorkflowStoreError,
@@ -88,6 +89,14 @@ const fast = {
   lockTTL: 200,
   retryBackoff: { baseDelay: 10, multiplier: 2, maxDelay: 40 },
 };
+
+class CardDeclinedError extends Error {
+  public override name = "CardDeclinedError";
+}
+
+class RefundFailedError extends Error {
+  public override name = "RefundFailedError";
+}
 
 // Another process polling the same workflow. One process never runs more
 // than `concurrency` handlers, so only replicas can break a shared cap.
@@ -5106,6 +5115,494 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
 
       const execution = await wf.get(result.executionId);
       expect(execution.error).toBe("undo failed");
+
+      await wf.stop();
+    });
+
+    test("rebuilds a registered error class from history", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow({
+        name: `sync-class-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        errors: [CardDeclinedError],
+        handler: async ({ step }) => {
+          await step("charge", async ({ fail }) => {
+            fail(new CardDeclinedError("card declined"));
+          });
+        },
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+
+      expect(result.error).toBeInstanceOf(CardDeclinedError);
+      expect(result.error?.name).toBe("CardDeclinedError");
+      expect(result.error?.message).toBe("card declined");
+
+      const execution = await wf.get(result.executionId);
+      expect(execution.error).toBe("card declined");
+      expect(execution.errorName).toBe("CardDeclinedError");
+
+      await wf.stop();
+    });
+
+    test("rebuilds a registered error thrown by the workflow function", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow({
+        name: `sync-handler-class-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        errors: [CardDeclinedError],
+        handler: async () => {
+          throw new CardDeclinedError("no card");
+        },
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+
+      expect(result.error).toBeInstanceOf(CardDeclinedError);
+      expect(result.error?.message).toBe("no card");
+
+      await wf.stop();
+    });
+
+    test("unregistered failure keeps its name on a plain Error", async () => {
+      const redis = createRedis();
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+      const wf = defineWorkflow({
+        name: `sync-unregistered-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        handler: async ({ step }) => {
+          await step("charge", async () => {
+            throw new NonRetryableStepError("hard stop");
+          });
+        },
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+      const warned = warn.mock.calls.length;
+
+      warn.mockRestore();
+
+      expect(result.error).not.toBeInstanceOf(NonRetryableStepError);
+      expect(result.error?.name).toBe("NonRetryableStepError");
+      expect(result.error?.message).toBe("hard stop");
+      expect(warned).toBe(0);
+
+      await wf.stop();
+    });
+
+    test("warns once per unregistered error name", async () => {
+      const redis = createRedis();
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+      const wf = defineWorkflow({
+        name: `sync-warn-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        handler: async ({ step }) => {
+          await step("charge", async ({ fail }) => {
+            fail(new CardDeclinedError("card declined"));
+          });
+        },
+      });
+
+      const first = await awaitStartSync(wf.startSync({}));
+      const second = await awaitStartSync(wf.startSync({}));
+      const warnings = warn.mock.calls.map(([message]) => String(message));
+
+      warn.mockRestore();
+
+      expect(first.error?.name).toBe("CardDeclinedError");
+      expect(second.error?.name).toBe("CardDeclinedError");
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("CardDeclinedError");
+
+      await wf.stop();
+    });
+
+    test("pairs forward and undo failures with their own classes", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow({
+        name: `sync-class-comp-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        errors: [CardDeclinedError, RefundFailedError],
+        handler: async ({ step }) => {
+          await step("reserve", async () => "slot", {
+            compensate: async ({ fail }) => {
+              fail(new RefundFailedError("refund failed"));
+            },
+          });
+
+          await step("charge", async ({ fail }) => {
+            fail(new CardDeclinedError("card declined"));
+          });
+        },
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+
+      expect(result.error).toBeInstanceOf(CardDeclinedError);
+      expect(result.error?.message).toBe("card declined");
+
+      const execution = await wf.get(result.executionId);
+      expect(execution.error).toBe("refund failed");
+      expect(execution.errorName).toBe("RefundFailedError");
+
+      await wf.stop();
+    });
+
+    test("rejects error classes without a unique name or a no-argument constructor", () => {
+      const redis = createRedis();
+
+      class Unnamed extends Error {}
+
+      class NativeName extends TypeError {}
+
+      class EmptyName extends Error {
+        public override name = "";
+      }
+
+      class NeedsArgs extends Error {
+        public override name = "NeedsArgs";
+
+        public constructor(detail: { code: string }) {
+          super(detail.code);
+        }
+      }
+
+      class OtherCardDeclined extends Error {
+        public override name = "CardDeclinedError";
+      }
+
+      const define = (errors: WorkflowErrorClass[]) =>
+        defineWorkflow({
+          name: `sync-errors-${crypto.randomUUID()}`,
+          redis,
+          errors,
+          handler: async () => null,
+        });
+
+      expect(() => define([Unnamed])).toThrow(WorkflowStoreError);
+      expect(() => define([NativeName])).toThrow(WorkflowStoreError);
+      expect(() => define([EmptyName])).toThrow(WorkflowStoreError);
+      expect(() => define([NeedsArgs])).toThrow(
+        "errors: NeedsArgs must be constructible without arguments: ",
+      );
+      expect(() => define([CardDeclinedError, OtherCardDeclined])).toThrow(
+        WorkflowStoreError,
+      );
+    });
+
+    test("registered failure with an empty message keeps its class", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow({
+        name: `sync-empty-msg-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        errors: [CardDeclinedError],
+        handler: async ({ step }) => {
+          await step("charge", async ({ fail }) => {
+            fail(new CardDeclinedError(""));
+          });
+        },
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+
+      expect(result.error).toBeInstanceOf(CardDeclinedError);
+
+      const execution = await wf.get(result.executionId);
+      expect(execution.error).toBe("");
+      expect(execution.errorName).toBe("CardDeclinedError");
+
+      await wf.stop();
+    });
+
+    test("empty-message forward failure wins over a later undo failure", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow({
+        name: `sync-empty-fwd-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        errors: [CardDeclinedError, RefundFailedError],
+        handler: async ({ step }) => {
+          await step("reserve", async () => "slot", {
+            compensate: async ({ fail }) => {
+              fail(new RefundFailedError("refund failed"));
+            },
+          });
+
+          await step("charge", async ({ fail }) => {
+            fail(new CardDeclinedError(""));
+          });
+        },
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+
+      expect(result.error).toBeInstanceOf(CardDeclinedError);
+
+      await wf.stop();
+    });
+
+    test("failed undo after cancel reports the undo failure class", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow({
+        name: `sync-cancel-undo-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        errors: [RefundFailedError],
+        handler: async ({ executionId, step }) => {
+          await step("reserve", async () => "slot", {
+            compensate: async ({ fail }) => {
+              fail(new RefundFailedError("refund failed"));
+            },
+          });
+
+          await step("cancel-self", async () => {
+            await wf.cancel(executionId);
+          });
+
+          return "done";
+        },
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+
+      expect(result.error).toBeInstanceOf(RefundFailedError);
+      expect(result.error?.message).toBe("refund failed");
+
+      const execution = await wf.get(result.executionId);
+      expect(execution.errorName).toBe("RefundFailedError");
+
+      await wf.stop();
+    });
+
+    test("resume clears the error name, then a different failure stores its own", async () => {
+      const redis = createRedis();
+      let attempt = 0;
+
+      const wf = defineWorkflow({
+        name: `sync-resume-name-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        errors: [CardDeclinedError],
+        handler: async () => {
+          attempt++;
+
+          if (attempt === 1) throw new CardDeclinedError("first");
+          if (attempt === 2) throw new TypeError("second");
+
+          return "ok";
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      const first = await waitStatus(wf, executionId, "failed");
+
+      expect(first.errorName).toBe("CardDeclinedError");
+
+      await wf.resume(executionId);
+
+      await waitFor(async () => {
+        const execution = await wf.get(executionId);
+        return execution.error === "second";
+      });
+
+      const second = await wf.get(executionId);
+      expect(second.errorName).toBe("TypeError");
+
+      await wf.stop();
+    });
+
+    test("legacy failed meta without error names reads as Error", async () => {
+      const redis = createRedis();
+      const name = `sync-legacy-${crypto.randomUUID()}`;
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        errors: [CardDeclinedError],
+        handler: async () => {
+          throw new CardDeclinedError("old");
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      await waitStatus(wf, executionId, "failed");
+
+      await redis.send("HDEL", [
+        `workflow:${name}:meta:${executionId}`,
+        "errorName",
+        "originalErrorName",
+      ]);
+
+      const execution = await wf.get(executionId);
+      expect(execution.error).toBe("old");
+      expect(execution.errorName).toBe("Error");
+
+      const result = await awaitStartSync(wf.startSync({}, { executionId }));
+      expect(result.status).toBe("failed");
+      expect(result.error?.name).toBe("Error");
+      expect(result.error?.message).toBe("old");
+      expect(result.error).not.toBeInstanceOf(CardDeclinedError);
+
+      await wf.stop();
+    });
+
+    test("class naming itself in the constructor or prototype or getter is accepted", async () => {
+      const redis = createRedis();
+
+      class CtorNamed extends Error {
+        public constructor(message?: string) {
+          super(message);
+          this.name = "CtorNamed";
+        }
+      }
+
+      class ProtoNamed extends Error {}
+      ProtoNamed.prototype.name = "ProtoNamed";
+
+      class GetterNamed extends Error {
+        public override get name() {
+          return "GetterNamed";
+        }
+      }
+
+      const wf = defineWorkflow({
+        name: `sync-name-styles-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        errors: [CtorNamed, ProtoNamed, GetterNamed],
+        handler: async ({ input, step }) => {
+          await step("go", async ({ fail }) => {
+            if (input === 0) fail(new CtorNamed("c"));
+            if (input === 1) fail(new ProtoNamed("p"));
+            fail(new GetterNamed("g"));
+          });
+        },
+      });
+
+      const ctor = await awaitStartSync(wf.startSync(0));
+      expect(ctor.error).toBeInstanceOf(CtorNamed);
+
+      const proto = await awaitStartSync(wf.startSync(1));
+      expect(proto.error).toBeInstanceOf(ProtoNamed);
+
+      const getter = await awaitStartSync(wf.startSync(2));
+      expect(getter.error).toBeInstanceOf(GetterNamed);
+
+      await wf.stop();
+    });
+
+    test("retries exhausted across a reclaim rebuild the registered class", async () => {
+      const redis = createRedis();
+      let attempts = 0;
+
+      const wf = defineWorkflow({
+        name: `sync-exhaust-reclaim-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 1,
+        errors: [CardDeclinedError],
+        handler: async ({ step }) => {
+          await step("charge", async () => {
+            attempts++;
+
+            if (attempts === 2) {
+              await expireLeases(redis);
+              await sleep(50);
+            }
+
+            throw new CardDeclinedError("declined");
+          });
+        },
+      });
+
+      const result = await awaitStartSync(wf.startSync({}), 5000);
+
+      expect(result.status).toBe("failed");
+      // The attempt whose lease expired runs again on reclaim: 1, 2, then 2 again.
+      expect(attempts).toBe(3);
+      expect(result.error).toBeInstanceOf(CardDeclinedError);
+      expect(result.error?.message).toBe("declined");
+
+      await wf.stop();
+    });
+
+    test("invalid errors option does not reserve the workflow name", async () => {
+      const redis = createRedis();
+      const name = `sync-errors-retry-${crypto.randomUUID()}`;
+
+      class Unnamed extends Error {}
+
+      expect(() =>
+        defineWorkflow({
+          name,
+          redis,
+          errors: [Unnamed],
+          handler: async () => null,
+        }),
+      ).toThrow(WorkflowStoreError);
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        errors: [CardDeclinedError],
+        handler: async () => null,
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+      expect(result.status).toBe("completed");
+
+      await wf.stop();
+    });
+
+    test("thrown non-Error values still fail the run with a name", async () => {
+      const redis = createRedis();
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+      const wf = defineWorkflow({
+        name: `sync-non-error-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        handler: async ({ input, step }) => {
+          await step("go", async () => {
+            if (input === 0) throw "boom";
+
+            throw { name: "Custom", message: "obj" };
+          });
+        },
+      });
+
+      const text = await awaitStartSync(wf.startSync(0));
+      expect(text.status).toBe("failed");
+      expect(text.error).toBeInstanceOf(Error);
+
+      const obj = await awaitStartSync(wf.startSync(1));
+
+      warn.mockRestore();
+
+      expect(obj.status).toBe("failed");
+
+      expect(obj.error?.message).toBe("obj");
 
       await wf.stop();
     });

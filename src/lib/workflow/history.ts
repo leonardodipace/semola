@@ -5,6 +5,7 @@ import type {
   HistoryView,
   StepState,
   TimerState,
+  WorkflowFailure,
 } from "./types.js";
 
 export const emptyHistoryView = (): HistoryView => ({
@@ -28,6 +29,12 @@ const stepSlot = (view: HistoryView, stepId: string) => {
 
   return { states: view.steps, id: stepId, undo: false };
 };
+
+// History written before error names were kept reads them as "Error".
+const storedFailure = (message: string, name = "Error") => ({
+  name,
+  message,
+});
 
 // Applies one event to a view in place. parseHistory folds the stored list
 // through this; the lease holder applies its own committed events with it
@@ -68,7 +75,7 @@ export const applyHistoryEvent = (view: HistoryView, event: HistoryEvent) => {
     states.set(id, {
       status: "failed",
       stepName: event.stepName,
-      error: event.error,
+      error: storedFailure(event.error, event.errorName),
       retryable: event.retryable,
       attempt: event.attempt,
       failedAt: event.timestamp,
@@ -111,9 +118,15 @@ export const applyHistoryEvent = (view: HistoryView, event: HistoryEvent) => {
   }
 
   if (event.type === "CompensationStarted") {
+    let error: WorkflowFailure | null = null;
+
+    if (event.error !== null) {
+      error = storedFailure(event.error, event.errorName);
+    }
+
     view.compensation = {
       reason: event.reason,
-      error: event.error,
+      error,
       stepIds: event.stepIds,
     };
   }

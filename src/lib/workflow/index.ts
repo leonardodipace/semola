@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { mightThrow } from "../errors/index.js";
+import { mightThrow, mightThrowSync } from "../errors/index.js";
 import { readHash } from "../redis/reply.js";
 import type { RedisClient } from "../redis/types.js";
 import { WorkflowEngine } from "./engine.js";
@@ -16,9 +16,11 @@ import type {
   ScanReply,
   StepSnapshot,
   Workflow,
+  WorkflowErrorClass,
   WorkflowExecutionRef,
   WorkflowListItem,
   WorkflowListOptions,
+  WorkflowMeta,
   WorkflowOptions,
   WorkflowStartOptions,
   WorkflowStartSyncOptions,
@@ -28,10 +30,87 @@ import type {
 
 const registry = new Set<string>();
 
+// Names startSync rebuilds as plain Errors without a warning: Error, the
+// built-ins, and the failures the engine itself records.
+const UNLISTED_ERROR_NAMES = new Set([
+  "Error",
+  "AggregateError",
+  "EvalError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "TypeError",
+  "URIError",
+  "NonRetryableStepError",
+  "SerializationError",
+]);
+
 const optionalTimestamp = (raw: string) => {
   if (!raw) return null;
 
   return Number(raw);
+};
+
+// An empty name stores nothing to match on, and one inherited from Error or a
+// built-in like TypeError would also match failures the class never threw.
+const setsOwnName = (ErrorClass: WorkflowErrorClass, instance: Error) => {
+  if (!instance.name) return false;
+  if (Object.hasOwn(instance, "name")) return true;
+
+  return Object.hasOwn(ErrorClass.prototype, "name");
+};
+
+// Keyed by the `name` an instance gets, which is what history stores.
+const errorClassesByName = (classes: WorkflowErrorClass[] = []) => {
+  const byName = new Map<string, WorkflowErrorClass>();
+
+  for (const ErrorClass of classes) {
+    const [constructError, instance] = mightThrowSync(() => new ErrorClass());
+
+    if (constructError) {
+      throw new WorkflowStoreError(
+        `errors: ${ErrorClass.name} must be constructible without arguments: ${constructError.message}`,
+      );
+    }
+
+    if (!setsOwnName(ErrorClass, instance)) {
+      throw new WorkflowStoreError(
+        `errors: ${ErrorClass.name} must set its own name`,
+      );
+    }
+
+    const { name } = instance;
+
+    if (byName.has(name)) {
+      throw new WorkflowStoreError(
+        `errors: more than one class is named "${name}"`,
+      );
+    }
+
+    byName.set(name, ErrorClass);
+  }
+
+  return byName;
+};
+
+// Only name and message are stored, so fields a constructor sets are not
+// restored.
+const restoreError = (
+  errorClasses: Map<string, WorkflowErrorClass>,
+  message: string,
+  name?: string,
+) => {
+  const error = new Error(message);
+
+  if (!name) return error;
+
+  error.name = name;
+
+  const ErrorClass = errorClasses.get(name);
+
+  if (ErrorClass) Object.setPrototypeOf(error, ErrorClass.prototype);
+
+  return error;
 };
 
 const toFilter = <T extends string>(value: T | T[] | undefined) => {
@@ -149,9 +228,17 @@ export const getWorkflow = async <TInput = unknown, TResult = unknown>(
   }
 
   let error: string | null = null;
+  let errorName: string | null = null;
 
   if (meta.error) {
     error = meta.error;
+    errorName = "Error";
+  }
+
+  // A failure with an empty message is marked only by its name.
+  if (meta.errorName) {
+    error = meta.error;
+    errorName = meta.errorName;
   }
 
   return {
@@ -161,6 +248,7 @@ export const getWorkflow = async <TInput = unknown, TResult = unknown>(
     input,
     result,
     error,
+    errorName,
     createdAt: Number(meta.createdAt),
     updatedAt: Number(meta.updatedAt),
     completedAt: optionalTimestamp(meta.completedAt),
@@ -240,6 +328,8 @@ export const defineWorkflow = <TInput, TResult = void>(
     );
   }
 
+  const errorClasses = errorClassesByName(options.errors);
+  const warnedNames = new Set<string>();
   const store = new WorkflowStore(options.redis, options.name);
   const engine = new WorkflowEngine(options, store);
   engine.start();
@@ -329,6 +419,43 @@ export const defineWorkflow = <TInput, TResult = void>(
   const cancel = (executionId: string) =>
     cancelWorkflow(options.redis, { name: options.name, executionId });
 
+  // Without this, instanceof against an unlisted class fails silently.
+  const warnUnregistered = (name?: string) => {
+    if (!name) return;
+    if (errorClasses.has(name)) return;
+    if (UNLISTED_ERROR_NAMES.has(name)) return;
+    if (warnedNames.has(name)) return;
+
+    warnedNames.add(name);
+
+    console.warn(
+      `workflow "${options.name}": failure "${name}" is not listed in errors, so startSync returns it as a plain Error. Add its class to defineWorkflow({ errors }) to rebuild it.`,
+    );
+  };
+
+  // The forward failure that started an unwind wins over a later undo error.
+  const failureOf = (meta: WorkflowMeta) => {
+    if (meta.originalError !== undefined) {
+      warnUnregistered(meta.originalErrorName);
+
+      return restoreError(
+        errorClasses,
+        meta.originalError,
+        meta.originalErrorName,
+      );
+    }
+
+    if (meta.errorName) {
+      warnUnregistered(meta.errorName);
+
+      return restoreError(errorClasses, meta.error, meta.errorName);
+    }
+
+    if (meta.error) return restoreError(errorClasses, meta.error);
+
+    return new Error("workflow failed");
+  };
+
   const startSync = async (
     input: TInput,
     syncOptions: WorkflowStartSyncOptions = {},
@@ -381,9 +508,7 @@ export const defineWorkflow = <TInput, TResult = void>(
           executionId,
           status: "failed",
           result: null,
-          error: new Error(
-            meta.originalError || meta.error || "workflow failed",
-          ),
+          error: failureOf(meta),
         };
       }
 
@@ -449,6 +574,7 @@ export type {
   StepSnapshot,
   Workflow,
   WorkflowCancelResult,
+  WorkflowErrorClass,
   WorkflowExecution,
   WorkflowExecutionRef,
   WorkflowHandlerContext,
