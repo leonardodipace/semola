@@ -333,7 +333,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed");
 
     expect(attempts).toBe(1);
-    expect(execution.error).toBe("undo fail");
+    expect(execution.error).toBe("later fail");
+    expect(execution.compensationError).toBe("undo fail");
 
     await wf.stop();
   });
@@ -366,7 +367,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed", 8000);
 
     expect(attempts).toBe(4);
-    expect(execution.error).toBe("always undo fail");
+    expect(execution.error).toBe("later fail");
+    expect(execution.compensationError).toBe("always undo fail");
 
     await wf.stop();
   });
@@ -396,7 +398,10 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed");
 
     expect(attempts).toBe(1);
-    expect(execution.error).toBe("hard undo");
+    expect(execution.error).toBe("forward fail");
+    expect(execution.errorName).toBe("Error");
+    expect(execution.compensationError).toBe("hard undo");
+    expect(execution.compensationErrorName).toBe("NonRetryableStepError");
 
     await wf.stop();
   });
@@ -600,7 +605,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     await wf.stop();
   });
 
-  test("onError includes compensation error when compensate exhausts after forward fail", async () => {
+  test("compensate exhausting after forward fail keeps forward error and adds compensation error", async () => {
     const redis = createRedis();
     const errors: string[] = [];
     const compensateHistories: number[] = [];
@@ -635,7 +640,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const { executionId } = await wf.start({});
     const execution = await waitStatus(wf, executionId, "failed");
 
-    expect(execution.error).toBe("comp err");
+    expect(execution.error).toBe("original");
+    expect(execution.compensationError).toBe("comp err");
     expect(errors).toContain("original");
     expect(errors).toContain("comp err");
     expect(compensateHistories).toEqual([1]);
@@ -982,13 +988,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed");
 
     expect(execution.error).toBe("keep me");
+    expect(execution.compensationError).toBeNull();
     expect(execution.failedAt).not.toBeNull();
     expect(execution.cancelledAt).toBeNull();
 
     await wf.stop();
   });
 
-  test("partial compensate success then later compensate fail uses later error", async () => {
+  test("partial compensate success then later compensate fail reports later compensation error", async () => {
     const redis = createRedis();
     const order: string[] = [];
 
@@ -1033,7 +1040,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed");
 
     expect(order).toEqual(["a", "b", "undo-b", "undo-a"]);
-    expect(execution.error).toBe("a undo fail");
+    expect(execution.error).toBe("forward");
+    expect(execution.compensationError).toBe("a undo fail");
 
     await wf.stop();
   });
@@ -1409,7 +1417,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed");
 
     // The diverged replay is caught before any undo runs.
-    expect(execution.error).toBe(
+    expect(execution.error).toBe("boom");
+    expect(execution.compensationError).toBe(
       'nondeterminism: step a1 expected "b", got "b-renamed"',
     );
     expect(order).toEqual(["a", "b"]);
@@ -1467,7 +1476,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed");
 
     // The diverged replay is caught before any undo runs.
-    expect(execution.error).toBe(
+    expect(execution.error).toBe("boom");
+    expect(execution.compensationError).toBe(
       "nondeterminism: historical step a1 was not replayed",
     );
     expect(order).toEqual(["a", "b"]);
@@ -1527,7 +1537,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed");
 
     // The diverged replay is caught before any undo runs.
-    expect(execution.error).toBe(
+    expect(execution.error).toBe("boom");
+    expect(execution.compensationError).toBe(
       "nondeterminism: historical step a1 was not replayed",
     );
     expect(order).toEqual(["a", "b"]);
@@ -1581,7 +1592,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const { executionId } = await wf.start({});
     const execution = await waitStatus(wf, executionId, "failed");
 
-    expect(execution.error).toBe(
+    expect(execution.error).toBe("boom");
+    expect(execution.compensationError).toBe(
       "compensation handlers missing after CompensationStarted",
     );
     expect(order).toEqual(["a"]);
@@ -1652,7 +1664,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     const execution = await waitStatus(wf, executionId, "failed");
 
-    expect(execution.error).toBe(
+    expect(execution.error).toBe("boom");
+    expect(execution.compensationError).toBe(
       "compensation handlers missing after CompensationStarted",
     );
     expect(order).toEqual(["a", "b", "undo-b"]);
@@ -1787,7 +1800,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     const execution = await waitStatus(wf, executionId, "failed");
 
-    expect(execution.error).toBe(
+    expect(execution.error).toBe("boom");
+    expect(execution.compensationError).toBe(
       "compensation handlers missing after CompensationStarted",
     );
 
@@ -1969,7 +1983,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     await wf.stop();
   });
 
-  test("cancel during compensate retry backoff still ends failed with compensate error", async () => {
+  test("cancel during compensate retry backoff still ends failed with both errors", async () => {
     const redis = createRedis();
     let attempts = 0;
     let onCancelCalls = 0;
@@ -2006,7 +2020,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed", 8000);
 
     expect(attempts).toBe(3);
-    expect(execution.error).toBe("undo busy");
+    expect(execution.error).toBe("forward");
+    expect(execution.compensationError).toBe("undo busy");
     expect(onCancelCalls).toBe(0);
 
     await wf.stop();
@@ -2067,6 +2082,48 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     await wf.stop();
   });
 
+  test("rows written before compensationError existed read it as null", async () => {
+    const redis = createRedis();
+    const name = `adv-comp-oldrow-${crypto.randomUUID()}`;
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      retries: 0,
+      handler: async ({ step }) => {
+        await step("create", async () => 1, {
+          compensate: async () => {
+            throw new Error("undo fail");
+          },
+        });
+
+        throw new Error("forward fail");
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "failed");
+
+    const key = `workflow:${name}:meta:${executionId}`;
+    await redis.hdel(key, "compensationError", "compensationErrorName");
+
+    const stripped = await wf.get(executionId);
+
+    expect(stripped.error).toBe("forward fail");
+    expect(stripped.compensationError).toBeNull();
+    expect(stripped.compensationErrorName).toBeNull();
+
+    await redis.hdel(key, "originalErrorName");
+
+    const noName = await wf.get(executionId);
+
+    expect(noName.error).toBe("forward fail");
+    expect(noName.errorName).toBe("Error");
+
+    await wf.stop();
+  });
+
   test("onError errorHistory lists each failed undo attempt", async () => {
     const redis = createRedis();
     const histories: string[][] = [];
@@ -2104,7 +2161,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const execution = await waitStatus(wf, executionId, "failed", 8000);
 
     expect(attempts).toBe(3);
-    expect(execution.error).toBe("undo fail 3");
+    expect(execution.error).toBe("original");
+    expect(execution.compensationError).toBe("undo fail 3");
     expect(histories.length).toBe(1);
     expect(histories[0]).toEqual(["undo fail 1", "undo fail 2", "undo fail 3"]);
 

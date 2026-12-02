@@ -107,6 +107,7 @@ while (
 
 console.log(execution.status, execution.result, execution.error);
 // error: failure message; errorName: its `name` (both null until a failure is recorded)
+// compensationError / compensationErrorName: why the unwind failed (null unless it did)
 console.log(execution.steps);
 // steps: { name, completedAt }[] - return values stay in history, not on get()
 ```
@@ -115,7 +116,7 @@ console.log(execution.steps);
 
 `startSync(input, { executionId?, partitionKey?, timeoutMs?, cancelOnTimeout? })` starts the run and waits through `pending` / `running` / `compensating` until a final status. If `executionId` already exists, it attaches and waits instead of throwing `WorkflowStoreError`. Attach keeps the prior run's input and partition key; the new call's values are ignored.
 
-On failure, `error` is an `Error` with the `name` and message of the original forward failure (not a later compensate error), rebuilt as its class when that class is in [`errors`](#fail-without-retrying). If a compensate handler also fails, `get().error` and `get().errorName` hold the compensate error instead. Cancel-triggered compensation that then fails surfaces the compensate error (there was no forward failure).
+On failure, `error` is an `Error` with the `name` and message of the original forward failure (not a later compensate error), rebuilt as its class when that class is in [`errors`](#fail-without-retrying). If a compensate handler also fails, `get().error` and `get().errorName` still hold the forward failure, and `get().compensationError` and `get().compensationErrorName` hold the compensate error. Cancel-triggered compensation that then fails puts the compensate error in both (there was no forward failure).
 
 ```typescript
 const parent = defineWorkflow<{ userId: string }, { ok: true }>({
@@ -261,7 +262,7 @@ const onboard = defineWorkflow<{ userId: string }, { ok: true }>({
 });
 ```
 
-Status is `compensating` while unwind runs; `onFail` fires only after it ends. Each undo is an ordinary durable step named `undo:<step name>`, with the same retry policy, backoff, `fail()` and `NonRetryableStepError` handling as forward steps. A successful unwind still ends as `failed` (original error) or `cancelled`. If an undo exhausts its retries, the execution is `failed` with that undo's error and the remaining undos do not run. If the replay diverges from history (nondeterminism, an unreadable step result, or the workflow function returning or throwing before every recorded step), the execution fails without running any undo. If `compensate` handlers disappear after `CompensationStarted` (for example a rolling deploy), including only some of them, the execution fails closed instead of finishing without undo. Unwind follows the `stepIds` snapshot on that event, so handlers added after start are not run.
+Status is `compensating` while unwind runs; `onFail` fires only after it ends. Each undo is an ordinary durable step named `undo:<step name>`, with the same retry policy, backoff, `fail()` and `NonRetryableStepError` handling as forward steps. A successful unwind still ends as `failed` (original error) or `cancelled`. If an undo exhausts its retries, the execution is `failed`, `get().compensationError` holds that undo's error (`get().error` keeps the forward failure), and the remaining undos do not run. If the replay diverges from history (nondeterminism, an unreadable step result, or the workflow function returning or throwing before every recorded step), the execution fails without running any undo; when a forward failure was being unwound, `error` keeps it and `compensationError` holds the divergence. If `compensate` handlers disappear after `CompensationStarted` (for example a rolling deploy), including only some of them, the execution fails closed instead of finishing without undo, with `compensationError` saying so. Unwind follows the `stepIds` snapshot on that event, so handlers added after start are not run.
 
 `resume()` is rejected after compensation has started. Completed step results would be wrong after undo; start a new execution. Failed executions that never compensated can still be resumed.
 
@@ -425,7 +426,7 @@ Optional lifecycle callbacks. Hooks fire on real transitions, not every history 
 - `onStart` - once when the execution first moves `pending` → `running`
 - `onRetry` - before each step retry backoff (`attempt`, `nextRetryDelayMs`, `retriesRemaining`, …), including undo steps (`stepName` is `undo:<name>`).
 - `onError` - a step's retries are exhausted or it called `fail()`, including undo steps (`undo:<name>`; may fire for both the forward step and an undo). `error` is the thrown/`fail()` `Error` instance (use `instanceof` for typed branches), even without `errors`. `errorHistory` lists that step's failed attempts since the last resume (messages as strings). For a forward step it fires before any unwind starts; use `onFail` for the final outcome.
-- `onFail` - each time status becomes `failed`, after any unwind has finished. `error` is the forward failure (what `startSync` returns), rebuilt from history like `startSync` does. When an undo failed after a forward failure, `compensationError` holds the undo error (which is what `get().error` shows). A cancel whose unwind fails reports the undo error as `error`.
+- `onFail` - each time status becomes `failed`, after any unwind has finished. `error` is the forward failure (what `startSync` returns), rebuilt from history like `startSync` does. When an undo failed after a forward failure, `compensationError` holds the undo error (the same as `get().compensationError`). A cancel whose unwind fails reports the undo error as `error`.
 - `onComplete` - terminal success
 - `onCancel` - terminal cancel
 
