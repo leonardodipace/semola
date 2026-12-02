@@ -103,6 +103,11 @@ export type LoadedConfig = {
 
 export type RestoreConnection = () => Promise<void>;
 
+export type PreparedConnection = {
+  users: number;
+  restore: Promise<RestoreConnection>;
+};
+
 export type MigrationRenderHelpers = {
   sqlTypeFor: (column: ColumnSnapshot) => string;
   formatDefault: (value: string) => string;

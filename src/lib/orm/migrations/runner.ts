@@ -24,6 +24,7 @@ import type {
   LoadedConfig,
   MigrationDb,
   MigrationOp,
+  PreparedConnection,
   RenameHandler,
   SchemaSnapshot,
 } from "./types.js";
@@ -136,7 +137,8 @@ const withConnection = async <T>(
 ) => {
   const sql = config.db.$raw;
   const dialect = getMigrationDialect(config.db.$config.adapter);
-  const restoreConnection = await dialect.prepareConnection(sql);
+
+  await acquireConnection(sql, dialect);
 
   try {
     // Outside tx: failed ALTER aborts Postgres transactions.
@@ -144,8 +146,48 @@ const withConnection = async <T>(
 
     return await fn(sql, dialect);
   } finally {
-    await restoreConnection();
+    await releaseConnection(sql);
   }
+};
+
+// Overlapping calls share one prepare, so restore sees the app's settings, not ours.
+const preparedConnections = new WeakMap<SqlClient, PreparedConnection>();
+
+const acquireConnection = async (sql: SqlClient, dialect: MigrationDialect) => {
+  const prepared = preparedConnections.get(sql);
+
+  if (prepared) {
+    prepared.users += 1;
+    await prepared.restore;
+    return;
+  }
+
+  const restore = dialect.prepareConnection(sql);
+
+  preparedConnections.set(sql, { users: 1, restore });
+
+  const [error] = await mightThrow(restore);
+
+  if (error) {
+    preparedConnections.delete(sql);
+    throw error;
+  }
+};
+
+const releaseConnection = async (sql: SqlClient) => {
+  const prepared = preparedConnections.get(sql);
+
+  if (!prepared) return;
+
+  prepared.users -= 1;
+
+  if (prepared.users > 0) return;
+
+  preparedConnections.delete(sql);
+
+  const restore = await prepared.restore;
+
+  await restore();
 };
 
 export const loadConfig = async (cwd = process.cwd()) => {

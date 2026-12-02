@@ -138,6 +138,41 @@ describe("sqlite migrations integration", () => {
     ]);
   });
 
+  test("overlapping migrations restore the client's sqlite pragmas", async () => {
+    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
+    const project = await setupProject(dbFile);
+    const config = await openConfig(project.root);
+    const sql = config.db.$raw;
+
+    await sql.unsafe("PRAGMA foreign_keys = ON");
+    await sql.unsafe("PRAGMA busy_timeout = 1234");
+    await createMigration({ name: "first", config });
+
+    const unsafe = sql.unsafe;
+    let second: Promise<unknown> | undefined;
+
+    sql.unsafe = async (text, params) => {
+      const rows = await unsafe(text, params);
+
+      if (text === "PRAGMA busy_timeout = 250") {
+        second ??= applyMigrations(config);
+      }
+
+      return rows;
+    };
+
+    await applyMigrations(config);
+    await second;
+    sql.unsafe = unsafe;
+
+    const [foreignKeys] = await sql.unsafe("PRAGMA foreign_keys");
+
+    expect(Object.values(foreignKeys ?? {})).toEqual([1]);
+    expect(await sql.unsafe("PRAGMA busy_timeout")).toEqual([
+      { timeout: 1234 },
+    ]);
+  });
+
   test("failed apply restores the client's sqlite pragmas", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
