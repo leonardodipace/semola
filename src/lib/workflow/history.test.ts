@@ -186,6 +186,63 @@ describe("parseHistory", () => {
     expect(undoStepId("a3")).toBe("u3");
   });
 
+  test("failed step keeps the stored error name", () => {
+    const view = parseHistory([
+      JSON.stringify({
+        type: "StepFailed",
+        stepId: "a0",
+        stepName: "charge",
+        error: "card declined",
+        errorName: "CardDeclinedError",
+        retryable: false,
+        attempt: 1,
+        timestamp: 1,
+      }),
+    ]);
+
+    expect(view.steps.get("a0")).toEqual({
+      status: "failed",
+      stepName: "charge",
+      error: { name: "CardDeclinedError", message: "card declined" },
+      retryable: false,
+      attempt: 1,
+      failedAt: 1,
+    });
+  });
+
+  test("history without error names reads them as Error", () => {
+    const view = parseHistory(
+      [
+        {
+          type: "StepFailed",
+          stepId: "a0",
+          stepName: "charge",
+          error: "boom",
+          retryable: false,
+          attempt: 1,
+        },
+        {
+          type: "CompensationStarted",
+          reason: "failed",
+          error: "boom",
+          stepIds: ["a0"],
+        },
+      ].map((event) => JSON.stringify({ ...event, timestamp: 1 })),
+    );
+
+    const step = view.steps.get("a0");
+
+    expect(step?.status).toBe("failed");
+
+    if (step?.status !== "failed") return;
+
+    expect(step.error).toEqual({ name: "Error", message: "boom" });
+    expect(view.compensation?.error).toEqual({
+      name: "Error",
+      message: "boom",
+    });
+  });
+
   test("TimerFired inherits delayMs", () => {
     const now = 1_700_000_000_000;
     const delayMs = 5_000;

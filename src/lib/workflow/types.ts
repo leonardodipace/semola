@@ -20,6 +20,7 @@ export type WorkflowExecution<TInput, TResult> = {
   input: TInput;
   result: TResult | null;
   error: string | null;
+  errorName: string | null;
   createdAt: number;
   updatedAt: number;
   completedAt: number | null;
@@ -119,6 +120,14 @@ export type WorkflowRetryBackoff = {
   maxDelay?: number;
 };
 
+export type WorkflowErrorClass = new (...args: never[]) => Error;
+
+// A failure as history keeps it. Any Error fits.
+export type WorkflowFailure = {
+  name: string;
+  message: string;
+};
+
 export type ScanReply = [cursor: string, keys: string[]];
 
 export type WorkflowOptions<TInput, TResult> = {
@@ -136,6 +145,8 @@ export type WorkflowOptions<TInput, TResult> = {
   concurrency?: number;
   partitionBy?: (input: TInput) => string;
   pollInterval?: number;
+  // Classes startSync rebuilds failures into, matched by `name`.
+  errors?: WorkflowErrorClass[];
 };
 
 export type WorkflowStartOptions = {
@@ -196,6 +207,8 @@ export type WorkflowMeta = {
   input: string;
   result: string;
   error: string;
+  // `name` of the `error` failure; unset by older writers.
+  errorName?: string;
   createdAt: string;
   updatedAt: string;
   completedAt: string;
@@ -207,6 +220,7 @@ export type WorkflowMeta = {
   // The forward failure that started an unwind, kept when `error` is later
   // replaced by an undo's error. Absent when no failure started an unwind.
   originalError?: string;
+  originalErrorName?: string;
   // Set when an unwind starts; resume rejects the execution from then on.
   unwoundAt?: string;
 };
@@ -251,6 +265,7 @@ export type HistoryEvent =
       stepId: string;
       stepName: string;
       error: string;
+      errorName?: string;
       retryable: boolean;
       attempt: number;
       timestamp: number;
@@ -278,6 +293,7 @@ export type HistoryEvent =
   | {
       type: "WorkflowFailed";
       error: string;
+      errorName?: string;
       timestamp: number;
     }
   | {
@@ -288,6 +304,7 @@ export type HistoryEvent =
       type: "CompensationStarted";
       reason: "failed" | "cancelled";
       error: string | null;
+      errorName?: string;
       stepIds: string[];
       timestamp: number;
     };
@@ -308,7 +325,7 @@ export type StepState =
   | {
       status: "failed";
       stepName: string;
-      error: string;
+      error: WorkflowFailure;
       retryable: boolean;
       attempt: number;
       failedAt: number;
@@ -320,7 +337,7 @@ export type TimerState =
 
 export type CompensationPhase = {
   reason: "failed" | "cancelled";
-  error: string | null;
+  error: WorkflowFailure | null;
   stepIds: string[];
 };
 
@@ -353,7 +370,7 @@ export type WorkflowDecision =
   | { type: "record"; events: HistoryEvent[] }
   | { type: "waiting"; until: number }
   | { type: "complete"; result: string; events: HistoryEvent[] }
-  | { type: "fail"; error: string; events: HistoryEvent[] }
+  | { type: "fail"; error: WorkflowFailure; events: HistoryEvent[] }
   | { type: "cancel"; events: HistoryEvent[] };
 
 export type TerminalDecision = Extract<
@@ -378,7 +395,7 @@ export type Replay = {
   // Undo handlers of started steps, in start order.
   undo: CompensationItem[];
   // Set when the replay diverged from history (no unwind is attempted).
-  fatal?: string;
+  fatal?: WorkflowFailure;
 };
 
 export type BackoffDelayInput = {
@@ -429,7 +446,7 @@ export type CompensationItem = {
 export type FinishCompensationInput<TInput = unknown> = {
   executionId: string;
   reason: "failed" | "cancelled";
-  error: string | null;
+  error: WorkflowFailure | null;
   run: LeaseRun<TInput>;
 };
 
@@ -451,7 +468,7 @@ export type CompleteExecutionInput<TInput = unknown> = {
 export type FailExecutionInput = {
   executionId: string;
   events: HistoryEvent[];
-  error: string;
+  error: WorkflowFailure;
   run: LeaseRun;
 };
 

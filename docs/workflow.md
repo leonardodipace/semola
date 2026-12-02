@@ -104,6 +104,7 @@ while (
 }
 
 console.log(execution.status, execution.result, execution.error);
+// error: failure message; errorName: its `name` (both null until a failure is recorded)
 console.log(execution.steps);
 // steps: { name, completedAt }[] - return values stay in history, not on get()
 ```
@@ -112,7 +113,7 @@ console.log(execution.steps);
 
 `startSync(input, { executionId?, partitionKey?, timeoutMs?, cancelOnTimeout? })` starts the run and waits through `pending` / `running` / `compensating` until a final status. If `executionId` already exists, it attaches and waits instead of throwing `WorkflowStoreError`. Attach keeps the prior run's input and partition key; the new call's values are ignored.
 
-On failure, `error` is an `Error` whose message is the original forward failure (not a later compensate error). If a compensate handler also fails, `get().error` holds the compensate error instead. Cancel-triggered compensation that then fails surfaces the compensate error (there was no forward failure).
+On failure, `error` is an `Error` with the `name` and message of the original forward failure (not a later compensate error), rebuilt as its class when that class is in [`errors`](#fail-without-retrying). If a compensate handler also fails, `get().error` and `get().errorName` hold the compensate error instead. Cancel-triggered compensation that then fails surfaces the compensate error (there was no forward failure).
 
 ```typescript
 const parent = defineWorkflow<{ userId: string }, { ok: true }>({
@@ -240,14 +241,19 @@ Status is `compensating` while unwind runs. Each undo is an ordinary durable ste
 
 ### Fail without retrying
 
-Call `fail(error)` inside a step for a non-retryable failure. Pass an `Error` (or subclass) so `onError` can branch with `instanceof`.
+Call `fail(error)` inside a step for a non-retryable failure. Pass an `Error` (or subclass) so callers can branch with `instanceof`.
+
+`onError` gets the live instance. History stores the failure's `name` and message, so list your classes in `errors` and `startSync` rebuilds them from history on any replica. Each class must set its own unique `name` (not one inherited from `Error` or a built-in like `TypeError`) and be constructible without arguments. Only `name`, `message`, and a fresh `stack` come back: fields a constructor sets (like `code`) are not restored. A failure whose `name` is not in `errors` comes back as a plain `Error` with that `name`.
 
 ```typescript
-class CardDeclinedError extends Error {}
+class CardDeclinedError extends Error {
+  override name = "CardDeclinedError";
+}
 
 const payment = defineWorkflow<{ orderId: string }, { charged: true }>({
   name: "charge-order",
   redis: redisClient,
+  errors: [CardDeclinedError],
   hooks: {
     onError: ({ error }) => {
       if (error instanceof CardDeclinedError) {
@@ -267,6 +273,15 @@ const payment = defineWorkflow<{ orderId: string }, { charged: true }>({
     return { charged: true };
   },
 });
+
+const run = await payment.startSync({ orderId: "o1" });
+
+if (run.error instanceof CardDeclinedError) {
+  // ...
+}
+
+const execution = await payment.get(run.executionId);
+// execution.error: "card declined", execution.errorName: "CardDeclinedError"
 ```
 
 ### Observe retries and completion
@@ -349,7 +364,7 @@ await onboard.stop();
 - `step(name, handler, options?)` - durable side effect; handler gets `{ input, signal, fail }`. `options.compensate` undoes a started step on failure or cancel; it gets `{ input, completed, result, signal, fail }` (`result` only when `completed`). Forward `signal` is aborted only by `stop()` or a lost lease. Compensate `signal` is never aborted, so cleanup can finish.
 - `sleep(ms)` - durable timer (survives replay and restarts). It counts as fired once a lease holder sees its fire time pass and records `TimerFired`; it stays fired after that, even if replica clocks disagree.
 
-`fail(error)` inside a step marks a non-retryable failure and passes that `Error` to `onError`. Same inside `compensate`. History and status still store the message string. `throw new NonRetryableStepError(...)` remains non-retryable without going through `fail`.
+`fail(error)` inside a step marks a non-retryable failure and passes that `Error` to `onError`. Same inside `compensate`. History and status store the failure's `name` and message. `throw new NonRetryableStepError(...)` remains non-retryable without going through `fail`.
 
 ### Options
 
@@ -365,10 +380,11 @@ await onboard.stop();
 - **`concurrency`** - max running or waiting executions per capacity key across replicas (default: 1), and the number of handlers one process runs at a time. Without `partitionBy`, all executions share one pool (key `*`). With `partitionBy`, each key has its own pool of size `concurrency` (no global cap). Each replica admits against its own `concurrency`, so if replicas disagree the effective cap is the max.
 - **`partitionBy`** - `(input) => string` for per-key concurrency across replicas. Empty keys throw. Cap applies for the whole execution, including durable waits. Replaces the global `concurrency` cap. The key `*` is reserved for the unpartitioned pool.
 - **`pollInterval`** - idle poll backoff ms (default: 100)
+- **`errors`** - error classes `startSync` rebuilds failures into, matched by `name` (see [Fail without retrying](#fail-without-retrying)). A class without its own `name`, one that cannot be constructed without arguments, or two classes with the same `name` throws `WorkflowStoreError`
 
 `start(input, { executionId?, partitionKey? })` - `partitionKey` overrides `partitionBy`. Custom `executionId` must be non-empty and must not contain `:`. Empty `partitionKey` throws.
 
-`startSync(input, { executionId?, partitionKey?, timeoutMs?, cancelOnTimeout? })` - same start options, then wait for a terminal status (or `timeout`). Existing `executionId` attaches instead of throwing (prior input/partition win). `timeoutMs` must be a non-negative finite number. Failure returns an `Error` on `error`; does not throw.
+`startSync(input, { executionId?, partitionKey?, timeoutMs?, cancelOnTimeout? })` - same start options, then wait for a terminal status (or `timeout`). Existing `executionId` attaches instead of throwing (prior input/partition win). `timeoutMs` must be a non-negative finite number. Failure returns an `Error` on `error` (an instance of its class when listed in `errors`); does not throw.
 
 Without `partitionBy`, `partitionKey` is stored on meta but capacity stays on the global `*` pool. Empty keys throw. The resolved key is stored on execution meta so `resume` keeps the original partition.
 
@@ -382,7 +398,7 @@ Optional lifecycle callbacks. Errors in hooks never fail the workflow. Hooks fir
 
 - `onStart` - once when the execution first moves `pending` → `running`
 - `onRetry` - before each step retry backoff (`attempt`, `nextRetryDelayMs`, `retriesRemaining`, …), including undo steps (`stepName` is `undo:<name>`).
-- `onError` - a step's retries are exhausted or it called `fail()`, including undo steps (`undo:<name>`; may fire for both the forward step and an undo). `error` is the thrown/`fail()` `Error` instance (use `instanceof` for typed branches). `errorHistory` lists that step's failed attempts since the last resume (messages as strings).
+- `onError` - a step's retries are exhausted or it called `fail()`, including undo steps (`undo:<name>`; may fire for both the forward step and an undo). `error` is the thrown/`fail()` `Error` instance (use `instanceof` for typed branches), even without `errors`. `errorHistory` lists that step's failed attempts since the last resume (messages as strings).
 - `onComplete` - terminal success
 - `onCancel` - terminal cancel
 

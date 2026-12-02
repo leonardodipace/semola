@@ -32,6 +32,7 @@ import type {
   StepState,
   TerminalDecision,
   WorkflowDecision,
+  WorkflowFailure,
   WorkflowMeta,
   WorkflowOptions,
   WorkflowStepErrorRecord,
@@ -116,10 +117,20 @@ const timerDelayMismatch = (
   );
 };
 
-const failDecision = (error: string, now: number): WorkflowDecision => ({
+const failDecision = (
+  error: WorkflowFailure,
+  now: number,
+): WorkflowDecision => ({
   type: "fail",
   error,
-  events: [{ type: "WorkflowFailed", error, timestamp: now }],
+  events: [
+    {
+      type: "WorkflowFailed",
+      error: error.message,
+      errorName: error.name,
+      timestamp: now,
+    },
+  ],
 });
 
 // Next move for a step that has not completed: run it (first attempt, or the
@@ -308,9 +319,9 @@ const advance = async <TInput, TResult>(
 
   if (fatal) {
     return {
-      decision: failDecision(fatal.message, now),
+      decision: failDecision(fatal, now),
       undo: [],
-      fatal: fatal.message,
+      fatal,
     };
   }
 
@@ -332,7 +343,7 @@ const advance = async <TInput, TResult>(
   if (decision) return { decision, undo };
 
   if (handlerError) {
-    return { decision: failDecision(handlerError.message, now), undo };
+    return { decision: failDecision(handlerError, now), undo };
   }
 
   const [serializeError, serialized] = mightThrowSync(() =>
@@ -340,7 +351,7 @@ const advance = async <TInput, TResult>(
   );
 
   if (serializeError) {
-    return { decision: failDecision(serializeError.message, now), undo };
+    return { decision: failDecision(serializeError, now), undo };
   }
 
   return {
@@ -793,6 +804,7 @@ export class WorkflowEngine<TInput, TResult> {
           stepId,
           stepName,
           error: message,
+          errorName: stepError.name,
           retryable,
           attempt,
           timestamp: now,
@@ -861,8 +873,10 @@ export class WorkflowEngine<TInput, TResult> {
     // `error` becomes the undo's error if the unwind fails; startSync reports
     // the forward failure from `originalError`.
     if (error) {
-      fields.error = error;
-      fields.originalError = error;
+      fields.error = error.message;
+      fields.errorName = error.name;
+      fields.originalError = error.message;
+      fields.originalErrorName = error.name;
     }
 
     return this.commitRun(executionId, run, {
@@ -870,7 +884,8 @@ export class WorkflowEngine<TInput, TResult> {
         {
           type: "CompensationStarted",
           reason: decision.type === "fail" ? "failed" : "cancelled",
-          error,
+          error: error?.message ?? null,
+          errorName: error?.name,
           stepIds: undo.map((item) => item.stepId),
           timestamp: now,
         },
@@ -899,7 +914,9 @@ export class WorkflowEngine<TInput, TResult> {
     let error = replay.fatal;
 
     if (!error && pending.some((id) => !handlers.has(id))) {
-      error = "compensation handlers missing after CompensationStarted";
+      error = new Error(
+        "compensation handlers missing after CompensationStarted",
+      );
     }
 
     const item = handlers.get(pending[0] ?? "");
@@ -951,18 +968,19 @@ export class WorkflowEngine<TInput, TResult> {
       return;
     }
 
-    const message = error ?? "workflow failed";
+    const failure = error ?? new Error("workflow failed");
 
     await this.failExecution({
       executionId,
       events: [
         {
           type: "WorkflowFailed",
-          error: message,
+          error: failure.message,
+          errorName: failure.name,
           timestamp: Date.now(),
         },
       ],
-      error: message,
+      error: failure,
       run,
     });
   }
@@ -1077,6 +1095,7 @@ export class WorkflowEngine<TInput, TResult> {
         result,
         completedAt: String(now),
         error: "",
+        errorName: "",
       },
       endedAt: now,
       run,
@@ -1104,7 +1123,8 @@ export class WorkflowEngine<TInput, TResult> {
       events,
       fields: {
         status: "failed",
-        error,
+        error: error.message,
+        errorName: error.name,
         failedAt: String(now),
       },
       endedAt: now,
@@ -1127,6 +1147,7 @@ export class WorkflowEngine<TInput, TResult> {
         status: "cancelled",
         cancelledAt: String(now),
         error: "",
+        errorName: "",
       },
       endedAt: now,
       run,
