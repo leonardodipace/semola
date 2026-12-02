@@ -619,15 +619,24 @@ export class WorkflowEngine<TInput, TResult> {
 
     void runHook(() =>
       this.options.hooks?.onEvent?.({
+        workflowName: this.options.name,
         executionId,
         input: run.input,
         startedAt,
         resumedAt: latestTimestamp(events, "WorkflowResumed"),
         compensationStartedAt: latestTimestamp(events, "CompensationStarted"),
         stepStartedAt: attemptStartedAt(events, event),
+        willRetry: this.willRetry(event),
         event,
       }),
     );
+  }
+
+  private willRetry(event: HistoryEvent) {
+    if (event.type !== "StepFailed") return undefined;
+    if (!event.retryable) return false;
+
+    return event.attempt <= this.retries;
   }
 
   private backoff = (attempt: number) =>

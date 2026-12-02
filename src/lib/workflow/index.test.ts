@@ -1034,6 +1034,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     const startedAts = new Set<number>();
     const stepStartedAts: (number | undefined)[] = [];
     const compensationStartedAts: (number | undefined)[] = [];
+    const willRetries: (boolean | undefined)[] = [];
+    const workflowNames = new Set<string>();
 
     const wf = defineWorkflow<{ id: number }, void>({
       name,
@@ -1047,6 +1049,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
           startedAts.add(startedAt);
           stepStartedAts.push(stepStartedAt);
           compensationStartedAts.push(context.compensationStartedAt);
+          willRetries.push(context.willRetry);
+          workflowNames.add(context.workflowName);
           seen.push(event);
         },
       },
@@ -1083,6 +1087,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       "WorkflowFailed",
     ]);
     expect([...inputs]).toEqual([7]);
+    expect([...workflowNames]).toEqual([name]);
+
+    // Only StepFailed carries willRetry; the second failure exhausts retries.
+    const failedAttempts = willRetries.filter((value) => value !== undefined);
+
+    expect(failedAttempts).toEqual([true, false]);
     expect([...startedAts]).toEqual([history[0].timestamp]);
 
     const at = (index: number) => history[index].timestamp;

@@ -112,6 +112,7 @@ export type WorkflowFailContext<TInput> = {
 };
 
 export type WorkflowEventContext<TInput> = {
+  workflowName: string;
   executionId: string;
   input: TInput;
   startedAt: number;
@@ -121,6 +122,8 @@ export type WorkflowEventContext<TInput> = {
   compensationStartedAt?: number;
   // only set on StepCompleted and StepFailed.
   stepStartedAt?: number;
+  // Only set on StepFailed: false when this failure is the step's last.
+  willRetry?: boolean;
   event: HistoryEvent;
 };
 
