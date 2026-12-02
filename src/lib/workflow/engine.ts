@@ -25,6 +25,7 @@ import type {
   LeaseRun,
   NextStepTarget,
   Replay,
+  RestoreFailure,
   RetryPolicy,
   RunCommitInput,
   StepCompensateHandler,
@@ -32,6 +33,7 @@ import type {
   StepState,
   TerminalDecision,
   WorkflowDecision,
+  WorkflowFailContext,
   WorkflowFailure,
   WorkflowMeta,
   WorkflowOptions,
@@ -48,6 +50,9 @@ const DEFAULT_RETRY_MULTIPLIER = 2;
 const DEFAULT_RETRY_MAX = 30_000;
 const HEARTBEAT_RATIO = 0.4;
 const GLOBAL_CAPACITY_KEY = "*";
+
+const plainError: RestoreFailure = ({ name, message }) =>
+  Object.assign(new Error(message), { name });
 
 const nonRetryableViaFail = new WeakSet<Error>();
 
@@ -375,6 +380,7 @@ export class WorkflowEngine<TInput, TResult> {
   private readonly loops: Promise<void>[] = [];
   private readonly options: WorkflowOptions<TInput, TResult>;
   private readonly store: WorkflowStore;
+  private readonly restoreFailure: RestoreFailure;
   private readonly retries: number;
   private readonly lockTTL: number;
   private readonly retentionTTL: number;
@@ -390,9 +396,11 @@ export class WorkflowEngine<TInput, TResult> {
   public constructor(
     options: WorkflowOptions<TInput, TResult>,
     store: WorkflowStore,
+    restoreFailure = plainError,
   ) {
     this.options = options;
     this.store = store;
+    this.restoreFailure = restoreFailure;
     this.retries = options.retries ?? DEFAULT_RETRIES;
     this.lockTTL = options.lockTTL ?? DEFAULT_LOCK_TTL;
     this.retentionTTL = options.retentionTTL ?? DEFAULT_RETENTION_TTL;
@@ -948,8 +956,8 @@ export class WorkflowEngine<TInput, TResult> {
 
     await this.finishCompensation({
       executionId,
-      reason: error ? "failed" : phase.reason,
-      error: error ?? phase.error,
+      phase,
+      undoError: error,
       run,
     });
 
@@ -957,18 +965,24 @@ export class WorkflowEngine<TInput, TResult> {
   }
 
   private async finishCompensation(input: FinishCompensationInput<TInput>) {
-    const { executionId, reason, error, run } = input;
+    const { executionId, phase, undoError, run } = input;
 
-    if (reason === "cancelled") {
-      await this.cancelExecution({
-        executionId,
-        events: [{ type: "WorkflowCancelled", timestamp: Date.now() }],
-        run,
-      });
-      return;
+    if (!undoError) {
+      if (phase.reason === "cancelled") {
+        await this.cancelExecution({
+          executionId,
+          events: [{ type: "WorkflowCancelled", timestamp: Date.now() }],
+          run,
+        });
+        return;
+      }
     }
 
-    const failure = error ?? new Error("workflow failed");
+    const failure = undoError ?? phase.error ?? new Error("workflow failed");
+    let originalError = null;
+
+    // Mirrors meta.originalError, so onFail reports what startSync returns.
+    if (undoError) originalError = phase.error;
 
     await this.failExecution({
       executionId,
@@ -981,6 +995,7 @@ export class WorkflowEngine<TInput, TResult> {
         },
       ],
       error: failure,
+      originalError,
       run,
     });
   }
@@ -1114,8 +1129,8 @@ export class WorkflowEngine<TInput, TResult> {
     await this.trimRetained();
   }
 
-  private async failExecution(input: FailExecutionInput) {
-    const { executionId, events, error, run } = input;
+  private async failExecution(input: FailExecutionInput<TInput>) {
+    const { executionId, events, error, originalError, run } = input;
     const now = Date.now();
 
     const committed = await this.commitTerminal({
@@ -1132,6 +1147,18 @@ export class WorkflowEngine<TInput, TResult> {
     });
 
     if (!committed) return;
+
+    const context: WorkflowFailContext<TInput> = {
+      executionId,
+      input: run.input,
+      error: this.restoreFailure(originalError ?? error),
+    };
+
+    if (originalError) {
+      context.compensationError = this.restoreFailure(error);
+    }
+
+    await runHook(() => this.options.hooks?.onFail?.(context));
 
     await this.trimRetained();
   }
