@@ -21,6 +21,8 @@ export type WorkflowExecution<TInput, TResult> = {
   result: TResult | null;
   error: string | null;
   errorName: string | null;
+  compensationError: string | null;
+  compensationErrorName: string | null;
   createdAt: number;
   updatedAt: number;
   completedAt: number | null;
@@ -226,6 +228,9 @@ export type WorkflowMeta = {
   // replaced by an undo's error. Absent when no failure started an unwind.
   originalError?: string;
   originalErrorName?: string;
+  // The failure that ended an unwind early. Absent when no unwind failed.
+  compensationError?: string;
+  compensationErrorName?: string;
   // Set when an unwind starts; resume rejects the execution from then on.
   unwoundAt?: string;
 };
@@ -452,6 +457,7 @@ export type FinishCompensationInput<TInput = unknown> = {
   executionId: string;
   reason: "failed" | "cancelled";
   error: WorkflowFailure | null;
+  compensationError?: WorkflowFailure;
   run: LeaseRun<TInput>;
 };
 
@@ -474,6 +480,7 @@ export type FailExecutionInput = {
   executionId: string;
   events: HistoryEvent[];
   error: WorkflowFailure;
+  compensationError?: WorkflowFailure;
   run: LeaseRun;
 };
 

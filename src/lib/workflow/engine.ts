@@ -870,8 +870,8 @@ export class WorkflowEngine<TInput, TResult> {
       unwoundAt: String(now),
     };
 
-    // `error` becomes the undo's error if the unwind fails; startSync reports
-    // the forward failure from `originalError`.
+    // `error` becomes the undo's error if the unwind fails; startSync and get()
+    // report the forward failure from `originalError`.
     if (error) {
       fields.error = error.message;
       fields.errorName = error.name;
@@ -950,6 +950,7 @@ export class WorkflowEngine<TInput, TResult> {
       executionId,
       reason: error ? "failed" : phase.reason,
       error: error ?? phase.error,
+      compensationError: error,
       run,
     });
 
@@ -957,7 +958,7 @@ export class WorkflowEngine<TInput, TResult> {
   }
 
   private async finishCompensation(input: FinishCompensationInput<TInput>) {
-    const { executionId, reason, error, run } = input;
+    const { executionId, reason, error, compensationError, run } = input;
 
     if (reason === "cancelled") {
       await this.cancelExecution({
@@ -981,6 +982,7 @@ export class WorkflowEngine<TInput, TResult> {
         },
       ],
       error: failure,
+      compensationError,
       run,
     });
   }
@@ -1115,18 +1117,24 @@ export class WorkflowEngine<TInput, TResult> {
   }
 
   private async failExecution(input: FailExecutionInput) {
-    const { executionId, events, error, run } = input;
+    const { executionId, events, error, compensationError, run } = input;
     const now = Date.now();
+    const fields: Partial<WorkflowMeta> = {
+      status: "failed",
+      error: error.message,
+      errorName: error.name,
+      failedAt: String(now),
+    };
+
+    if (compensationError) {
+      fields.compensationError = compensationError.message;
+      fields.compensationErrorName = compensationError.name;
+    }
 
     const committed = await this.commitTerminal({
       executionId,
       events,
-      fields: {
-        status: "failed",
-        error: error.message,
-        errorName: error.name,
-        failedAt: String(now),
-      },
+      fields,
       endedAt: now,
       run,
     });

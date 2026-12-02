@@ -241,6 +241,20 @@ export const getWorkflow = async <TInput = unknown, TResult = unknown>(
     errorName = meta.errorName;
   }
 
+  // The forward failure that started an unwind wins over a later undo error.
+  if (meta.originalError !== undefined) {
+    error = meta.originalError;
+    errorName = meta.originalErrorName ?? "Error";
+  }
+
+  let compensationError: string | null = null;
+  let compensationErrorName: string | null = null;
+
+  if (meta.compensationError !== undefined) {
+    compensationError = meta.compensationError;
+    compensationErrorName = meta.compensationErrorName ?? "Error";
+  }
+
   return {
     id: executionId,
     name: meta.name,
@@ -249,6 +263,8 @@ export const getWorkflow = async <TInput = unknown, TResult = unknown>(
     result,
     error,
     errorName,
+    compensationError,
+    compensationErrorName,
     createdAt: Number(meta.createdAt),
     updatedAt: Number(meta.updatedAt),
     completedAt: optionalTimestamp(meta.completedAt),

@@ -526,7 +526,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
 
     expect(attempts).toBe(2);
     expect(undone).toBe(1);
-    expect(execution.error).toBe("undo refused");
+    expect(execution.error).toBe("hard stop");
+    expect(execution.compensationError).toBe("undo refused");
 
     await wf.stop();
   });
@@ -4518,7 +4519,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       const { executionId } = await wf.start({});
       const execution = await waitStatus(wf, executionId, "failed");
 
-      expect(execution.error).toBe("terminate down");
+      expect(execution.error).toBe("provision failed");
+      expect(execution.compensationError).toBe("terminate down");
       expect(compensateAttempts).toBe(2);
 
       await wf.stop();
@@ -4819,7 +4821,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       const { executionId } = await wf.start({});
       const execution = await waitStatus(wf, executionId, "failed");
 
-      expect(execution.error).toBe("cannot undo");
+      expect(execution.error).toBe("provision failed");
+      expect(execution.compensationError).toBe("cannot undo");
       expect(compensateAttempts).toBe(1);
 
       await wf.stop();
@@ -4906,6 +4909,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       const execution = await waitStatus(wf, executionId, "failed");
 
       expect(execution.error).toBe("terminate down");
+      expect(execution.compensationError).toBe("terminate down");
       expect(compensateAttempts).toBe(2);
       expect(onCancelCalls).toBe(0);
 
@@ -5114,7 +5118,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       expect(result.error?.message).toBe("provision failed");
 
       const execution = await wf.get(result.executionId);
-      expect(execution.error).toBe("undo failed");
+      expect(execution.error).toBe("provision failed");
+      expect(execution.compensationError).toBe("undo failed");
 
       await wf.stop();
     });
@@ -5253,8 +5258,10 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       expect(result.error?.message).toBe("card declined");
 
       const execution = await wf.get(result.executionId);
-      expect(execution.error).toBe("refund failed");
-      expect(execution.errorName).toBe("RefundFailedError");
+      expect(execution.error).toBe("card declined");
+      expect(execution.errorName).toBe("CardDeclinedError");
+      expect(execution.compensationError).toBe("refund failed");
+      expect(execution.compensationErrorName).toBe("RefundFailedError");
 
       await wf.stop();
     });
