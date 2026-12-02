@@ -1,3 +1,8 @@
+import type {
+  SqlClient,
+  SqlExecutor,
+  SqlTransaction,
+} from "../client/types.js";
 import type { Column } from "../column/types.js";
 import type {
   CreateManyOptions,
@@ -25,6 +30,8 @@ import type { Table } from "../table/types.js";
 
 export type Adapter = "sqlite" | "postgres";
 
+export type NextPlaceholder = (column?: Column) => string;
+
 export type DistinctClause = {
   // Inserted after SELECT, e.g. `DISTINCT ON ("title")`. Empty when unused.
   selectPrefix: string;
@@ -35,11 +42,11 @@ export type DistinctClause = {
 };
 
 export type DialectTransactionFn<TResult> = (
-  tx: Bun.TransactionSQL,
+  tx: SqlTransaction,
 ) => Promise<TResult>;
 
 export type DialectBegin = <TResult>(
-  sql: Bun.SQL,
+  sql: SqlClient,
   run: DialectTransactionFn<TResult>,
 ) => Promise<TResult>;
 
@@ -47,6 +54,10 @@ export type DialectSpec = {
   name: Adapter;
   // SQLite: ignores index, returns `?`. Postgres: returns `$${index}`.
   formatPlaceholder: (index: number) => string;
+  // Postgres casts JSON params from text so drivers do not encode them again.
+  formatColumnPlaceholder?: (placeholder: string, column: Column) => string;
+  // SQLite returns JSON columns as text; Postgres drivers decode them.
+  returnsJsonAsText: boolean;
   // Pagination for skip without take. SQLite: `LIMIT -1 OFFSET`. Postgres: `LIMIT ALL OFFSET`.
   // The builder appends the placeholder itself.
   unlimitedOffsetKeyword: string;
@@ -61,7 +72,7 @@ export type DialectSpec = {
   emptyJsonArrayLiteral: string;
   // Postgres: DISTINCT ON (columns). SQLite: GROUP BY columns.
   formatDistinct: (quotedColumns: string[]) => DistinctClause;
-  prepareConnection?: (sql: Bun.SQL) => Promise<unknown>;
+  prepareConnection?: (sql: SqlExecutor) => Promise<unknown>;
   begin: DialectBegin;
 };
 
@@ -161,7 +172,7 @@ export type GetDialectInput<T extends Table, R extends TableRelations> = {
 };
 
 export type BuildSetClausesInput<T extends Table> = {
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
   table: T;
   data: Record<string, unknown>;
 };
@@ -170,7 +181,7 @@ export type BuildWhereClauseInput<
   T extends Table,
   R extends TableRelations = Record<never, never>,
 > = {
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
   table: T;
   where?: TableWhere<T, R>;
   relations?: R;
@@ -195,7 +206,7 @@ export type BuildIncludeClauseInput<
   R extends TableRelations,
 > = {
   spec: DialectSpec;
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
   table: T;
   parentAlias: string;
   relations: R;
@@ -205,7 +216,7 @@ export type BuildIncludeClauseInput<
 
 export type BuildPaginationClauseInput = {
   spec: DialectSpec;
-  nextPlaceholder: () => string;
+  nextPlaceholder: NextPlaceholder;
   take?: number;
   skip?: number;
 };
@@ -263,47 +274,47 @@ export type Dialect<
 > = {
   name: Adapter;
   findMany<const TOptions extends FindManyOptions<T, TRelations>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options?: TOptions,
   ): Promise<Array<FindManyResult<T, TRelations, TOptions>>>;
 
   findFirst<const TOptions extends FindFirstOptions<T, TRelations>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options?: TOptions,
   ): Promise<FindFirstResult<T, TRelations, TOptions>>;
 
   findUnique<const TOptions extends FindUniqueOptions<T, TRelations>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: TOptions,
   ): Promise<FindUniqueResult<T, TRelations, TOptions>>;
 
   create<const TOptions extends CreateOptions<T, TRelations>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: TOptions,
   ): Promise<CreateResult<T, TRelations, TOptions>>;
 
   createMany(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: CreateManyOptions<T>,
   ): Promise<Array<TableRow<T>>>;
 
   update<const TOptions extends UpdateOptions<T, TRelations>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: TOptions,
   ): Promise<UpdateResult<T, TRelations, TOptions>>;
 
   updateMany(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: UpdateManyOptions<T, TRelations>,
   ): Promise<Array<TableRow<T>>>;
 
   delete<const TOptions extends DeleteOptions<T, TRelations>>(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: TOptions,
   ): Promise<DeleteResult<T, TRelations, TOptions>>;
 
   deleteMany(
-    sql: Bun.SQL,
+    sql: SqlExecutor,
     options: DeleteManyOptions<T, TRelations>,
   ): Promise<Array<TableRow<T>>>;
 };

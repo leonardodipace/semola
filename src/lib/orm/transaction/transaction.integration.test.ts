@@ -43,7 +43,7 @@ const schemaSql = {
 } as const;
 
 for (const live of integrationAdapters()) {
-  describe(`${live.adapter} $transaction integration`, () => {
+  describe(`${live.name} $transaction integration`, () => {
     const ddl = schemaSql[live.adapter];
     const userId = live.adapter === "postgres" ? PG_ID : "u1";
     const userId2 = live.adapter === "postgres" ? PG_ID_2 : "u2";
@@ -54,8 +54,7 @@ for (const live of integrationAdapters()) {
       await live.beforeEach?.();
 
       const orm = createOrm({
-        adapter: live.adapter,
-        url: live.url,
+        client: live.createSql(),
         tables: { users: usersTable, accounts: accountsTable },
       });
 
@@ -228,6 +227,103 @@ for (const live of integrationAdapters()) {
       });
 
       expect(await orm.users.findMany()).toHaveLength(2);
+
+      await orm.$raw.close();
+    });
+
+    test("nested savepoints release and roll back independently", async () => {
+      const orm = await open();
+      const insert =
+        live.adapter === "sqlite"
+          ? "INSERT INTO users VALUES (?, ?, ?)"
+          : "INSERT INTO users VALUES ($1, $2, $3)";
+
+      await orm.$transaction(async (tx) => {
+        await tx.$raw.savepoint(async (outer) => {
+          await outer.unsafe(insert, [userId, "A", "a@example.com"]);
+
+          const inner = outer.savepoint(async (sp) => {
+            await sp.unsafe(insert, [userId2, "B", "b@example.com"]);
+
+            throw new Error("inner");
+          });
+
+          await expect(inner).rejects.toThrow("inner");
+        });
+      });
+
+      expect(await orm.users.findMany()).toHaveLength(1);
+
+      await orm.$raw.close();
+    });
+
+    test("rolls back after a database error and the client stays usable", async () => {
+      const orm = await open();
+
+      await orm.users.create({
+        data: { id: userId, name: "Alice", email: "alice@example.com" },
+      });
+
+      const run = orm.$transaction(async (tx) => {
+        await tx.$raw.unsafe("SELECT 1 FROM missing_table");
+      });
+
+      await expect(run).rejects.toThrow();
+      expect(await orm.users.findMany()).toHaveLength(1);
+
+      await orm.$transaction(async (tx) => {
+        await tx.users.create({
+          data: { id: userId2, name: "Bob", email: "bob@example.com" },
+        });
+      });
+
+      expect(await orm.users.findMany()).toHaveLength(2);
+
+      await orm.$raw.close();
+    });
+
+    test("a failed transaction does not block queued transactions", async () => {
+      const orm = await open();
+
+      const failing = orm.$transaction(async () => {
+        await Bun.sleep(5);
+
+        throw new Error("first fails");
+      });
+      const passing = orm.$transaction(async (tx) => {
+        await tx.users.create({
+          data: { id: userId, name: "Alice", email: "alice@example.com" },
+        });
+      });
+
+      const [first, second] = await Promise.allSettled([failing, passing]);
+
+      expect(first.status).toBe("rejected");
+      expect(second.status).toBe("fulfilled");
+      expect(await orm.users.findMany()).toHaveLength(1);
+
+      await orm.$raw.close();
+    });
+
+    test("many concurrent transactions all commit", async () => {
+      const orm = await open();
+
+      const runs = Array.from({ length: 25 }, (_, index) => {
+        const id =
+          live.adapter === "postgres"
+            ? `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`
+            : `u${index}`;
+
+        return orm.$transaction(async (tx) => {
+          await tx.users.create({
+            data: { id, name: id, email: `${id}@example.com` },
+          });
+        });
+      });
+
+      await Promise.all(runs);
+
+      expect(await orm.users.findMany()).toHaveLength(25);
 
       await orm.$raw.close();
     });

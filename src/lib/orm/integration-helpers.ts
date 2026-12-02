@@ -1,3 +1,11 @@
+import { DatabaseSync } from "node:sqlite";
+import pg from "pg";
+import postgres from "postgres";
+import { fromBunSql } from "./client/bun-sql.js";
+import { fromNodeSqlite } from "./client/node-sqlite.js";
+import { fromPg } from "./client/pg.js";
+import { fromPostgresJs } from "./client/postgres-js.js";
+import type { SqlClient } from "./client/types.js";
 import type { Adapter } from "./dialect/types.js";
 
 export const SEMOLA_POSTGRES_URL = process.env.SEMOLA_POSTGRES_URL;
@@ -15,29 +23,52 @@ export const resetPostgres = async (url: string) => {
 };
 
 export type IntegrationAdapter = {
+  name: string;
   adapter: Adapter;
-  url: string;
-  createSql: () => Bun.SQL;
+  createSql: () => SqlClient;
   beforeEach?: () => Promise<void>;
 };
 
-export const integrationAdapters = (): IntegrationAdapter[] => {
-  const adapters: IntegrationAdapter[] = [
+export const sqliteDrivers = (): IntegrationAdapter[] => [
+  {
+    name: "sqlite (Bun.SQL)",
+    adapter: "sqlite",
+    createSql: () => fromBunSql(new Bun.SQL(":memory:")),
+  },
+  {
+    name: "sqlite (node:sqlite)",
+    adapter: "sqlite",
+    createSql: () => fromNodeSqlite(new DatabaseSync(":memory:")),
+  },
+];
+
+export const postgresDrivers = (url: string): IntegrationAdapter[] => {
+  const beforeEach = () => resetPostgres(url);
+
+  return [
     {
-      adapter: "sqlite",
-      url: ":memory:",
-      createSql: () => new Bun.SQL(":memory:"),
+      name: "postgres (Bun.SQL)",
+      adapter: "postgres",
+      createSql: () => fromBunSql(new Bun.SQL(url, { adapter: "postgres" })),
+      beforeEach,
+    },
+    {
+      name: "postgres (pg)",
+      adapter: "postgres",
+      createSql: () => fromPg(new pg.Pool({ connectionString: url })),
+      beforeEach,
+    },
+    {
+      name: "postgres (postgres.js)",
+      adapter: "postgres",
+      createSql: () => fromPostgresJs(postgres(url, { onnotice: () => {} })),
+      beforeEach,
     },
   ];
+};
 
-  if (!SEMOLA_POSTGRES_URL) return adapters;
+export const integrationAdapters = () => {
+  if (!SEMOLA_POSTGRES_URL) return sqliteDrivers();
 
-  adapters.push({
-    adapter: "postgres",
-    url: SEMOLA_POSTGRES_URL,
-    createSql: () => new Bun.SQL(SEMOLA_POSTGRES_URL, { adapter: "postgres" }),
-    beforeEach: () => resetPostgres(SEMOLA_POSTGRES_URL),
-  });
-
-  return adapters;
+  return [...sqliteDrivers(), ...postgresDrivers(SEMOLA_POSTGRES_URL)];
 };

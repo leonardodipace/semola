@@ -45,4 +45,10 @@ SELECT 2;
       "SELECT 2",
     ]);
   });
+
+  test("splitStatements drops comment-only fragments", () => {
+    expect(splitStatements("SELECT 1 AS one; /* done */")).toEqual([
+      "SELECT 1 AS one",
+    ]);
+  });
 });

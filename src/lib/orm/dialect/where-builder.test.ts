@@ -244,7 +244,7 @@ describe("where-builder", () => {
     });
 
     expect(where.sql).toBe(
-      '"status" IN ($1, $2) AND "status" NOT IN ($3) AND "payload" IN ($4) AND "meta" NOT IN ($5)',
+      '"status" IN ($1, $2) AND "status" NOT IN ($3) AND "payload" IN ($4::text::jsonb) AND "meta" NOT IN ($5::text::jsonb)',
     );
     expect(where.params).toEqual([
       "active",

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fromBunSql } from "../client/bun-sql.js";
 import { getDialect } from "./index.js";
 import { beginSqlite } from "./sqlite.js";
 import { usersTable } from "./test-fixtures.js";
@@ -15,7 +16,7 @@ describe("sqlite dialect", () => {
   });
 
   test("beginSqlite serializes overlapping begin calls", async () => {
-    const sql = new Bun.SQL(":memory:");
+    const sql = fromBunSql(new Bun.SQL(":memory:"));
     const order: string[] = [];
 
     const first = beginSqlite(sql, async () => {
@@ -40,7 +41,7 @@ describe("sqlite dialect", () => {
   });
 
   test("beginSqlite still rejects nested begin on the same async chain", async () => {
-    const sql = new Bun.SQL(":memory:");
+    const sql = fromBunSql(new Bun.SQL(":memory:"));
 
     await expect(
       beginSqlite(sql, async () => {
@@ -52,7 +53,7 @@ describe("sqlite dialect", () => {
   });
 
   test("beginSqlite continues the queue after a rejected transaction", async () => {
-    const sql = new Bun.SQL(":memory:");
+    const sql = fromBunSql(new Bun.SQL(":memory:"));
 
     const first = beginSqlite(sql, async () => {
       throw new Error("boom");
@@ -67,8 +68,8 @@ describe("sqlite dialect", () => {
   });
 
   test("beginSqlite still queues a different connection from inside another transaction", async () => {
-    const outer = new Bun.SQL(":memory:");
-    const other = new Bun.SQL(":memory:");
+    const outer = fromBunSql(new Bun.SQL(":memory:"));
+    const other = fromBunSql(new Bun.SQL(":memory:"));
 
     const holdOther = beginSqlite(other, async () => {
       await Bun.sleep(30);
@@ -87,7 +88,7 @@ describe("sqlite dialect", () => {
   });
 
   test("beginSqlite queues detached work after the parent transaction ends", async () => {
-    const sql = new Bun.SQL(":memory:");
+    const sql = fromBunSql(new Bun.SQL(":memory:"));
     let releaseDetached!: () => void;
     const detachedGate = new Promise<void>((resolve) => {
       releaseDetached = resolve;

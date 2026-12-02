@@ -1,4 +1,5 @@
 import { mightThrowSync } from "../../errors/index.js";
+import type { SqlExecutor } from "../client/types.js";
 import type { Table } from "../table/types.js";
 import type {
   CoerceRelationItemsInput,
@@ -16,6 +17,8 @@ type ColumnKeysByType = {
 type ColumnKeyCache = Map<Table, ColumnKeysByType>;
 
 export class RowParser {
+  public constructor(private returnsJsonAsText: boolean) {}
+
   public parseRows(input: ParseIncludeRowsInput) {
     const { table, rows, descriptors } = input;
     const columnKeyCache: ColumnKeyCache = new Map();
@@ -25,7 +28,11 @@ export class RowParser {
     }
   }
 
-  public async executeQuery(sql: Bun.SQL, table: Table, query: ReturningQuery) {
+  public async executeQuery(
+    sql: SqlExecutor,
+    table: Table,
+    query: ReturningQuery,
+  ) {
     const rows = [...(await sql.unsafe(query.statement, query.params))];
 
     this.parseRows({ table, rows, descriptors: query.includeDescriptors });
@@ -166,6 +173,7 @@ export class RowParser {
   }
 
   private coerceJsonValue(val: unknown) {
+    if (!this.returnsJsonAsText) return val;
     if (typeof val !== "string") return val;
 
     const [error, parsed] = mightThrowSync(() => JSON.parse(val));

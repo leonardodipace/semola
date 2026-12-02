@@ -1,3 +1,4 @@
+import type { SqlExecutor } from "../client/types.js";
 import { getDialect } from "../dialect/index.js";
 import type { Dialect } from "../dialect/types.js";
 import type { Table } from "../table/types.js";
@@ -23,7 +24,7 @@ export class TableClientImpl<
   T extends Table,
   TRelations extends TableRelations,
 > {
-  private sql: Bun.SQL;
+  private sql: SqlExecutor;
   private dialect: Dialect<T, TRelations>;
   private hooks: HookRunner<T>;
   private tableName: string;

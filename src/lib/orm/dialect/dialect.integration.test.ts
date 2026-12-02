@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { SqlClient } from "../client/types.js";
 import { json, jsonb, uuid } from "../column/index.js";
 import { integrationAdapters } from "../integration-helpers.js";
 import { many, one } from "../orm/index.js";
@@ -39,26 +40,26 @@ const schemaSql = {
 } as const;
 
 for (const live of integrationAdapters()) {
-  describe(`${live.adapter} dialect integration`, () => {
+  describe(`${live.name} dialect integration`, () => {
     const ddl = schemaSql[live.adapter];
 
-    const setupUsers = async (sql: Bun.SQL) => {
+    const setupUsers = async (sql: SqlClient) => {
       await live.beforeEach?.();
       await sql.unsafe(ddl.users);
     };
 
-    const setupUsersAndPosts = async (sql: Bun.SQL) => {
+    const setupUsersAndPosts = async (sql: SqlClient) => {
       await setupUsers(sql);
       await sql.unsafe(ddl.posts);
     };
 
-    const setupMeta = async (sql: Bun.SQL) => {
+    const setupMeta = async (sql: SqlClient) => {
       await live.beforeEach?.();
       await sql.unsafe(ddl.meta);
     };
 
     const insertUser = async (
-      sql: Bun.SQL,
+      sql: SqlClient,
       id: string,
       firstName: string,
       createdAt: string,
@@ -68,7 +69,7 @@ for (const live of integrationAdapters()) {
     };
 
     const insertPost = async (
-      sql: Bun.SQL,
+      sql: SqlClient,
       id: string,
       title: string,
       authorId: string,

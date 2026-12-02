@@ -5,6 +5,9 @@ import type { ColumnSnapshot, SchemaSnapshot, TableSnapshot } from "./types.js";
 
 const DOLLAR_TAG = /^(\$[A-Za-z_][A-Za-z0-9_]*\$|\$\$)/;
 
+// Excludes quotes so Postgres arrays like ARRAY[']'] are not read as identifiers.
+const SQLITE_BRACKET_IDENTIFIER = /^\[[^\]'"]*\]/;
+
 const COLUMN_TYPES = new Set([
   "string",
   "enum",
@@ -415,15 +418,20 @@ const skipQuoted = (source: string, start: number, quote: string) => {
   return source.length - 1;
 };
 
+const BLOCK_COMMENT = /\/\*[\s\S]*?(\*\/|$)/g;
+
 const isSqlStatement = (text: string) => {
-  return text.split("\n").some((line) => {
-    const trimmed = line.trim();
+  return text
+    .replace(BLOCK_COMMENT, "")
+    .split("\n")
+    .some((line) => {
+      const trimmed = line.trim();
 
-    if (!trimmed) return false;
-    if (trimmed.startsWith("--")) return false;
+      if (!trimmed) return false;
+      if (trimmed.startsWith("--")) return false;
 
-    return true;
-  });
+      return true;
+    });
 };
 
 export const splitStatements = (sqlText: string) => {
@@ -444,11 +452,23 @@ export const splitStatements = (sqlText: string) => {
     const char = sqlText[index] ?? "";
     const next = sqlText[index + 1] ?? "";
 
-    if (char === "'" || char === '"') {
+    if (char === "'" || char === '"' || char === "`") {
       const end = skipQuoted(sqlText, index, char);
       current += sqlText.slice(index, end + 1);
       index = end;
       continue;
+    }
+
+    if (char === "[") {
+      const identifier = sqlText
+        .slice(index)
+        .match(SQLITE_BRACKET_IDENTIFIER)?.[0];
+
+      if (identifier) {
+        current += identifier;
+        index += identifier.length - 1;
+        continue;
+      }
     }
 
     if (char === "-" && next === "-") {

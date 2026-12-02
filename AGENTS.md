@@ -77,6 +77,7 @@ Code should read like English. Prefer clarity over clever density.
 - No `any` type. Infer types, avoid explicit return types. Use generics extensively.
 - No type predicates (`value is Type` return annotations) - use inline guards for narrowing.
 - No em-dashes; use regular hyphens.
+- No comments unless the code cannot be made clear through naming. Then one line at most, saying why, not what.
 
 ### Guards and control flow
 

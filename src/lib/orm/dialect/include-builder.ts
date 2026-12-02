@@ -14,6 +14,7 @@ import type {
   DialectSpec,
   IncludeClause,
   IncludeDescriptor,
+  NextPlaceholder,
   RelationQueryOptions,
   RelationSubqueryResult,
 } from "./types.js";
@@ -73,7 +74,7 @@ export class IncludeBuilder {
 
   private buildSubquery(input: {
     spec: DialectSpec;
-    nextPlaceholder: () => string;
+    nextPlaceholder: NextPlaceholder;
     parentTable: Table;
     parentAlias: string;
     relation: HasMany<Table> | HasOne<Table>;
@@ -159,7 +160,7 @@ export class IncludeBuilder {
 
   private buildNestedPairs(input: {
     spec: DialectSpec;
-    nextPlaceholder: () => string;
+    nextPlaceholder: NextPlaceholder;
     relationTable: Table;
     relationAlias: string;
     tableRelationsMap: Map<Table, TableRelations>;
