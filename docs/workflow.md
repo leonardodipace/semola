@@ -243,7 +243,7 @@ Status is `compensating` while unwind runs. Each undo is an ordinary durable ste
 
 Call `fail(error)` inside a step for a non-retryable failure. Pass an `Error` (or subclass) so callers can branch with `instanceof`.
 
-`onError` gets the live instance. History stores the failure's `name` and message, so list your classes in `errors` and `startSync` rebuilds them from history on any replica. Each class must set its own unique `name` (not one inherited from `Error` or a built-in like `TypeError`) and be constructible without arguments. Only `name`, `message`, and a fresh `stack` come back: fields a constructor sets (like `code`) are not restored. A failure whose `name` is not in `errors` comes back as a plain `Error` with that `name`.
+`onError` gets the live instance. History stores the failure's `name` and message, so list your classes in `errors` and `startSync` rebuilds them from history on any replica. Each class must set its own unique `name` (not one inherited from `Error` or a built-in like `TypeError`) and be constructible without arguments. Only `name`, `message`, and a fresh `stack` come back: fields a constructor sets (like `code`) are not restored. A failure whose `name` is not in `errors` comes back as a plain `Error` with that `name`, and `startSync` logs a `console.warn` once per name (built-ins like `TypeError`, `NonRetryableStepError`, and `SerializationError` stay quiet).
 
 ```typescript
 class CardDeclinedError extends Error {

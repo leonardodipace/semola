@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mightThrow } from "../errors/index.js";
 import { WorkflowEngine } from "./engine.js";
 import {
@@ -5090,6 +5090,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
 
     test("unregistered failure keeps its name on a plain Error", async () => {
       const redis = createRedis();
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
 
       const wf = defineWorkflow({
         name: `sync-unregistered-${crypto.randomUUID()}`,
@@ -5103,10 +5104,43 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       });
 
       const result = await awaitStartSync(wf.startSync({}));
+      const warned = warn.mock.calls.length;
+
+      warn.mockRestore();
 
       expect(result.error).not.toBeInstanceOf(NonRetryableStepError);
       expect(result.error?.name).toBe("NonRetryableStepError");
       expect(result.error?.message).toBe("hard stop");
+      expect(warned).toBe(0);
+
+      await wf.stop();
+    });
+
+    test("warns once per unregistered error name", async () => {
+      const redis = createRedis();
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+      const wf = defineWorkflow({
+        name: `sync-warn-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        handler: async ({ step }) => {
+          await step("charge", async ({ fail }) => {
+            fail(new CardDeclinedError("card declined"));
+          });
+        },
+      });
+
+      const first = await awaitStartSync(wf.startSync({}));
+      const second = await awaitStartSync(wf.startSync({}));
+      const warnings = warn.mock.calls.map(([message]) => String(message));
+
+      warn.mockRestore();
+
+      expect(first.error?.name).toBe("CardDeclinedError");
+      expect(second.error?.name).toBe("CardDeclinedError");
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("CardDeclinedError");
 
       await wf.stop();
     });

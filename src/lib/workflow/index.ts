@@ -29,6 +29,21 @@ import type {
 
 const registry = new Set<string>();
 
+// Names startSync rebuilds as plain Errors without a warning: Error, the
+// built-ins, and the failures the engine itself records.
+const UNLISTED_ERROR_NAMES = new Set([
+  "Error",
+  "AggregateError",
+  "EvalError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "TypeError",
+  "URIError",
+  "NonRetryableStepError",
+  "SerializationError",
+]);
+
 const optionalTimestamp = (raw: string) => {
   if (!raw) return null;
 
@@ -236,6 +251,7 @@ export const defineWorkflow = <TInput, TResult = void>(
   }
 
   const errorClasses = errorClassesByName(options.errors);
+  const warnedNames = new Set<string>();
   const store = new WorkflowStore(options.redis, options.name);
   const engine = new WorkflowEngine(options, store);
   engine.start();
@@ -386,9 +402,25 @@ export const defineWorkflow = <TInput, TResult = void>(
     };
   };
 
+  // Without this, instanceof against an unlisted class fails silently.
+  const warnUnregistered = (name?: string) => {
+    if (!name) return;
+    if (errorClasses.has(name)) return;
+    if (UNLISTED_ERROR_NAMES.has(name)) return;
+    if (warnedNames.has(name)) return;
+
+    warnedNames.add(name);
+
+    console.warn(
+      `workflow "${options.name}": failure "${name}" is not listed in errors, so startSync returns it as a plain Error. Add its class to defineWorkflow({ errors }) to rebuild it.`,
+    );
+  };
+
   // The forward failure that started an unwind wins over a later undo error.
   const failureOf = (meta: WorkflowMeta) => {
     if (meta.originalError !== undefined) {
+      warnUnregistered(meta.originalErrorName);
+
       return restoreError(
         errorClasses,
         meta.originalError,
@@ -397,6 +429,8 @@ export const defineWorkflow = <TInput, TResult = void>(
     }
 
     if (meta.errorName) {
+      warnUnregistered(meta.errorName);
+
       return restoreError(errorClasses, meta.error, meta.errorName);
     }
 
