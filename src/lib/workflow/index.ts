@@ -331,7 +331,11 @@ export const defineWorkflow = <TInput, TResult = void>(
   const errorClasses = errorClassesByName(options.errors);
   const warnedNames = new Set<string>();
   const store = new WorkflowStore(options.redis, options.name);
-  const engine = new WorkflowEngine(options, store);
+  const engine = new WorkflowEngine(options, store, ({ name, message }) => {
+    warnUnregistered(name);
+
+    return restoreError(errorClasses, message, name);
+  });
   engine.start();
 
   const createExecution = async (
@@ -429,7 +433,7 @@ export const defineWorkflow = <TInput, TResult = void>(
     warnedNames.add(name);
 
     console.warn(
-      `workflow "${options.name}": failure "${name}" is not listed in errors, so startSync returns it as a plain Error. Add its class to defineWorkflow({ errors }) to rebuild it.`,
+      `workflow "${options.name}": failure "${name}" is not listed in errors, so startSync and onFail return it as a plain Error. Add its class to defineWorkflow({ errors }) to rebuild it.`,
     );
   };
 
@@ -577,6 +581,7 @@ export type {
   WorkflowErrorClass,
   WorkflowExecution,
   WorkflowExecutionRef,
+  WorkflowFailContext,
   WorkflowHandlerContext,
   WorkflowHooks,
   WorkflowListItem,
