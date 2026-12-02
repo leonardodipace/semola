@@ -1,6 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { mightThrow, mightThrowSync } from "../errors/index.js";
-import { NonRetryableStepError, Paused, WorkflowStoreError } from "./errors.js";
+import {
+  NonRetryableStepError,
+  Paused,
+  SerializationError,
+  WorkflowStoreError,
+} from "./errors.js";
 import {
   applyHistoryEvent,
   emptyHistoryView,
@@ -594,8 +599,19 @@ export class WorkflowEngine<TInput, TResult> {
     }
 
     // The only history read for this lease; commitRun keeps it current.
-    run.input = fromJson<TInput>(meta.input, "input");
-    run.view = parseHistory(await this.store.loadHistory(executionId));
+    const history = await this.store.loadHistory(executionId);
+    const [loadError] = mightThrowSync(() => {
+      run.input = fromJson<TInput>(meta.input, "input");
+      run.view = parseHistory(history);
+    });
+
+    if (loadError instanceof SerializationError) {
+      await this.failUnreadable(executionId, run, loadError);
+      return;
+    }
+
+    if (loadError) throw loadError;
+
     run.cancelRequested = Boolean(meta.cancelRequestedAt);
     const { view } = run;
 
@@ -1173,6 +1189,32 @@ export class WorkflowEngine<TInput, TResult> {
     }
 
     await runHook(() => this.options.hooks?.onFail?.(context));
+
+    await this.trimRetained();
+  }
+
+  // Unreadable data fails every claim alike; only meta can record it, no hooks.
+  private async failUnreadable(
+    executionId: string,
+    run: LeaseRun,
+    error: SerializationError,
+  ) {
+    const now = Date.now();
+
+    const committed = await this.commitTerminal({
+      executionId,
+      events: [],
+      fields: {
+        status: "failed",
+        error: error.message,
+        errorName: error.name,
+        failedAt: String(now),
+      },
+      endedAt: now,
+      run,
+    });
+
+    if (!committed) return;
 
     await this.trimRetained();
   }

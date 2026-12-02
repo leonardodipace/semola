@@ -3158,6 +3158,166 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       await wf.stop();
     });
 
+    const seedExecution = async (
+      store: WorkflowStore,
+      name: string,
+      input: string,
+    ) => {
+      const now = String(Date.now());
+
+      await store.createExecution("e1", {
+        name,
+        status: "pending",
+        input,
+        result: "",
+        error: "",
+        createdAt: now,
+        updatedAt: now,
+        completedAt: "",
+        failedAt: "",
+        cancelledAt: "",
+        partitionKey: "",
+        cancelRequestedAt: "",
+      });
+    };
+
+    for (const [part, message] of [
+      ["input", "Unable to deserialize input"],
+      ["history", "Unable to deserialize history event"],
+    ] as const) {
+      test(`fails instead of retrying when the stored ${part} is unreadable`, async () => {
+        const redis = createRedis();
+        const name = `unreadable-${part}-${crypto.randomUUID()}`;
+        const store = new WorkflowStore(redis, name);
+        let input = "{}";
+        let failHooks = 0;
+
+        if (part === "input") input = "not-json{{{";
+
+        await seedExecution(store, name, input);
+
+        if (part === "history") {
+          await redis.rpush(`workflow:${name}:history:e1`, "not-json{{{");
+        }
+
+        const history = await store.loadHistory("e1");
+
+        const wf = defineWorkflow({
+          name,
+          redis,
+          ...fast,
+          handler: async () => "done",
+          hooks: {
+            onFail: () => {
+              failHooks++;
+            },
+          },
+        });
+
+        await waitFor(async () => {
+          const meta = await store.getMeta("e1");
+          return meta?.status === "failed";
+        });
+        await wf.stop();
+
+        const meta = await store.getMeta("e1");
+        const failed = await listWorkflows(redis, { name, status: "failed" });
+
+        expect(meta?.error).toBe(message);
+        expect(meta?.errorName).toBe("SerializationError");
+        expect(await store.loadHistory("e1")).toEqual(history);
+        expect(await redis.zscore(`workflow:${name}:due`, "e1")).toBeNull();
+        expect(
+          await redis.zscore(`workflow:${name}:capacity:*`, "e1"),
+        ).toBeNull();
+        expect(failed.map((item) => item.id)).toEqual(["e1"]);
+        expect(failHooks).toBe(0);
+      });
+    }
+
+    test("unreadable execution counts toward retentionMax", async () => {
+      const redis = createRedis();
+      const name = `unreadable-retain-${crypto.randomUUID()}`;
+      const store = new WorkflowStore(redis, name);
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        retentionTTL: 60_000,
+        retentionMax: 1,
+        handler: async () => "done",
+      });
+
+      await wf.start({}, { executionId: "old" });
+      await waitStatus(wf, "old", "completed");
+      await sleep(5);
+
+      await seedExecution(store, name, "not-json{{{");
+
+      await waitFor(async () => {
+        const meta = await store.getMeta("e1");
+        return meta?.status === "failed";
+      });
+
+      await waitFor(async () => {
+        const ttl = await redis.pttl(`workflow:${name}:meta:old`);
+        return ttl === -2;
+      });
+
+      expect(await redis.pttl(`workflow:${name}:meta:e1`)).toBeGreaterThan(0);
+
+      await wf.stop();
+    });
+
+    test("unreadable compensating execution keeps its forward failure", async () => {
+      const redis = createRedis();
+      const name = `unreadable-comp-${crypto.randomUUID()}`;
+      const store = new WorkflowStore(redis, name);
+      const now = String(Date.now());
+
+      await store.createExecution("e1", {
+        name,
+        status: "compensating",
+        input: "{}",
+        result: "",
+        error: "undo exploded",
+        errorName: "UndoError",
+        originalError: "forward boom",
+        originalErrorName: "ForwardError",
+        createdAt: now,
+        updatedAt: now,
+        completedAt: "",
+        failedAt: "",
+        cancelledAt: "",
+        partitionKey: "",
+        cancelRequestedAt: "",
+        unwoundAt: now,
+      });
+      await redis.rpush(`workflow:${name}:history:e1`, "not-json{{{");
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        handler: async () => "done",
+      });
+
+      await waitFor(async () => {
+        const meta = await store.getMeta("e1");
+        return meta?.status === "failed";
+      });
+
+      const meta = await store.getMeta("e1");
+
+      expect(meta?.originalError).toBe("forward boom");
+      expect(meta?.originalErrorName).toBe("ForwardError");
+      expect(meta?.compensationError).toBeUndefined();
+      expect(meta?.error).toBe("Unable to deserialize history event");
+
+      await wf.stop();
+    });
+
     test("fails when step returns circular value", async () => {
       const redis = createRedis();
 
