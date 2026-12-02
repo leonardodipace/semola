@@ -2692,6 +2692,130 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       await wf.stop();
     });
 
+    test("onFail fires once with the registered error class after status is failed", async () => {
+      const redis = createRedis();
+      const failures: Error[] = [];
+      const statuses: string[] = [];
+
+      const wf = defineWorkflow({
+        name: `on-fail-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        errors: [CardDeclinedError],
+        hooks: {
+          onFail: async ({ executionId, error }) => {
+            failures.push(error);
+            statuses.push((await wf.get(executionId)).status);
+          },
+        },
+        handler: async ({ step }) => {
+          await step("charge", async ({ fail }) => {
+            fail(new CardDeclinedError("card declined"));
+          });
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      await waitStatus(wf, executionId, "failed");
+      await waitFor(() => failures.length > 0);
+
+      expect(failures.length).toBe(1);
+      expect(failures[0]).toBeInstanceOf(CardDeclinedError);
+      expect(failures[0]?.message).toBe("card declined");
+      expect(statuses).toEqual(["failed"]);
+
+      await wf.stop();
+    });
+
+    test("onFail fires again when a resumed execution fails again and not on complete", async () => {
+      const redis = createRedis();
+      let attempts = 0;
+      const failures: string[] = [];
+      let completes = 0;
+
+      const wf = defineWorkflow({
+        name: `on-fail-resume-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        hooks: {
+          onFail: ({ error }) => {
+            failures.push(error.message);
+          },
+          onComplete: () => {
+            completes++;
+          },
+        },
+        handler: async ({ step }) => {
+          await step("once", async () => {
+            attempts++;
+
+            if (attempts < 3) throw new Error(`boom ${attempts}`);
+
+            return "ok";
+          });
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      await waitFor(() => failures.length === 1);
+
+      await waitStatus(wf, executionId, "failed");
+      await wf.resume(executionId);
+      await waitFor(() => failures.length === 2);
+
+      await waitStatus(wf, executionId, "failed");
+      await wf.resume(executionId);
+      await waitStatus(wf, executionId, "completed");
+      await sleep(50);
+
+      expect(failures).toEqual(["boom 1", "boom 2"]);
+      expect(completes).toBe(1);
+
+      await wf.stop();
+    });
+
+    test("onFail rebuilds an unlisted error name as a plain Error and warns once", async () => {
+      const redis = createRedis();
+      const failures: Error[] = [];
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+      const wf = defineWorkflow({
+        name: `on-fail-unlisted-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        hooks: {
+          onFail: ({ error }) => {
+            failures.push(error);
+          },
+        },
+        handler: async ({ step }) => {
+          await step("a", async ({ fail }) => {
+            fail(new CardDeclinedError("nope"));
+          });
+        },
+      });
+
+      const first = await wf.start({});
+      const second = await wf.start({});
+
+      await waitStatus(wf, first.executionId, "failed");
+      await waitStatus(wf, second.executionId, "failed");
+      await waitFor(() => failures.length === 2);
+
+      const warnings = warn.mock.calls.filter(([message]) =>
+        String(message).includes("CardDeclinedError"),
+      );
+
+      expect(failures[0]?.name).toBe("CardDeclinedError");
+      expect(failures[0]).not.toBeInstanceOf(CardDeclinedError);
+      expect(warnings).toHaveLength(1);
+
+      warn.mockRestore();
+      await wf.stop();
+    });
+
     test("calls lifecycle hooks on start, complete, and cancel", async () => {
       const redis = createRedis();
       const { state, handler } = blockingStep();

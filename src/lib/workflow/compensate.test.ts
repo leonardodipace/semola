@@ -648,10 +648,198 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     await wf.stop();
   });
+
+  test("onFail fires after the unwind with the forward error", async () => {
+    const redis = createRedis();
+    const order: string[] = [];
+    const failures: { error: string; compensationError?: string }[] = [];
+
+    const wf = defineWorkflow({
+      name: `adv-onfail-ok-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onFail: async ({ executionId, error, compensationError }) => {
+          const execution = await wf.get(executionId);
+          order.push(`onFail:${execution.status}`);
+          failures.push({
+            error: error.message,
+            compensationError: compensationError?.message,
+          });
+        },
+      },
+      handler: async ({ step }) => {
+        await step("create", async () => 1, {
+          compensate: async () => {
+            order.push("compensate");
+          },
+        });
+
+        await step("later", async ({ fail }) => {
+          fail(new Error("original"));
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "failed");
+    await waitFor(() => failures.length > 0);
+
+    expect(order).toEqual(["compensate", "onFail:failed"]);
+    expect(failures).toEqual([
+      { error: "original", compensationError: undefined },
+    ]);
+
+    await wf.stop();
+  });
+
+  test("onFail reports the undo error as compensationError after a forward fail", async () => {
+    const redis = createRedis();
+    const failures: { error: string; compensationError?: string }[] = [];
+
+    const wf = defineWorkflow({
+      name: `adv-onfail-comp-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onFail: ({ error, compensationError }) => {
+          failures.push({
+            error: error.message,
+            compensationError: compensationError?.message,
+          });
+        },
+      },
+      handler: async ({ step }) => {
+        await step("create", async () => 1, {
+          compensate: async () => {
+            throw new Error("comp err");
+          },
+        });
+
+        await step("later", async ({ fail }) => {
+          fail(new Error("original"));
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "failed");
+    await waitFor(() => failures.length > 0);
+
+    expect(failures).toEqual([
+      { error: "original", compensationError: "comp err" },
+    ]);
+
+    await wf.stop();
+  });
+
+  test("onFail reports the undo error as error when a cancel-driven unwind fails", async () => {
+    const redis = createRedis();
+    const failures: { error: string; compensationError?: string }[] = [];
+
+    const wf = defineWorkflow({
+      name: `adv-onfail-cancel-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onFail: ({ error, compensationError }) => {
+          failures.push({
+            error: error.message,
+            compensationError: compensationError?.message,
+          });
+        },
+      },
+      handler: async ({ step, sleep: durableSleep }) => {
+        await step("create", async () => 1, {
+          compensate: async () => {
+            throw new Error("comp err");
+          },
+        });
+
+        await durableSleep(50_000);
+      },
+    });
+
+    const { executionId } = await wf.start({});
+
+    await waitFor(async () => {
+      const execution = await wf.get(executionId);
+      return execution.steps.some((s) => s.name === "create");
+    });
+
+    await wf.cancel(executionId);
+    await waitStatus(wf, executionId, "failed");
+    await waitFor(() => failures.length > 0);
+
+    expect(failures).toEqual([
+      { error: "comp err", compensationError: undefined },
+    ]);
+
+    await wf.stop();
+  });
+
+  test("onFail reports missing handlers as compensationError beside the forward error", async () => {
+    const redis = createRedis();
+    const failures: { error: string; compensationError?: string }[] = [];
+    let dropCompensate = false;
+
+    beforeCommit(({ events }) => {
+      if (events?.some((event) => event.type === "CompensationStarted")) {
+        dropCompensate = true;
+      }
+    });
+
+    const wf = defineWorkflow({
+      name: `adv-onfail-missing-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onFail: ({ error, compensationError }) => {
+          failures.push({
+            error: error.message,
+            compensationError: compensationError?.message,
+          });
+        },
+      },
+      handler: async ({ step }) => {
+        let options: { compensate: () => Promise<void> } | undefined = {
+          compensate: async () => {},
+        };
+
+        if (dropCompensate) {
+          options = undefined;
+        }
+
+        await step("a", async () => 1, options);
+
+        throw new Error("boom");
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "failed");
+    await waitFor(() => failures.length > 0);
+
+    expect(failures).toEqual([
+      {
+        error: "boom",
+        compensationError:
+          "compensation handlers missing after CompensationStarted",
+      },
+    ]);
+
+    await wf.stop();
+  });
+
   test("onCancel fires after successful cancel-driven compensate", async () => {
     const redis = createRedis();
     let onCancelCalls = 0;
     let onErrorCalls = 0;
+    let onFailCalls = 0;
 
     const wf = defineWorkflow({
       name: `adv-oncancel-${crypto.randomUUID()}`,
@@ -664,6 +852,9 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
         },
         onError: () => {
           onErrorCalls++;
+        },
+        onFail: () => {
+          onFailCalls++;
         },
       },
       handler: async ({ step, sleep: durableSleep }) => {
@@ -687,6 +878,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     expect(onCancelCalls).toBe(1);
     expect(onErrorCalls).toBe(0);
+    expect(onFailCalls).toBe(0);
 
     await wf.stop();
   });

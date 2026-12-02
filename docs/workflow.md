@@ -262,7 +262,7 @@ const onboard = defineWorkflow<{ userId: string }, { ok: true }>({
 });
 ```
 
-Status is `compensating` while unwind runs. Each undo is an ordinary durable step named `undo:<step name>`, with the same retry policy, backoff, `fail()` and `NonRetryableStepError` handling as forward steps. A successful unwind still ends as `failed` (original error) or `cancelled`. If an undo exhausts its retries, the execution is `failed`, `get().compensationError` holds that undo's error (`get().error` keeps the forward failure), and the remaining undos do not run. If the replay diverges from history (nondeterminism, an unreadable step result, or the workflow function returning or throwing before every recorded step), the execution fails without running any undo; when a forward failure was being unwound, `error` keeps it and `compensationError` holds the divergence. If `compensate` handlers disappear after `CompensationStarted` (for example a rolling deploy), including only some of them, the execution fails closed instead of finishing without undo, with `compensationError` saying so. Unwind follows the `stepIds` snapshot on that event, so handlers added after start are not run.
+Status is `compensating` while unwind runs; `onFail` fires only after it ends. Each undo is an ordinary durable step named `undo:<step name>`, with the same retry policy, backoff, `fail()` and `NonRetryableStepError` handling as forward steps. A successful unwind still ends as `failed` (original error) or `cancelled`. If an undo exhausts its retries, the execution is `failed`, `get().compensationError` holds that undo's error (`get().error` keeps the forward failure), and the remaining undos do not run. If the replay diverges from history (nondeterminism, an unreadable step result, or the workflow function returning or throwing before every recorded step), the execution fails without running any undo; when a forward failure was being unwound, `error` keeps it and `compensationError` holds the divergence. If `compensate` handlers disappear after `CompensationStarted` (for example a rolling deploy), including only some of them, the execution fails closed instead of finishing without undo, with `compensationError` saying so. Unwind follows the `stepIds` snapshot on that event, so handlers added after start are not run.
 
 `resume()` is rejected after compensation has started. Completed step results would be wrong after undo; start a new execution. Failed executions that never compensated can still be resumed.
 
@@ -270,7 +270,7 @@ Status is `compensating` while unwind runs. Each undo is an ordinary durable ste
 
 Call `fail(error)` inside a step for a non-retryable failure. Pass an `Error` (or subclass) so callers can branch with `instanceof`.
 
-`onError` gets the live instance. History stores the failure's `name` and message, so list your classes in `errors` and `startSync` rebuilds them from history on any replica. Each class must set its own unique `name` (not one inherited from `Error` or a built-in like `TypeError`) and be constructible without arguments. Only `name`, `message`, and a fresh `stack` come back: fields a constructor sets (like `code`) are not restored. A failure whose `name` is not in `errors` comes back as a plain `Error` with that `name`, and `startSync` logs a `console.warn` once per name (built-ins like `TypeError`, `NonRetryableStepError`, and `SerializationError` stay quiet).
+`onError` gets the live instance. History stores the failure's `name` and message, so list your classes in `errors` and `startSync` and `onFail` rebuild them from history on any replica. Each class must set its own unique `name` (not one inherited from `Error` or a built-in like `TypeError`) and be constructible without arguments. Only `name`, `message`, and a fresh `stack` come back: fields a constructor sets (like `code`) are not restored. A failure whose `name` is not in `errors` comes back as a plain `Error` with that `name`, and `startSync` or `onFail` logs a `console.warn` once per name (built-ins like `TypeError`, `NonRetryableStepError`, and `SerializationError` stay quiet).
 
 ```typescript
 class CardDeclinedError extends Error {
@@ -400,7 +400,7 @@ await onboard.stop();
 - **`handler`** (required)
 - **`retries`** - step retries before workflow fails (default: 3; `0` = fail on first error)
 - **`retryBackoff`** - `{ baseDelay, multiplier, maxDelay }` (defaults: 1000 / 2x / 30000)
-- **`hooks`** - `onStart`, `onRetry`, `onError`, `onComplete`, `onCancel` (see [Hooks](#hooks))
+- **`hooks`** - `onStart`, `onRetry`, `onError`, `onFail`, `onComplete`, `onCancel` (see [Hooks](#hooks))
 - **`lockTTL`** - execution lease TTL in ms (default: 300000); also how long a crashed replica's execution waits before another replica picks it up, and the grace period on capacity slots. The lease and the slot are renewed every 40% of `lockTTL` while a step runs. When a run stops to wait (`sleep`, retry backoff) the slot is kept until the wait ends plus `lockTTL`, with no process refreshing it; whoever runs the execution next renews it. If every replica is gone, the slot frees itself `lockTTL` after the execution was due. Terminal executions free their slot in the same write that records the final status.
 - **`retentionTTL`** - how long terminal executions (`completed` / `failed` / `cancelled`) stay in Redis, in ms (default: 86400000, 24h). `Infinity` keeps them forever. Any other value must be a non-negative number. `0` unlinks immediately after terminal. Pending, running, and compensating keys are never expired. Failed executions can be `resume`d only while they still exist. Retention is applied when the execution becomes terminal, using the replica's settings at that moment; changing `retentionTTL` later does not touch executions that are already terminal.
 - **`retentionMax`** - optional cap on terminal executions per workflow name. Must be a positive integer. Oldest are `UNLINK`ed when the cap is exceeded. Works with or without a finite `retentionTTL`.
@@ -421,11 +421,12 @@ Failed steps retry with exponential backoff before the workflow is marked `faile
 
 ### Hooks
 
-Optional lifecycle callbacks. Errors in hooks never fail the workflow. Hooks fire on real transitions, not every history replay.
+Optional lifecycle callbacks. Hooks fire on real transitions, not every history replay: each hook fires at most once per transition, after that transition is committed. Errors a hook throws (including `onFail`) are swallowed, never fail the workflow, and the hook is not retried. A crash between the commit and the hook skips that hook, so for reliable handling reconcile against `get`, `listWorkflows`, or `startSync`.
 
 - `onStart` - once when the execution first moves `pending` → `running`
 - `onRetry` - before each step retry backoff (`attempt`, `nextRetryDelayMs`, `retriesRemaining`, …), including undo steps (`stepName` is `undo:<name>`).
-- `onError` - a step's retries are exhausted or it called `fail()`, including undo steps (`undo:<name>`; may fire for both the forward step and an undo). `error` is the thrown/`fail()` `Error` instance (use `instanceof` for typed branches), even without `errors`. `errorHistory` lists that step's failed attempts since the last resume (messages as strings).
+- `onError` - a step's retries are exhausted or it called `fail()`, including undo steps (`undo:<name>`; may fire for both the forward step and an undo). `error` is the thrown/`fail()` `Error` instance (use `instanceof` for typed branches), even without `errors`. `errorHistory` lists that step's failed attempts since the last resume (messages as strings). For a forward step it fires before any unwind starts; use `onFail` for the final outcome.
+- `onFail` - each time status becomes `failed`, after any unwind has finished. `error` is the forward failure (what `startSync` returns), rebuilt from history like `startSync` does. When an undo failed after a forward failure, `compensationError` holds the undo error (the same as `get().compensationError`). A cancel whose unwind fails reports the undo error as `error`.
 - `onComplete` - terminal success
 - `onCancel` - terminal cancel
 

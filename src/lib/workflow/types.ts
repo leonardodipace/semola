@@ -98,6 +98,13 @@ export type WorkflowStepErrorContext<TInput> = {
   errorHistory: WorkflowStepErrorRecord[];
 };
 
+export type WorkflowFailContext<TInput> = {
+  executionId: string;
+  input: TInput;
+  error: Error;
+  compensationError?: Error;
+};
+
 export type WorkflowHooks<TInput, TResult> = {
   onStart?: (context: {
     executionId: string;
@@ -105,6 +112,7 @@ export type WorkflowHooks<TInput, TResult> = {
   }) => void | Promise<void>;
   onRetry?: (context: WorkflowStepRetryContext<TInput>) => void | Promise<void>;
   onError?: (context: WorkflowStepErrorContext<TInput>) => void | Promise<void>;
+  onFail?: (context: WorkflowFailContext<TInput>) => void | Promise<void>;
   onComplete?: (context: {
     executionId: string;
     input: TInput;
@@ -129,6 +137,8 @@ export type WorkflowFailure = {
   name: string;
   message: string;
 };
+
+export type RestoreFailure = (failure: WorkflowFailure) => Error;
 
 export type ScanReply = [cursor: string, keys: string[]];
 
@@ -455,9 +465,8 @@ export type CompensationItem = {
 
 export type FinishCompensationInput<TInput = unknown> = {
   executionId: string;
-  reason: "failed" | "cancelled";
-  error: WorkflowFailure | null;
-  compensationError?: WorkflowFailure;
+  phase: CompensationPhase;
+  undoError: WorkflowFailure | undefined;
   run: LeaseRun<TInput>;
 };
 
@@ -476,12 +485,13 @@ export type CompleteExecutionInput<TInput = unknown> = {
   run: LeaseRun<TInput>;
 };
 
-export type FailExecutionInput = {
+export type FailExecutionInput<TInput = unknown> = {
   executionId: string;
   events: HistoryEvent[];
   error: WorkflowFailure;
+  originalError?: WorkflowFailure | null;
   compensationError?: WorkflowFailure;
-  run: LeaseRun;
+  run: LeaseRun<TInput>;
 };
 
 export type CancelExecutionInput<TInput = unknown> = {
