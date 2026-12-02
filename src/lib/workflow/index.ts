@@ -17,6 +17,7 @@ import type {
   StepSnapshot,
   Workflow,
   WorkflowErrorClass,
+  WorkflowExecutionRef,
   WorkflowListItem,
   WorkflowListOptions,
   WorkflowMeta,
@@ -201,6 +202,83 @@ const requireMeta = async (store: WorkflowStore, executionId: string) => {
   return meta;
 };
 
+export const getWorkflow = async <TInput = unknown, TResult = unknown>(
+  redis: RedisClient,
+  { name, executionId }: WorkflowExecutionRef,
+) => {
+  const store = new WorkflowStore(redis, name);
+  const meta = await requireMeta(store, executionId);
+  const input = fromJson<TInput>(meta.input, "input");
+  const view = parseHistory(await store.loadHistory(executionId));
+  const steps: StepSnapshot[] = [];
+
+  for (const state of view.steps.values()) {
+    if (state.status !== "completed") continue;
+
+    steps.push({
+      name: state.stepName,
+      completedAt: state.completedAt,
+    });
+  }
+
+  let result: TResult | null = null;
+
+  if (meta.result) {
+    result = fromJson<TResult>(meta.result, "result");
+  }
+
+  let error: string | null = null;
+  let errorName: string | null = null;
+
+  if (meta.error) {
+    error = meta.error;
+    errorName = "Error";
+  }
+
+  // A failure with an empty message is marked only by its name.
+  if (meta.errorName) {
+    error = meta.error;
+    errorName = meta.errorName;
+  }
+
+  return {
+    id: executionId,
+    name: meta.name,
+    status: meta.status as WorkflowStatus,
+    input,
+    result,
+    error,
+    errorName,
+    createdAt: Number(meta.createdAt),
+    updatedAt: Number(meta.updatedAt),
+    completedAt: optionalTimestamp(meta.completedAt),
+    failedAt: optionalTimestamp(meta.failedAt),
+    cancelledAt: optionalTimestamp(meta.cancelledAt),
+    steps,
+  };
+};
+
+export const cancelWorkflow = async (
+  redis: RedisClient,
+  { name, executionId }: WorkflowExecutionRef,
+) => {
+  const store = new WorkflowStore(redis, name);
+
+  const request = await store.requestCancel(executionId);
+
+  if (!request) {
+    throw new NotFoundError(`Workflow execution ${executionId} not found`);
+  }
+
+  return {
+    status: request.status,
+    executionId,
+    updatedAt: Number(request.updatedAt),
+    cancelledAt: optionalTimestamp(request.cancelledAt),
+    createdAt: Number(request.createdAt),
+  };
+};
+
 const resolvePartitionKey = <TInput, TResult>(
   input: ResolvePartitionKeyInput<TInput, TResult>,
 ) => {
@@ -332,75 +410,14 @@ export const defineWorkflow = <TInput, TResult = void>(
     };
   };
 
-  const get = async (executionId: string) => {
-    const meta = await requireMeta(store, executionId);
-    const input = fromJson<TInput>(meta.input, "input");
-    const view = parseHistory(await store.loadHistory(executionId));
-    const steps: StepSnapshot[] = [];
-
-    for (const state of view.steps.values()) {
-      if (state.status !== "completed") continue;
-
-      steps.push({
-        name: state.stepName,
-        completedAt: state.completedAt,
-      });
-    }
-
-    let result: TResult | null = null;
-
-    if (meta.result) {
-      result = fromJson<TResult>(meta.result, "result");
-    }
-
-    let error: string | null = null;
-    let errorName: string | null = null;
-
-    if (meta.error) {
-      error = meta.error;
-      errorName = "Error";
-    }
-
-    // A failure with an empty message is marked only by its name.
-    if (meta.errorName) {
-      error = meta.error;
-      errorName = meta.errorName;
-    }
-
-    return {
-      id: executionId,
-      name: meta.name,
-      status: meta.status as WorkflowStatus,
-      input,
-      result,
-      error,
-      errorName,
-      createdAt: Number(meta.createdAt),
-      updatedAt: Number(meta.updatedAt),
-      completedAt: optionalTimestamp(meta.completedAt),
-      failedAt: optionalTimestamp(meta.failedAt),
-      cancelledAt: optionalTimestamp(meta.cancelledAt),
-      steps,
-    };
-  };
-
-  const cancel = async (executionId: string) => {
-    // One script decides and records the request, so a run that turns
-    // terminal or starts compensating concurrently is never overridden.
-    const request = await store.requestCancel(executionId);
-
-    if (!request) {
-      throw new NotFoundError(`Workflow execution ${executionId} not found`);
-    }
-
-    return {
-      status: request.status,
+  const get = (executionId: string) =>
+    getWorkflow<TInput, TResult>(options.redis, {
+      name: options.name,
       executionId,
-      updatedAt: Number(request.updatedAt),
-      cancelledAt: optionalTimestamp(request.cancelledAt),
-      createdAt: Number(request.createdAt),
-    };
-  };
+    });
+
+  const cancel = (executionId: string) =>
+    cancelWorkflow(options.redis, { name: options.name, executionId });
 
   // Without this, instanceof against an unlisted class fails silently.
   const warnUnregistered = (name?: string) => {
@@ -559,6 +576,7 @@ export type {
   WorkflowCancelResult,
   WorkflowErrorClass,
   WorkflowExecution,
+  WorkflowExecutionRef,
   WorkflowHandlerContext,
   WorkflowHooks,
   WorkflowListItem,

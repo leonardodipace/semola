@@ -177,6 +177,11 @@ export type WorkflowStartResult = {
   status: "pending";
 };
 
+export type WorkflowExecutionRef = {
+  name: string;
+  executionId: string;
+};
+
 export type WorkflowCancelResult = {
   status: WorkflowStatus;
   executionId: string;

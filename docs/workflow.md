@@ -14,7 +14,9 @@ Workflow names must be unique in the process. Execution IDs must be unique per w
 
 ```typescript
 import {
+  cancelWorkflow,
   defineWorkflow,
+  getWorkflow,
   listWorkflows,
   NotFoundError,
   type WorkflowExecution,
@@ -197,7 +199,31 @@ for (const item of failed) {
 }
 ```
 
-Results are lightweight `WorkflowListItem` snapshots. Use instance `get()` for input, result, error, and step details. Filter `name` with a string or string array; resume through the matching workflow instance.
+Results are lightweight `WorkflowListItem` snapshots. Use `getWorkflow()` (or instance `get()`) for input, result, error, and step details. Filter `name` with a string or string array; resume through the matching workflow instance.
+
+### Get or cancel by name
+
+`getWorkflow()` and `cancelWorkflow()` take a workflow name and execution id instead of a registered workflow instance. They behave like instance `get()` and `cancel()`: same result shapes, `NotFoundError` for a missing execution, `WorkflowStoreError` when Redis fails. Pass `TInput` / `TResult` to `getWorkflow` to type `input` and `result` (default `unknown`).
+
+```typescript
+for (const item of await listWorkflows(redisClient, { status: "failed" })) {
+  const execution = await getWorkflow<{ userId: string }>(redisClient, {
+    name: item.name,
+    executionId: item.id,
+  });
+
+  console.log(execution.input.userId, execution.error);
+}
+
+const requested = await cancelWorkflow(redisClient, {
+  name: "onboard-user",
+  executionId,
+});
+
+console.log(requested.status);
+```
+
+`cancelWorkflow()` only records the cancel request. A process running `defineWorkflow` for that name picks it up and moves the execution to `cancelled` (after unwinding `compensate` steps); until then status stays as it was. Terminal (`completed`, `failed`, `cancelled`) and `compensating` executions record no request and stay unchanged; the returned `status` shows where they are.
 
 ### Compensate steps
 
@@ -409,7 +435,7 @@ Prefix: `workflow:`
 | Key | Purpose |
 |-----|---------|
 | `workflow:{name}:history:{executionId}` | append-only event list, written by `start`, `resume`, and the lease holder |
-| `workflow:{name}:meta:{executionId}` | status, result/error, timestamps, and `cancelRequestedAt` (set by `cancel`, cleared by `resume`) |
+| `workflow:{name}:meta:{executionId}` | status, result/error, timestamps, and `cancelRequestedAt` (set by `cancel` or `cancelWorkflow`, cleared by `resume`) |
 | `workflow:{name}:lease:{executionId}` | owner token + TTL |
 | `workflow:{name}:due` | sorted set of non-terminal execution ids, scored by when each next needs advancing (ms epoch) |
 | `workflow:{name}:terminal` | zset of terminal execution ids when `retentionMax` is set |

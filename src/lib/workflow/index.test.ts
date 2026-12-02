@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mightThrow } from "../errors/index.js";
 import { WorkflowEngine } from "./engine.js";
 import {
+  cancelWorkflow,
   DuplicateWorkflowError,
   defineWorkflow,
+  getWorkflow,
   listWorkflows,
   NonRetryableStepError,
   NotFoundError,
@@ -3822,6 +3824,84 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       ]);
 
       await wf.stop();
+    });
+  });
+
+  describe("getWorkflow and cancelWorkflow", () => {
+    test("getWorkflow returns the same execution as instance get", async () => {
+      const redis = createRedis();
+      const name = `get-helper-${crypto.randomUUID()}`;
+
+      const wf = defineWorkflow<{ value: number }, number>({
+        name,
+        redis,
+        ...fast,
+        handler: async ({ input, step }) =>
+          step("double", async () => input.value * 2),
+      });
+
+      const { executionId } = await wf.start({ value: 21 });
+      const viaInstance = await waitStatus(wf, executionId, "completed");
+      const viaHelper = await getWorkflow<{ value: number }, number>(redis, {
+        name,
+        executionId,
+      });
+
+      expect(viaHelper).toEqual(viaInstance);
+      expect(viaHelper.result).toBe(42);
+
+      await wf.stop();
+    });
+
+    test("cancelWorkflow records the request without a running worker", async () => {
+      const redis = createRedis();
+      const name = `cancel-helper-idle-${crypto.randomUUID()}`;
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        handler: async () => {},
+      });
+
+      await wf.stop();
+
+      const { executionId } = await wf.start(undefined);
+      const requested = await cancelWorkflow(redis, { name, executionId });
+      const cancelRequestedAt = await redis.hget(
+        `workflow:${name}:meta:${executionId}`,
+        "cancelRequestedAt",
+      );
+
+      expect(requested.executionId).toBe(executionId);
+      expect(requested.status).toBe("pending");
+      expect(requested.cancelledAt).toBeNull();
+      expect(cancelRequestedAt).not.toBe("");
+      expect(cancelRequestedAt).not.toBeNull();
+    });
+
+    test("wrong workflow name throws NotFoundError", async () => {
+      const redis = createRedis();
+      const name = `helper-wrong-name-${crypto.randomUUID()}`;
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        handler: async () => {},
+      });
+
+      await wf.stop();
+
+      const { executionId } = await wf.start(undefined);
+      const wrongName = { name: `${name}-other`, executionId };
+
+      await expect(getWorkflow(redis, wrongName)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      await expect(cancelWorkflow(redis, wrongName)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
     });
   });
 
