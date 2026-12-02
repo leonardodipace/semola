@@ -115,6 +115,10 @@ export type WorkflowEventContext<TInput> = {
   executionId: string;
   input: TInput;
   startedAt: number;
+  // Latest resume, once the execution has been resumed.
+  resumedAt?: number;
+  // Set once compensation has started.
+  compensationStartedAt?: number;
   // only set on StepCompleted and StepFailed.
   stepStartedAt?: number;
   event: HistoryEvent;

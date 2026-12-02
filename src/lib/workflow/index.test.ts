@@ -1033,6 +1033,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     const inputs = new Set<number>();
     const startedAts = new Set<number>();
     const stepStartedAts: (number | undefined)[] = [];
+    const compensationStartedAts: (number | undefined)[] = [];
 
     const wf = defineWorkflow<{ id: number }, void>({
       name,
@@ -1040,10 +1041,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       ...fast,
       retries: 1,
       hooks: {
-        onEvent: ({ input, startedAt, stepStartedAt, event }) => {
+        onEvent: (context) => {
+          const { input, startedAt, stepStartedAt, event } = context;
           inputs.add(input.id);
           startedAts.add(startedAt);
           stepStartedAts.push(stepStartedAt);
+          compensationStartedAts.push(context.compensationStartedAt);
           seen.push(event);
         },
       },
@@ -1099,21 +1102,29 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       at(10),
       undefined,
     ]);
+
+    const beforeUndo = Array(9).fill(undefined);
+    const duringUndo = Array(4).fill(at(9));
+
+    expect(compensationStartedAts).toEqual([...beforeUndo, ...duringUndo]);
   });
 
   test("onEvent delivers WorkflowResumed once and a throwing hook does not fail the run", async () => {
     const redis = createRedis();
     const types: string[] = [];
+    const resumedAts: (number | undefined)[] = [];
+    const name = `on-event-resume-${crypto.randomUUID()}`;
     let shouldFail = true;
 
     const wf = defineWorkflow({
-      name: `on-event-resume-${crypto.randomUUID()}`,
+      name,
       redis,
       ...fast,
       retries: 0,
       hooks: {
-        onEvent: ({ event }) => {
+        onEvent: ({ resumedAt, event }) => {
           types.push(event.type);
+          resumedAts.push(resumedAt);
           throw new Error("hook boom");
         },
       },
@@ -1137,6 +1148,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       "WorkflowResumed",
       "WorkflowCompleted",
     ]);
+
+    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
+    const [, , resumedRow] = rows;
+    const resumed = JSON.parse(resumedRow ?? "{}").timestamp;
+
+    expect(resumedAts).toEqual([undefined, undefined, resumed, resumed]);
   });
 
   test("a slow async onEvent does not delay the run or inflate step duration", async () => {

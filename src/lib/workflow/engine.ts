@@ -146,6 +146,19 @@ const attemptStartedAt = (events: HistoryEvent[], ended: HistoryEvent) => {
   return undefined;
 };
 
+const latestTimestamp = (
+  events: HistoryEvent[],
+  type: HistoryEvent["type"],
+) => {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+
+    if (event?.type === type) return event.timestamp;
+  }
+
+  return undefined;
+};
+
 const failDecision = (
   error: WorkflowFailure,
   now: number,
@@ -598,17 +611,20 @@ export class WorkflowEngine<TInput, TResult> {
     run: LeaseRun<TInput>,
     event: HistoryEvent,
   ) {
+    const { events } = run.view;
+
     // History always opens with WorkflowStarted.
-    const [first] = run.view.events;
+    const [first] = events;
     const startedAt = first?.timestamp ?? event.timestamp;
-    const stepStartedAt = attemptStartedAt(run.view.events, event);
 
     void runHook(() =>
       this.options.hooks?.onEvent?.({
         executionId,
         input: run.input,
         startedAt,
-        stepStartedAt,
+        resumedAt: latestTimestamp(events, "WorkflowResumed"),
+        compensationStartedAt: latestTimestamp(events, "CompensationStarted"),
+        stepStartedAt: attemptStartedAt(events, event),
         event,
       }),
     );

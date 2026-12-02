@@ -346,7 +346,7 @@ const order = defineWorkflow<{ orderId: string }, void>({
   name: "process-order",
   redis: redisClient,
   hooks: {
-    onEvent: ({ startedAt, stepStartedAt, event }) => {
+    onEvent: ({ startedAt, resumedAt, stepStartedAt, event }) => {
       if (event.type === "StepStarted") {
         if (event.attempt > 1) {
           stepRetries.add(1, { step: event.stepName });
@@ -374,7 +374,7 @@ const order = defineWorkflow<{ orderId: string }, void>({
       }
 
       if (event.type === "WorkflowCompleted") {
-        workflowDuration.record(event.timestamp - startedAt, {
+        workflowDuration.record(event.timestamp - (resumedAt ?? startedAt), {
           status: "completed",
         });
       }
@@ -386,7 +386,7 @@ const order = defineWorkflow<{ orderId: string }, void>({
 });
 ```
 
-`stepStartedAt` (on `StepCompleted` and `StepFailed`) is that attempt's start, so step duration is per attempt. `startedAt` is the first `start()`, so a resumed run's duration includes the time it sat failed; measure from the latest `WorkflowResumed` to exclude it. Compensation can span workers, so store `CompensationStarted` in shared storage to time it. Keep `executionId` and error messages out of metric attributes.
+`stepStartedAt` (on `StepCompleted` and `StepFailed`) is that attempt's start, so step duration is per attempt. `startedAt` is the first `start()` and `resumedAt` the latest `resume()`, so `resumedAt ?? startedAt` times the current run. `compensationStartedAt` is set once compensation begins, to time the unwind. Keep `executionId` and error messages out of metric attributes.
 
 ### Limit concurrency by partition
 
@@ -497,7 +497,7 @@ Failed steps retry with exponential backoff before the workflow is marked `faile
 
 Optional lifecycle callbacks. Hooks fire on real transitions, not every history replay: each hook fires at most once per transition, after that transition is committed. Errors a hook throws (including `onFail`) are swallowed, never fail the workflow, and the hook is not retried. A crash between the commit and the hook skips that hook, so for reliable handling reconcile against `get`, `listWorkflows`, or `startSync`.
 
-- `onEvent` - each committed history event, in order, with `{ executionId, input, startedAt, stepStartedAt, event }`; timestamps are Unix ms. Not awaited, so a slow hook never delays the run. At-most-once: a worker crash right after a commit drops that event. See [Emit metrics from events](#emit-metrics-from-events).
+- `onEvent` - each committed history event, in order, with `{ executionId, input, startedAt, resumedAt, compensationStartedAt, stepStartedAt, event }`; timestamps are Unix ms. Not awaited, so a slow hook never delays the run. At-most-once: a worker crash right after a commit drops that event. See [Emit metrics from events](#emit-metrics-from-events).
 - `onStart` - once when the execution first moves `pending` → `running`
 - `onRetry` - before each step retry backoff (`attempt`, `nextRetryDelayMs`, `retriesRemaining`, …), including undo steps (`stepName` is `undo:<name>`).
 - `onError` - a step's retries are exhausted or it called `fail()`, including undo steps (`undo:<name>`; may fire for both the forward step and an undo). `error` is the thrown/`fail()` `Error` instance (use `instanceof` for typed branches), even without `errors`. `errorHistory` lists that step's failed attempts since the last resume (messages as strings). For a forward step it fires before any unwind starts; use `onFail` for the final outcome.
