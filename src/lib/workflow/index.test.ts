@@ -5538,8 +5538,71 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       const result = await awaitStartSync(wf.startSync({}), 5000);
 
       expect(result.status).toBe("failed");
+      // The attempt whose lease expired runs again on reclaim: 1, 2, then 2 again.
+      expect(attempts).toBe(3);
       expect(result.error).toBeInstanceOf(CardDeclinedError);
       expect(result.error?.message).toBe("declined");
+
+      await wf.stop();
+    });
+
+    test("invalid errors option does not reserve the workflow name", async () => {
+      const redis = createRedis();
+      const name = `sync-errors-retry-${crypto.randomUUID()}`;
+
+      class Unnamed extends Error {}
+
+      expect(() =>
+        defineWorkflow({
+          name,
+          redis,
+          errors: [Unnamed],
+          handler: async () => null,
+        }),
+      ).toThrow(WorkflowStoreError);
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        errors: [CardDeclinedError],
+        handler: async () => null,
+      });
+
+      const result = await awaitStartSync(wf.startSync({}));
+      expect(result.status).toBe("completed");
+
+      await wf.stop();
+    });
+
+    test("thrown non-Error values still fail the run with a name", async () => {
+      const redis = createRedis();
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+      const wf = defineWorkflow({
+        name: `sync-non-error-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        handler: async ({ input, step }) => {
+          await step("go", async () => {
+            if (input === 0) throw "boom";
+
+            throw { name: "Custom", message: "obj" };
+          });
+        },
+      });
+
+      const text = await awaitStartSync(wf.startSync(0));
+      expect(text.status).toBe("failed");
+      expect(text.error).toBeInstanceOf(Error);
+
+      const obj = await awaitStartSync(wf.startSync(1));
+
+      warn.mockRestore();
+
+      expect(obj.status).toBe("failed");
+
+      expect(obj.error?.message).toBe("obj");
 
       await wf.stop();
     });
