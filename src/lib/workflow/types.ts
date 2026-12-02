@@ -114,10 +114,8 @@ export type WorkflowFailContext<TInput> = {
 export type WorkflowEventContext<TInput> = {
   executionId: string;
   input: TInput;
-  // Timestamp of the execution's WorkflowStarted event.
   startedAt: number;
-  // Timestamp of the StepStarted event of the attempt that a StepCompleted
-  // or StepFailed event ends; undefined for every other event.
+  // only set on StepCompleted and StepFailed.
   stepStartedAt?: number;
   event: HistoryEvent;
 };

@@ -129,8 +129,6 @@ const timerDelayMismatch = (
   );
 };
 
-// Start time of the attempt that a StepCompleted or StepFailed event ends:
-// the latest StepStarted of that step. `events` already ends with `ended`.
 const attemptStartedAt = (events: HistoryEvent[], ended: HistoryEvent) => {
   if (ended.type !== "StepCompleted") {
     if (ended.type !== "StepFailed") return undefined;
@@ -337,9 +335,7 @@ const advance = async <TInput, TResult>(
     ),
   );
 
-  // `now` is the policy time for retry and timer decisions made during replay.
-  // Terminal events are stamped after the handler settles, so they include
-  // time the handler spent outside steps.
+  // Terminal events should account for time the handler spent outside steps.
   const settledAt = Date.now();
 
   // Every recorded step and timer must be replayed; skipping one diverges.
@@ -596,7 +592,7 @@ export class WorkflowEngine<TInput, TResult> {
     return true;
   }
 
-  // Not awaited: a slow exporter must not delay the run or skew step timing.
+  // Not awaited, so a slow telemetry hook shouldn't delay the run.
   private emitEvent(
     executionId: string,
     run: LeaseRun<TInput>,
@@ -688,8 +684,7 @@ export class WorkflowEngine<TInput, TResult> {
 
       if (!updated) return;
 
-      // start() and resume() write their event without a lease; the claim
-      // that follows delivers it, so every onEvent fires on a worker.
+      // start() and resume() append without a lease; emit their event on claim.
       const queued = view.events[view.events.length - 1];
 
       if (queued) this.emitEvent(executionId, run, queued);

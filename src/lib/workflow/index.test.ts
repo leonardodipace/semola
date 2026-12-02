@@ -1084,7 +1084,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
 
     const at = (index: number) => history[index].timestamp;
 
-    // Each step end carries the start of its own attempt, undo included.
     expect(stepStartedAts).toEqual([
       undefined,
       undefined,
