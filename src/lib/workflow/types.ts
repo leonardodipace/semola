@@ -115,14 +115,21 @@ export type WorkflowEventContext<TInput> = {
   workflowName: string;
   executionId: string;
   input: TInput;
+  // Enqueue time, not claim time.
   startedAt: number;
-  // Latest resume, once the execution has been resumed.
+  // WorkflowStarted and WorkflowResumed only.
+  claimedAt?: number;
+  // Enqueue time of the latest resume().
   resumedAt?: number;
-  // Set once compensation has started.
   compensationStartedAt?: number;
-  // only set on StepCompleted and StepFailed.
+  // StepCompleted and StepFailed only.
   stepStartedAt?: number;
-  // Only set on StepFailed: false when this failure is the step's last.
+  // First attempt since the latest resume.
+  stepFirstStartedAt?: number;
+  stepAttempt?: number;
+  // Only on a StepStarted that reruns an interrupted attempt.
+  interruptedStepStartedAt?: number;
+  // StepFailed only: false when this failure is the step's last.
   willRetry?: boolean;
   event: HistoryEvent;
 };

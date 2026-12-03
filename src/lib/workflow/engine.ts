@@ -129,21 +129,55 @@ const timerDelayMismatch = (
   );
 };
 
-const attemptStartedAt = (events: HistoryEvent[], ended: HistoryEvent) => {
-  if (ended.type !== "StepCompleted") {
-    if (ended.type !== "StepFailed") return undefined;
-  }
-
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i];
-
-    if (event?.type !== "StepStarted") continue;
-    if (event.stepId !== ended.stepId) continue;
-
-    return event.timestamp;
-  }
+const stepIdOf = (event: HistoryEvent) => {
+  if (event.type === "StepStarted") return event.stepId;
+  if (event.type === "StepCompleted") return event.stepId;
+  if (event.type === "StepFailed") return event.stepId;
 
   return undefined;
+};
+
+// Ends at the latest resume, where attempts restart.
+const stepTimeline = (events: HistoryEvent[]) => {
+  const current = events[events.length - 1];
+
+  if (!current) return {};
+
+  const stepId = stepIdOf(current);
+
+  if (stepId === undefined) return {};
+
+  let previous: HistoryEvent | undefined;
+  let stepStartedAt: number | undefined;
+  let stepAttempt: number | undefined;
+  let stepFirstStartedAt: number | undefined;
+
+  for (let i = events.length - 2; i >= 0; i--) {
+    const event = events[i];
+
+    if (!event) continue;
+    if (event.type === "WorkflowResumed") break;
+    if (stepIdOf(event) !== stepId) continue;
+
+    previous ??= event;
+
+    if (event.type !== "StepStarted") continue;
+
+    stepStartedAt ??= event.timestamp;
+    stepAttempt ??= event.attempt;
+    stepFirstStartedAt = event.timestamp;
+  }
+
+  if (current.type !== "StepStarted") {
+    return { stepStartedAt, stepFirstStartedAt, stepAttempt };
+  }
+
+  // The earlier start recorded no outcome.
+  if (previous?.type === "StepStarted") {
+    return { interruptedStepStartedAt: previous.timestamp };
+  }
+
+  return {};
 };
 
 const latestTimestamp = (
@@ -592,14 +626,11 @@ export class WorkflowEngine<TInput, TResult> {
 
     if (!result.committed) return false;
 
-    for (const event of input.events ?? []) {
-      applyHistoryEvent(run.view, event);
-    }
-
     if (result.cancelRequested) run.cancelRequested = true;
 
     for (const event of input.events ?? []) {
-      this.emitEvent(executionId, run, event);
+      applyHistoryEvent(run.view, event);
+      this.emitEvent(executionId, run);
     }
 
     return true;
@@ -609,9 +640,12 @@ export class WorkflowEngine<TInput, TResult> {
   private emitEvent(
     executionId: string,
     run: LeaseRun<TInput>,
-    event: HistoryEvent,
+    claimedAt?: number,
   ) {
     const { events } = run.view;
+    const event = events[events.length - 1];
+
+    if (!event) return;
 
     // History always opens with WorkflowStarted.
     const [first] = events;
@@ -623,9 +657,10 @@ export class WorkflowEngine<TInput, TResult> {
         executionId,
         input: run.input,
         startedAt,
+        claimedAt,
         resumedAt: latestTimestamp(events, "WorkflowResumed"),
         compensationStartedAt: latestTimestamp(events, "CompensationStarted"),
-        stepStartedAt: attemptStartedAt(events, event),
+        ...stepTimeline(events),
         willRetry: this.willRetry(run, event),
         event,
       }),
@@ -705,16 +740,15 @@ export class WorkflowEngine<TInput, TResult> {
     const { view } = run;
 
     if (meta.status === "pending") {
+      const claimedAt = Date.now();
       const updated = await this.commitRun(executionId, run, {
-        fields: { status: "running", updatedAt: String(Date.now()) },
+        fields: { status: "running", updatedAt: String(claimedAt) },
       });
 
       if (!updated) return;
 
       // start() and resume() append without a lease; emit their event on claim.
-      const queued = view.events[view.events.length - 1];
-
-      if (queued) this.emitEvent(executionId, run, queued);
+      this.emitEvent(executionId, run, claimedAt);
 
       if (view.events.length === 1) {
         await runHook(() =>

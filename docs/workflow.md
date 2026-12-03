@@ -347,12 +347,26 @@ const order = defineWorkflow<{ orderId: string }, void>({
   redis: redisClient,
   hooks: {
     onEvent: (context) => {
-      const { workflowName, startedAt, resumedAt, stepStartedAt } = context;
-      const { willRetry, event } = context;
+      const { workflowName, startedAt, resumedAt, claimedAt } = context;
+      const { stepStartedAt, stepFirstStartedAt, stepAttempt } = context;
+      const { interruptedStepStartedAt, willRetry, event } = context;
+
+      if (claimedAt !== undefined) {
+        queueWait.record(claimedAt - event.timestamp, {
+          workflow: workflowName,
+        });
+      }
 
       if (event.type === "StepStarted") {
         if (event.attempt > 1) {
           stepRetries.add(1, { step: event.stepName });
+        }
+
+        if (interruptedStepStartedAt !== undefined) {
+          stepInterruptions.add(1, { step: event.stepName });
+          stepTimeLost.record(event.timestamp - interruptedStepStartedAt, {
+            step: event.stepName,
+          });
         }
       }
 
@@ -362,6 +376,16 @@ const order = defineWorkflow<{ orderId: string }, void>({
             step: event.stepName,
             outcome: "completed",
           });
+        }
+
+        if (stepFirstStartedAt !== undefined) {
+          stepTotalDuration.record(event.timestamp - stepFirstStartedAt, {
+            step: event.stepName,
+          });
+        }
+
+        if (stepAttempt !== undefined) {
+          stepAttempts.record(stepAttempt, { step: event.stepName });
         }
       }
 
@@ -396,7 +420,13 @@ const order = defineWorkflow<{ orderId: string }, void>({
 });
 ```
 
-`stepStartedAt` (on `StepCompleted` and `StepFailed`) is that attempt's start, so step duration is per attempt. `startedAt` is the first `start()` and `resumedAt` the latest `resume()`, so `resumedAt ?? startedAt` times the current run. `compensationStartedAt` is set once compensation begins, to time the unwind. `willRetry` (on `StepFailed`) is `false` when that failure is the step's last: retries are exhausted, the step called `fail()`, or a cancel arrived with the failure. A cancel during the backoff can still stop a retry reported as `true`. `workflowName` lets one hook serve every workflow. Keep `executionId` and error messages out of metric attributes.
+`startedAt` is when `start()` enqueued the execution and `resumedAt` when the latest `resume()` enqueued it again, so `resumedAt ?? startedAt` times the current run including the time it waited for a worker. `claimedAt` (on `WorkflowStarted` and `WorkflowResumed`, which are emitted when a worker claims the execution) is the claim time: `claimedAt - event.timestamp` is the queue wait, concurrency admission included.
+
+`stepStartedAt` (on `StepCompleted` and `StepFailed`) is that attempt's start, so step duration is per attempt. `stepAttempt` is the attempt that ended and `stepFirstStartedAt` the start of the step's first attempt, so `event.timestamp - stepFirstStartedAt` is the step's total across retries and backoff. Both are scoped to the latest `resume()`, like `errorHistory`: a resume runs a failed step again from attempt 1, and its first start is then the first one after that resume.
+
+`interruptedStepStartedAt` is set on a `StepStarted` that runs an attempt again because the previous run of it recorded no outcome (worker crash, lost lease, or `stop()` aborting the step). It is the start of that abandoned run, and `event.attempt` is unchanged. `stepStartedAt` is the start of the latest run of the attempt, so the abandoned run's time is in `event.timestamp - interruptedStepStartedAt` and in the step total, not in the per-attempt duration.
+
+`compensationStartedAt` is set once compensation begins, to time the unwind. `willRetry` (on `StepFailed`) is `false` when that failure is the step's last: retries are exhausted, the step called `fail()`, or a cancel arrived with the failure. A cancel during the backoff can still stop a retry reported as `true`. `workflowName` lets one hook serve every workflow. Keep `executionId` and error messages out of metric attributes.
 
 ### Limit concurrency by partition
 
@@ -507,7 +537,7 @@ Failed steps retry with exponential backoff before the workflow is marked `faile
 
 Optional lifecycle callbacks. Hooks fire on real transitions, not every history replay: each hook fires at most once per transition, after that transition is committed. Errors a hook throws (including `onFail`) are swallowed, never fail the workflow, and the hook is not retried. A crash between the commit and the hook skips that hook, so for reliable handling reconcile against `get`, `listWorkflows`, or `startSync`.
 
-- `onEvent` - each committed history event, in order, with `{ workflowName, executionId, input, startedAt, resumedAt, compensationStartedAt, stepStartedAt, willRetry, event }`; timestamps are Unix ms. The returned promise is not awaited, so slow async work never delays the run. Synchronous work in the hook, including everything before its first `await`, runs on the same event loop and does delay it. At-most-once: a worker crash right after a commit drops that event. See [Emit metrics from events](#emit-metrics-from-events).
+- `onEvent` - each committed history event, in order, with `{ workflowName, executionId, input, startedAt, claimedAt, resumedAt, compensationStartedAt, stepStartedAt, stepFirstStartedAt, stepAttempt, interruptedStepStartedAt, willRetry, event }`; timestamps are Unix ms. `startedAt` and `resumedAt` are enqueue times; `WorkflowStarted` and `WorkflowResumed` are delivered when a worker claims the execution, with `claimedAt`. The returned promise is not awaited, so slow async work never delays the run. Synchronous work in the hook, including everything before its first `await`, runs on the same event loop and does delay it. At-most-once: a worker crash right after a commit drops that event. See [Emit metrics from events](#emit-metrics-from-events).
 - `onStart` - once when the execution first moves `pending` → `running`
 - `onRetry` - before each step retry backoff (`attempt`, `nextRetryDelayMs`, `retriesRemaining`, …), including undo steps (`stepName` is `undo:<name>`).
 - `onError` - a step's retries are exhausted or it called `fail()`, including undo steps (`undo:<name>`; may fire for both the forward step and an undo). `error` is the thrown/`fail()` `Error` instance (use `instanceof` for typed branches), even without `errors`. `errorHistory` lists that step's failed attempts since the last resume (messages as strings). For a forward step it fires before any unwind starts; use `onFail` for the final outcome.
