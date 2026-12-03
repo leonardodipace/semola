@@ -604,6 +604,7 @@ export type {
   WorkflowListOptions,
   WorkflowOptions,
   WorkflowRetryBackoff,
+  WorkflowSleepOptions,
   WorkflowStartOptions,
   WorkflowStartResult,
   WorkflowStartSyncOptions,

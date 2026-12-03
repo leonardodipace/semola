@@ -812,6 +812,53 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await wf.stop();
   });
 
+  // B holds the slot with a plain sleep, which frees the only poller. A long
+  // step would occupy it, so A could not be claimed and the test would prove
+  // nothing about admission.
+  test("a sleeper woken while its partition is full waits for a slot", async () => {
+    const redis = createRedis();
+    const order: string[] = [];
+
+    const wf = defineWorkflow<string, void>({
+      name: `woken-full-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      concurrency: 1,
+      partitionBy: () => "shared",
+      handler: async ({ input, sleep: durableSleep, step }) => {
+        if (input === "A") {
+          await step("enter", async () => {
+            order.push("enter:A");
+          });
+          await durableSleep(150, { releaseSlot: true });
+          await step("after-sleep", async () => {
+            order.push("after-sleep:A");
+          });
+          return;
+        }
+
+        await step("enter", async () => {
+          order.push("enter:B");
+        });
+        await durableSleep(300);
+        await step("exit", async () => {
+          order.push("exit:B");
+        });
+      },
+    });
+
+    await wf.start("A", { executionId: "woken-A" });
+    await waitFor(() => order.includes("enter:A"));
+    await wf.start("B", { executionId: "woken-B" });
+
+    await waitStatus(wf, "woken-A", "completed", 5000);
+    await waitStatus(wf, "woken-B", "completed", 5000);
+
+    expect(order).toEqual(["enter:A", "enter:B", "exit:B", "after-sleep:A"]);
+
+    await wf.stop();
+  });
+
   // The sleep's due time is committed, then the worker dies before
   // releaseLease, so nothing pushes the slot past the last heartbeat.
   test("a slot is held across durable sleep when the worker crashes before release", async () => {
@@ -1244,6 +1291,57 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
 
     const execution = await waitStatus(wf, executionId, "cancelled");
     expect(execution.cancelledAt).not.toBeNull();
+
+    await wf.stop();
+  });
+
+  test("cancel during a released sleep waits for a slot when the key is full", async () => {
+    const redis = createRedis();
+    const order: string[] = [];
+
+    const wf = defineWorkflow<string, void>({
+      name: `cancel-released-full-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      concurrency: 1,
+      handler: async ({ input, sleep: durableSleep, step }) => {
+        if (input === "A") {
+          await step(
+            "made",
+            async () => {
+              order.push("made:A");
+            },
+            {
+              compensate: async () => {
+                order.push("undo:A");
+              },
+            },
+          );
+          await durableSleep(60_000, { releaseSlot: true });
+          return;
+        }
+
+        await step("enter", async () => {
+          order.push("enter:B");
+        });
+        await durableSleep(150);
+        await step("exit", async () => {
+          order.push("exit:B");
+        });
+      },
+    });
+
+    await wf.start("A", { executionId: "cancel-rel-A" });
+    await waitFor(() => order.includes("made:A"));
+    await wf.start("B", { executionId: "cancel-rel-B" });
+    await waitFor(() => order.includes("enter:B"));
+
+    await wf.cancel("cancel-rel-A");
+
+    await waitStatus(wf, "cancel-rel-A", "cancelled", 5000);
+    await waitStatus(wf, "cancel-rel-B", "completed", 5000);
+
+    expect(order).toEqual(["made:A", "enter:B", "exit:B", "undo:A"]);
 
     await wf.stop();
   });
