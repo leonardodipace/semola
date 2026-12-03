@@ -111,7 +111,31 @@ export type WorkflowFailContext<TInput> = {
   compensationError?: Error;
 };
 
+export type WorkflowEventContext<TInput> = {
+  workflowName: string;
+  executionId: string;
+  input: TInput;
+  // Enqueue time, not claim time.
+  startedAt: number;
+  // WorkflowStarted and WorkflowResumed only.
+  claimedAt?: number;
+  // Enqueue time of the latest resume().
+  resumedAt?: number;
+  compensationStartedAt?: number;
+  // StepCompleted and StepFailed only.
+  stepStartedAt?: number;
+  // First attempt since the latest resume.
+  stepFirstStartedAt?: number;
+  stepAttempt?: number;
+  // Only on a StepStarted that reruns an interrupted attempt.
+  interruptedStepStartedAt?: number;
+  // StepFailed only: false when this failure is the step's last.
+  willRetry?: boolean;
+  event: HistoryEvent;
+};
+
 export type WorkflowHooks<TInput, TResult> = {
+  onEvent?: (context: WorkflowEventContext<TInput>) => void | Promise<void>;
   onStart?: (context: {
     executionId: string;
     input: TInput;
@@ -508,12 +532,12 @@ export type CancelExecutionInput<TInput = unknown> = {
   run: LeaseRun<TInput>;
 };
 
-export type CommitTerminalInput = {
+export type CommitTerminalInput<TInput = unknown> = {
   executionId: string;
   events: HistoryEvent[];
   fields: Partial<WorkflowMeta>;
   endedAt: number;
-  run: LeaseRun;
+  run: LeaseRun<TInput>;
 };
 
 export type LeaseInput = {

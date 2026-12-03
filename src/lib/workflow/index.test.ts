@@ -6,6 +6,7 @@ import {
   DuplicateWorkflowError,
   defineWorkflow,
   getWorkflow,
+  type HistoryEvent,
   listWorkflows,
   NonRetryableStepError,
   NotFoundError,
@@ -1023,6 +1024,517 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     expect(stepRuns).toBe(1);
 
     await wf.stop();
+  });
+
+  test("onEvent receives every history event in order, including undo steps", async () => {
+    const redis = createRedis();
+    const name = `on-event-${crypto.randomUUID()}`;
+    const seen: HistoryEvent[] = [];
+    const inputs = new Set<number>();
+    const startedAts = new Set<number>();
+    const stepStartedAts: (number | undefined)[] = [];
+    const stepTotals: Record<number, (number | undefined)[]> = {};
+    const compensationStartedAts: (number | undefined)[] = [];
+    const willRetries: (boolean | undefined)[] = [];
+    const workflowNames = new Set<string>();
+
+    const wf = defineWorkflow<{ id: number }, void>({
+      name,
+      redis,
+      ...fast,
+      retries: 1,
+      hooks: {
+        onEvent: (context) => {
+          const { input, startedAt, stepStartedAt, event } = context;
+          inputs.add(input.id);
+          startedAts.add(startedAt);
+          stepStartedAts.push(stepStartedAt);
+
+          if (context.stepAttempt !== undefined) {
+            stepTotals[seen.length] = [
+              context.stepAttempt,
+              context.stepFirstStartedAt,
+            ];
+          }
+
+          compensationStartedAts.push(context.compensationStartedAt);
+          willRetries.push(context.willRetry);
+          workflowNames.add(context.workflowName);
+          seen.push(event);
+        },
+      },
+      handler: async ({ step, sleep: pause }) => {
+        await step("create", async () => 1, { compensate: async () => {} });
+        await pause(1);
+        await step("charge", async () => {
+          throw new Error("declined");
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({ id: 7 });
+    await waitStatus(wf, executionId, "failed");
+    await wf.stop();
+
+    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
+    const history = rows.map((raw) => JSON.parse(raw));
+
+    expect(seen).toEqual(history);
+    expect(seen.map((event) => event.type)).toEqual([
+      "WorkflowStarted",
+      "StepStarted",
+      "StepCompleted",
+      "TimerStarted",
+      "TimerFired",
+      "StepStarted",
+      "StepFailed",
+      "StepStarted",
+      "StepFailed",
+      "CompensationStarted",
+      "StepStarted",
+      "StepCompleted",
+      "WorkflowFailed",
+    ]);
+    expect([...inputs]).toEqual([7]);
+    expect([...workflowNames]).toEqual([name]);
+
+    // Only StepFailed carries willRetry; the second failure exhausts retries.
+    const failedAttempts = willRetries.filter((value) => value !== undefined);
+
+    expect(failedAttempts).toEqual([true, false]);
+    expect([...startedAts]).toEqual([history[0].timestamp]);
+
+    const at = (index: number) => history[index].timestamp;
+
+    expect(stepStartedAts).toEqual([
+      undefined,
+      undefined,
+      at(1),
+      undefined,
+      undefined,
+      undefined,
+      at(5),
+      undefined,
+      at(7),
+      undefined,
+      undefined,
+      at(10),
+      undefined,
+    ]);
+
+    // Keyed by history index: [attempt, first attempt start], undo included.
+    expect(stepTotals).toEqual({
+      2: [1, at(1)],
+      6: [1, at(5)],
+      8: [2, at(5)],
+      11: [1, at(10)],
+    });
+
+    const beforeUndo = Array(9).fill(undefined);
+    const duringUndo = Array(4).fill(at(9));
+
+    expect(compensationStartedAts).toEqual([...beforeUndo, ...duringUndo]);
+  });
+
+  test("onEvent reports willRetry false when the failing commit sees a cancel", async () => {
+    const redis = createRedis();
+    const willRetries: (boolean | undefined)[] = [];
+
+    const wf = defineWorkflow<{ id: number }, void>({
+      name: `on-event-cancel-retry-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 3,
+      hooks: {
+        onEvent: ({ event, willRetry }) => {
+          if (event.type === "StepFailed") willRetries.push(willRetry);
+        },
+      },
+      handler: async ({ executionId, step }) => {
+        await step("charge", async () => {
+          await wf.cancel(executionId);
+          throw new Error("declined");
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({ id: 1 });
+    await waitStatus(wf, executionId, "cancelled");
+    await wf.stop();
+
+    expect(willRetries).toEqual([false]);
+  });
+
+  test("onEvent delivers WorkflowResumed once and a throwing hook does not fail the run", async () => {
+    const redis = createRedis();
+    const types: string[] = [];
+    const resumedAts: (number | undefined)[] = [];
+    const name = `on-event-resume-${crypto.randomUUID()}`;
+    let shouldFail = true;
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onEvent: ({ resumedAt, event }) => {
+          types.push(event.type);
+          resumedAts.push(resumedAt);
+          throw new Error("hook boom");
+        },
+      },
+      handler: async () => {
+        if (!shouldFail) return;
+
+        shouldFail = false;
+        throw new Error("first run fails");
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "failed");
+    await wf.resume(executionId);
+    await waitStatus(wf, executionId, "completed");
+    await wf.stop();
+
+    expect(types).toEqual([
+      "WorkflowStarted",
+      "WorkflowFailed",
+      "WorkflowResumed",
+      "WorkflowCompleted",
+    ]);
+
+    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
+    const [, , resumedRow] = rows;
+    const resumed = JSON.parse(resumedRow ?? "{}").timestamp;
+
+    expect(resumedAts).toEqual([undefined, undefined, resumed, resumed]);
+  });
+
+  test("a slow async onEvent does not delay the run or inflate step duration", async () => {
+    const redis = createRedis();
+    const hookDelayMs = 300;
+    const durations: number[] = [];
+
+    const wf = defineWorkflow({
+      name: `on-event-slow-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      hooks: {
+        onEvent: async ({ stepStartedAt, event }) => {
+          if (event.type === "StepCompleted") {
+            if (stepStartedAt !== undefined) {
+              durations.push(event.timestamp - stepStartedAt);
+            }
+          }
+
+          await sleep(hookDelayMs);
+        },
+      },
+      handler: async ({ step }) => {
+        await step("fast", () => "ok");
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "completed");
+    await wf.stop();
+
+    expect(durations).toHaveLength(1);
+    expect(durations[0]).toBeLessThan(hookDelayMs);
+  });
+
+  test("terminal events are stamped after the handler settles", async () => {
+    const redis = createRedis();
+    const handlerDelayMs = 200;
+    const durations: Record<string, number> = {};
+
+    const wf = defineWorkflow<{ fail: boolean }, void>({
+      name: `on-event-settled-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onEvent: ({ startedAt, event }) => {
+          if (event.type === "WorkflowCompleted") {
+            durations.completed = event.timestamp - startedAt;
+          }
+
+          if (event.type === "WorkflowFailed") {
+            durations.failed = event.timestamp - startedAt;
+          }
+        },
+      },
+      handler: async ({ input }) => {
+        await sleep(handlerDelayMs);
+
+        if (input.fail) throw new Error("late failure");
+      },
+    });
+
+    const completed = await wf.start({ fail: false });
+    const failed = await wf.start({ fail: true });
+    await waitStatus(wf, completed.executionId, "completed");
+    await waitStatus(wf, failed.executionId, "failed");
+    await wf.stop();
+
+    expect(durations.completed).toBeGreaterThanOrEqual(handlerDelayMs);
+    expect(durations.failed).toBeGreaterThanOrEqual(handlerDelayMs);
+  });
+
+  test("onEvent reports claimedAt so queue wait behind a concurrency limit is measurable", async () => {
+    const redis = createRedis();
+    const stepMs = 150;
+    const queueWaits: Record<string, number> = {};
+    const unclaimedTypes = new Set<string>();
+
+    const wf = defineWorkflow({
+      name: `on-event-queue-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      concurrency: 1,
+      hooks: {
+        onEvent: ({ executionId, claimedAt, event }) => {
+          if (claimedAt === undefined) {
+            unclaimedTypes.add(event.type);
+            return;
+          }
+
+          queueWaits[executionId] = claimedAt - event.timestamp;
+        },
+      },
+      handler: async ({ step }) => {
+        await step("work", () => sleep(stepMs));
+      },
+    });
+
+    await wf.start({}, { executionId: "q-first" });
+    await waitFor(() => queueWaits["q-first"] !== undefined);
+    await wf.start({}, { executionId: "q-second" });
+    await waitStatus(wf, "q-second", "completed");
+    await wf.stop();
+
+    expect(queueWaits["q-first"]).toBeLessThan(stepMs / 2);
+    expect(queueWaits["q-second"]).toBeGreaterThanOrEqual(stepMs / 2);
+    expect([...unclaimedTypes].sort()).toEqual([
+      "StepCompleted",
+      "StepStarted",
+      "WorkflowCompleted",
+    ]);
+  });
+
+  test("onEvent marks a step restarted after a lost lease and keeps its first start", async () => {
+    const redis = createRedis();
+    const name = `on-event-interrupted-${crypto.randomUUID()}`;
+    const interruptedAts: (number | undefined)[] = [];
+    const completions: (number | undefined)[][] = [];
+    let calls = 0;
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      hooks: {
+        onEvent: (context) => {
+          const { event } = context;
+
+          if (event.type === "StepStarted") {
+            interruptedAts.push(context.interruptedStepStartedAt);
+          }
+
+          if (event.type === "StepCompleted") {
+            completions.push([
+              context.stepAttempt,
+              context.stepFirstStartedAt,
+              context.stepStartedAt,
+            ]);
+          }
+        },
+      },
+      handler: async ({ step }) => {
+        await step("fragile", async ({ signal }) => {
+          calls++;
+
+          // The first call hangs until the heartbeat notices the lost lease.
+          if (calls === 1) {
+            while (!signal.aborted) {
+              await sleep(10);
+            }
+          }
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+
+    await waitFor(() => calls === 1);
+    await expireLeases(redis);
+    await waitStatus(wf, executionId, "completed");
+    await wf.stop();
+
+    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
+    const history = rows.map((raw) => JSON.parse(raw));
+    const [, abandoned, restarted] = history;
+
+    expect(history.map((event) => event.type)).toEqual([
+      "WorkflowStarted",
+      "StepStarted",
+      "StepStarted",
+      "StepCompleted",
+      "WorkflowCompleted",
+    ]);
+    expect(interruptedAts).toEqual([undefined, abandoned.timestamp]);
+    expect(completions).toEqual([
+      [1, abandoned.timestamp, restarted.timestamp],
+    ]);
+  });
+
+  test("onEvent reports the attempt and first start of a retried step, scoped to the latest resume", async () => {
+    const redis = createRedis();
+    const name = `on-event-step-total-${crypto.randomUUID()}`;
+    const ended: Record<number, (number | undefined)[]> = {};
+    const interruptedAts = new Set<number | undefined>();
+    let seen = 0;
+    let calls = 0;
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      retries: 1,
+      hooks: {
+        onEvent: (context) => {
+          const index = seen++;
+
+          interruptedAts.add(context.interruptedStepStartedAt);
+
+          if (context.stepAttempt === undefined) return;
+
+          ended[index] = [
+            context.stepAttempt,
+            context.stepFirstStartedAt,
+            context.stepStartedAt,
+          ];
+        },
+      },
+      handler: async ({ step }) => {
+        await step("flaky", async () => {
+          calls++;
+
+          if (calls < 4) throw new Error(`boom ${calls}`);
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "failed");
+    await wf.resume(executionId);
+    await waitStatus(wf, executionId, "completed");
+    await wf.stop();
+
+    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
+    const history = rows.map((raw) => JSON.parse(raw));
+    const at = (index: number) => history[index].timestamp;
+
+    expect(history.map((event) => event.type)).toEqual([
+      "WorkflowStarted",
+      "StepStarted",
+      "StepFailed",
+      "StepStarted",
+      "StepFailed",
+      "WorkflowFailed",
+      "WorkflowResumed",
+      "StepStarted",
+      "StepFailed",
+      "StepStarted",
+      "StepCompleted",
+      "WorkflowCompleted",
+    ]);
+    // Keyed by history index: [attempt, first attempt start, attempt start].
+    expect(ended).toEqual({
+      2: [1, at(1), at(1)],
+      4: [2, at(1), at(3)],
+      8: [1, at(7), at(7)],
+      10: [2, at(7), at(9)],
+    });
+    // A retry or a resume is not an interruption.
+    expect([...interruptedAts]).toEqual([undefined]);
+  });
+
+  test("onEvent marks an undo step restarted after its lease was lost", async () => {
+    const redis = createRedis();
+    const name = `on-event-undo-interrupted-${crypto.randomUUID()}`;
+    const starts: (number | undefined)[] = [];
+    const completions: (number | undefined)[][] = [];
+    let undoCalls = 0;
+    let releaseFirstUndo = false;
+
+    const options: WorkflowOptions<unknown, void> = {
+      name,
+      redis,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onEvent: (context) => {
+          if (context.event.type === "StepStarted") {
+            starts.push(context.interruptedStepStartedAt);
+          }
+
+          if (context.event.type === "StepCompleted") {
+            completions.push([
+              context.stepAttempt,
+              context.stepFirstStartedAt,
+              context.stepStartedAt,
+            ]);
+          }
+        },
+      },
+      handler: async ({ step }) => {
+        await step("create", async () => 1, {
+          compensate: async () => {
+            undoCalls++;
+
+            if (undoCalls > 1) return;
+
+            while (!releaseFirstUndo) {
+              await sleep(10);
+            }
+          },
+        });
+
+        await step("charge", async () => {
+          throw new Error("declined");
+        });
+      },
+    };
+
+    const wf = defineWorkflow(options);
+    const { executionId } = await wf.start({});
+
+    await waitFor(() => undoCalls === 1);
+
+    const other = replica(options);
+
+    await expireLeases(redis);
+    await waitStatus(wf, executionId, "failed");
+    releaseFirstUndo = true;
+    await other.stop();
+    await wf.stop();
+
+    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
+    const history = rows.map((raw) => JSON.parse(raw));
+    const undoStarts = history
+      .map((event, index) => ({ event, index }))
+      .filter(({ event }) => event.type === "StepStarted")
+      .filter(({ event }) => event.stepName === "undo:create");
+    const [abandoned, restarted] = undoStarts;
+    const abandonedAt = history[abandoned?.index ?? 0].timestamp;
+    const restartedAt = history[restarted?.index ?? 0].timestamp;
+
+    expect(undoStarts).toHaveLength(2);
+    expect(starts.slice(-2)).toEqual([undefined, abandonedAt]);
+    expect(completions.at(-1)).toEqual([1, abandonedAt, restartedAt]);
   });
 
   test("duplicate workflow name throws", async () => {

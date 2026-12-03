@@ -27,6 +27,7 @@ import type {
   FailExecutionInput,
   FinishCompensationInput,
   HandleStepFailureInput,
+  HistoryEvent,
   LeaseRun,
   NextStepTarget,
   Replay,
@@ -126,6 +127,70 @@ const timerDelayMismatch = (
   return new Error(
     `nondeterminism: timer ${timerId} expected delay ${expected}, got ${actual}`,
   );
+};
+
+const stepIdOf = (event: HistoryEvent) => {
+  if (event.type === "StepStarted") return event.stepId;
+  if (event.type === "StepCompleted") return event.stepId;
+  if (event.type === "StepFailed") return event.stepId;
+
+  return undefined;
+};
+
+// Ends at the latest resume, where attempts restart.
+const stepTimeline = (events: HistoryEvent[]) => {
+  const current = events[events.length - 1];
+
+  if (!current) return {};
+
+  const stepId = stepIdOf(current);
+
+  if (stepId === undefined) return {};
+
+  let previous: HistoryEvent | undefined;
+  let stepStartedAt: number | undefined;
+  let stepAttempt: number | undefined;
+  let stepFirstStartedAt: number | undefined;
+
+  for (let i = events.length - 2; i >= 0; i--) {
+    const event = events[i];
+
+    if (!event) continue;
+    if (event.type === "WorkflowResumed") break;
+    if (stepIdOf(event) !== stepId) continue;
+
+    previous ??= event;
+
+    if (event.type !== "StepStarted") continue;
+
+    stepStartedAt ??= event.timestamp;
+    stepAttempt ??= event.attempt;
+    stepFirstStartedAt = event.timestamp;
+  }
+
+  if (current.type !== "StepStarted") {
+    return { stepStartedAt, stepFirstStartedAt, stepAttempt };
+  }
+
+  // The earlier start recorded no outcome.
+  if (previous?.type === "StepStarted") {
+    return { interruptedStepStartedAt: previous.timestamp };
+  }
+
+  return {};
+};
+
+const latestTimestamp = (
+  events: HistoryEvent[],
+  type: HistoryEvent["type"],
+) => {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+
+    if (event?.type === type) return event.timestamp;
+  }
+
+  return undefined;
 };
 
 const failDecision = (
@@ -317,6 +382,9 @@ const advance = async <TInput, TResult>(
     ),
   );
 
+  // Terminal events should account for time the handler spent outside steps.
+  const settledAt = Date.now();
+
   // Every recorded step and timer must be replayed; skipping one diverges.
   for (const stepId of view.steps.keys()) {
     if (consumed.steps.has(stepId)) continue;
@@ -336,7 +404,7 @@ const advance = async <TInput, TResult>(
 
   if (fatal) {
     return {
-      decision: failDecision(fatal, now),
+      decision: failDecision(fatal, settledAt),
       undo: [],
       fatal,
     };
@@ -348,7 +416,7 @@ const advance = async <TInput, TResult>(
     return {
       decision: {
         type: "cancel",
-        events: [{ type: "WorkflowCancelled", timestamp: now }],
+        events: [{ type: "WorkflowCancelled", timestamp: settledAt }],
       },
       undo,
     };
@@ -360,7 +428,7 @@ const advance = async <TInput, TResult>(
   if (decision) return { decision, undo };
 
   if (handlerError) {
-    return { decision: failDecision(handlerError, now), undo };
+    return { decision: failDecision(handlerError, settledAt), undo };
   }
 
   const [serializeError, serialized] = mightThrowSync(() =>
@@ -368,7 +436,7 @@ const advance = async <TInput, TResult>(
   );
 
   if (serializeError) {
-    return { decision: failDecision(serializeError, now), undo };
+    return { decision: failDecision(serializeError, settledAt), undo };
   }
 
   return {
@@ -379,7 +447,7 @@ const advance = async <TInput, TResult>(
         {
           type: "WorkflowCompleted",
           result: serialized,
-          timestamp: now,
+          timestamp: settledAt,
         },
       ],
     },
@@ -545,7 +613,7 @@ export class WorkflowEngine<TInput, TResult> {
   // run never re-reads history while it holds the lease.
   private async commitRun(
     executionId: string,
-    run: LeaseRun,
+    run: LeaseRun<TInput>,
     input: RunCommitInput,
   ) {
     const result = await this.store.commit({
@@ -558,13 +626,54 @@ export class WorkflowEngine<TInput, TResult> {
 
     if (!result.committed) return false;
 
-    for (const event of input.events ?? []) {
-      applyHistoryEvent(run.view, event);
-    }
-
     if (result.cancelRequested) run.cancelRequested = true;
 
+    for (const event of input.events ?? []) {
+      applyHistoryEvent(run.view, event);
+      this.emitEvent(executionId, run);
+    }
+
     return true;
+  }
+
+  // Not awaited, so a slow telemetry hook shouldn't delay the run.
+  private emitEvent(
+    executionId: string,
+    run: LeaseRun<TInput>,
+    claimedAt?: number,
+  ) {
+    const { events } = run.view;
+    const event = events[events.length - 1];
+
+    if (!event) return;
+
+    // History always opens with WorkflowStarted.
+    const [first] = events;
+    const startedAt = first?.timestamp ?? event.timestamp;
+
+    void runHook(() =>
+      this.options.hooks?.onEvent?.({
+        workflowName: this.options.name,
+        executionId,
+        input: run.input,
+        startedAt,
+        claimedAt,
+        resumedAt: latestTimestamp(events, "WorkflowResumed"),
+        compensationStartedAt: latestTimestamp(events, "CompensationStarted"),
+        ...stepTimeline(events),
+        willRetry: this.willRetry(run, event),
+        event,
+      }),
+    );
+  }
+
+  // A cancel reported by the same commit means handleStepFailure won't retry.
+  private willRetry(run: LeaseRun, event: HistoryEvent) {
+    if (event.type !== "StepFailed") return undefined;
+    if (!event.retryable) return false;
+    if (this.cancelPending(run)) return false;
+
+    return event.attempt <= this.retries;
   }
 
   private backoff = (attempt: number) =>
@@ -578,7 +687,7 @@ export class WorkflowEngine<TInput, TResult> {
   // Commits the next due time; it stays in place when the lease is released.
   private async waitUntil(
     executionId: string,
-    run: LeaseRun,
+    run: LeaseRun<TInput>,
     wait: WaitingDecision,
   ) {
     const { until, releaseSlot } = wait;
@@ -631,11 +740,15 @@ export class WorkflowEngine<TInput, TResult> {
     const { view } = run;
 
     if (meta.status === "pending") {
+      const claimedAt = Date.now();
       const updated = await this.commitRun(executionId, run, {
-        fields: { status: "running", updatedAt: String(Date.now()) },
+        fields: { status: "running", updatedAt: String(claimedAt) },
       });
 
       if (!updated) return;
+
+      // start() and resume() append without a lease; emit their event on claim.
+      this.emitEvent(executionId, run, claimedAt);
 
       if (view.events.length === 1) {
         await runHook(() =>
@@ -895,7 +1008,7 @@ export class WorkflowEngine<TInput, TResult> {
   // steps to undo. False when nothing needs undoing or the lease is gone.
   private async startUnwind(
     executionId: string,
-    run: LeaseRun,
+    run: LeaseRun<TInput>,
     decision: TerminalDecision,
     undo: CompensationItem[],
   ) {
@@ -1111,7 +1224,7 @@ export class WorkflowEngine<TInput, TResult> {
 
   // One lease-fenced script appends the terminal event, writes terminal meta,
   // leaves the due set, frees the capacity slot and applies retention.
-  private async commitTerminal(input: CommitTerminalInput) {
+  private async commitTerminal(input: CommitTerminalInput<TInput>) {
     const { executionId, events, fields, endedAt, run } = input;
 
     return this.commitRun(executionId, run, {
@@ -1211,7 +1324,7 @@ export class WorkflowEngine<TInput, TResult> {
   // Unreadable data fails every claim alike; only meta can record it, no hooks.
   private async failUnreadable(
     executionId: string,
-    run: LeaseRun,
+    run: LeaseRun<TInput>,
     error: SerializationError,
   ) {
     const now = Date.now();
