@@ -396,7 +396,7 @@ const order = defineWorkflow<{ orderId: string }, void>({
 });
 ```
 
-`stepStartedAt` (on `StepCompleted` and `StepFailed`) is that attempt's start, so step duration is per attempt. `startedAt` is the first `start()` and `resumedAt` the latest `resume()`, so `resumedAt ?? startedAt` times the current run. `compensationStartedAt` is set once compensation begins, to time the unwind. `willRetry` (on `StepFailed`) is `false` when that failure is the step's last: retries are exhausted or the step called `fail()`. That is the step that failed the workflow, or the undo that stopped the unwind. `workflowName` lets one hook serve every workflow. Keep `executionId` and error messages out of metric attributes.
+`stepStartedAt` (on `StepCompleted` and `StepFailed`) is that attempt's start, so step duration is per attempt. `startedAt` is the first `start()` and `resumedAt` the latest `resume()`, so `resumedAt ?? startedAt` times the current run. `compensationStartedAt` is set once compensation begins, to time the unwind. `willRetry` (on `StepFailed`) is `false` when that failure is the step's last: retries are exhausted, the step called `fail()`, or a cancel arrived with the failure. A cancel during the backoff can still stop a retry reported as `true`. `workflowName` lets one hook serve every workflow. Keep `executionId` and error messages out of metric attributes.
 
 ### Limit concurrency by partition
 

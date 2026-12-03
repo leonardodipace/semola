@@ -1119,6 +1119,35 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     expect(compensationStartedAts).toEqual([...beforeUndo, ...duringUndo]);
   });
 
+  test("onEvent reports willRetry false when the failing commit sees a cancel", async () => {
+    const redis = createRedis();
+    const willRetries: (boolean | undefined)[] = [];
+
+    const wf = defineWorkflow<{ id: number }, void>({
+      name: `on-event-cancel-retry-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 3,
+      hooks: {
+        onEvent: ({ event, willRetry }) => {
+          if (event.type === "StepFailed") willRetries.push(willRetry);
+        },
+      },
+      handler: async ({ executionId, step }) => {
+        await step("charge", async () => {
+          await wf.cancel(executionId);
+          throw new Error("declined");
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({ id: 1 });
+    await waitStatus(wf, executionId, "cancelled");
+    await wf.stop();
+
+    expect(willRetries).toEqual([false]);
+  });
+
   test("onEvent delivers WorkflowResumed once and a throwing hook does not fail the run", async () => {
     const redis = createRedis();
     const types: string[] = [];

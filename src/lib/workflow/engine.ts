@@ -626,15 +626,17 @@ export class WorkflowEngine<TInput, TResult> {
         resumedAt: latestTimestamp(events, "WorkflowResumed"),
         compensationStartedAt: latestTimestamp(events, "CompensationStarted"),
         stepStartedAt: attemptStartedAt(events, event),
-        willRetry: this.willRetry(event),
+        willRetry: this.willRetry(run, event),
         event,
       }),
     );
   }
 
-  private willRetry(event: HistoryEvent) {
+  // A cancel reported by the same commit means handleStepFailure won't retry.
+  private willRetry(run: LeaseRun, event: HistoryEvent) {
     if (event.type !== "StepFailed") return undefined;
     if (!event.retryable) return false;
+    if (this.cancelPending(run)) return false;
 
     return event.attempt <= this.retries;
   }
