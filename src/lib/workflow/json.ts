@@ -22,3 +22,10 @@ export const fromJson = <T>(raw: string, label: string) => {
 
   return value;
 };
+
+// Stored timestamps are ms strings; "" means not set.
+export const optionalTimestamp = (raw: string) => {
+  if (!raw) return null;
+
+  return Number(raw);
+};

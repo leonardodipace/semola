@@ -2,7 +2,11 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { Cache } from "../cache/index.js";
 import { PubSub } from "../pubsub/index.js";
 import { Queue } from "../queue/index.js";
-import { defineWorkflow, listWorkflows } from "../workflow/index.js";
+import {
+  defineWorkflow,
+  listWorkflows,
+  redisStore,
+} from "../workflow/index.js";
 import {
   type Connect,
   closeClients,
@@ -104,17 +108,55 @@ describe.skipIf(!SEMOLA_REDIS_URL)("Semola modules on every client", () => {
         const redis = await connect();
         const workflow = defineWorkflow({
           name: `semola-${crypto.randomUUID()}`,
-          redis,
+          store: redisStore(redis),
           pollInterval: 10,
           handler: async ({ step }) => step("answer", async () => 42),
         });
 
         const run = await workflow.startSync({});
-        const listed = await listWorkflows(redis, { name: workflow.name });
+        const listed = await listWorkflows(redisStore(redis), {
+          name: workflow.name,
+        });
 
         expect(run.status).toBe("completed");
         expect(run.result).toBe(42);
         expect(listed.map((item) => item.status)).toEqual(["completed"]);
+
+        await workflow.stop();
+      });
+
+      test("workflow retentionMax trims the oldest finished executions", async () => {
+        const redis = await connect();
+        const store = redisStore(redis);
+        const workflow = defineWorkflow({
+          name: `semola-${crypto.randomUUID()}`,
+          store,
+          pollInterval: 10,
+          retentionTTL: 60_000,
+          retentionMax: 1,
+          handler: async () => "done",
+        });
+
+        for (const executionId of ["a", "b", "c"]) {
+          await workflow.startSync({}, { executionId });
+          await Bun.sleep(5);
+        }
+
+        const trimmed = async () => {
+          const listed = await listWorkflows(store, { name: workflow.name });
+
+          return listed.map((item) => item.id);
+        };
+
+        for (let tries = 0; tries < 200; tries++) {
+          const remaining = await trimmed();
+
+          if (remaining.length === 1) break;
+
+          await Bun.sleep(10);
+        }
+
+        expect(await trimmed()).toEqual(["c"]);
 
         await workflow.stop();
       });

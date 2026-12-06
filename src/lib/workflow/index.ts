@@ -1,7 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { mightThrow, mightThrowSync } from "../errors/index.js";
-import { readHash } from "../redis/reply.js";
-import type { RedisClient } from "../redis/types.js";
+import { mightThrowSync } from "../errors/index.js";
 import { WorkflowEngine } from "./engine.js";
 import {
   DuplicateWorkflowError,
@@ -9,16 +7,14 @@ import {
   WorkflowStoreError,
 } from "./errors.js";
 import { parseHistory } from "./history.js";
-import { fromJson, toJson } from "./json.js";
-import { WorkflowStore } from "./store.js";
+import { fromJson, optionalTimestamp, toJson } from "./json.js";
 import type {
+  ExecutionStore,
   ResolvePartitionKeyInput,
-  ScanReply,
   StepSnapshot,
   Workflow,
   WorkflowErrorClass,
   WorkflowExecutionRef,
-  WorkflowListItem,
   WorkflowListOptions,
   WorkflowMeta,
   WorkflowOptions,
@@ -26,6 +22,7 @@ import type {
   WorkflowStartSyncOptions,
   WorkflowStartSyncResult,
   WorkflowStatus,
+  WorkflowStore,
 } from "./types.js";
 
 const registry = new Set<string>();
@@ -44,12 +41,6 @@ const UNLISTED_ERROR_NAMES = new Set([
   "NonRetryableStepError",
   "SerializationError",
 ]);
-
-const optionalTimestamp = (raw: string) => {
-  if (!raw) return null;
-
-  return Number(raw);
-};
 
 // An empty name stores nothing to match on, and one inherited from Error or a
 // built-in like TypeError would also match failures the class never threw.
@@ -113,86 +104,34 @@ const restoreError = (
   return error;
 };
 
-const toFilter = <T extends string>(value: T | T[] | undefined) => {
-  if (value === undefined) return null;
+const requireInteger = (label: string, value: number | undefined) => {
+  if (value === undefined) return;
+  if (Number.isSafeInteger(value)) return;
 
-  if (Array.isArray(value)) return new Set(value);
-
-  return new Set([value]);
+  throw new WorkflowStoreError(`${label} must be an integer`);
 };
 
 export const listWorkflows = async (
-  redis: RedisClient,
-  options?: WorkflowListOptions,
+  store: WorkflowStore,
+  options: WorkflowListOptions = {},
 ) => {
-  const names = toFilter(options?.name);
-  const statuses = toFilter(options?.status);
-  const results: WorkflowListItem[] = [];
+  requireInteger("createdAfter", options.createdAfter);
+  requireInteger("createdBefore", options.createdBefore);
 
-  let match = "workflow:*:meta:*";
+  if (options.limit !== undefined) {
+    if (!Number.isSafeInteger(options.limit)) {
+      throw new WorkflowStoreError("limit must be a positive integer");
+    }
 
-  if (typeof options?.name === "string") {
-    match = `workflow:${options.name}:meta:*`;
+    if (options.limit < 1) {
+      throw new WorkflowStoreError("limit must be a positive integer");
+    }
   }
 
-  let cursor = "0";
-
-  do {
-    const [scanError, scanned] = await mightThrow(
-      redis.send("SCAN", [cursor, "MATCH", match, "COUNT", "100"]),
-    );
-
-    if (scanError) {
-      throw new WorkflowStoreError("Unable to scan workflow executions");
-    }
-
-    const [next, keys] = scanned as ScanReply;
-
-    cursor = String(next);
-
-    for (const key of keys) {
-      const marker = ":meta:";
-      const index = key.lastIndexOf(marker);
-
-      if (index === -1) continue;
-
-      const id = key.slice(index + marker.length);
-
-      if (!id) continue;
-
-      const [readError, meta] = await mightThrow(readHash(redis, key));
-
-      if (readError) {
-        throw new WorkflowStoreError(
-          `Unable to read metadata for execution ${id}`,
-        );
-      }
-
-      if (Object.keys(meta).length === 0) continue;
-      if (!meta.name) continue;
-      if (!meta.status) continue;
-      if (names && !names.has(meta.name)) continue;
-      if (statuses && !statuses.has(meta.status as WorkflowStatus)) continue;
-      if (!meta.createdAt) continue;
-      if (!meta.updatedAt) continue;
-
-      results.push({
-        id,
-        name: meta.name,
-        status: meta.status as WorkflowStatus,
-        createdAt: Number(meta.createdAt),
-        updatedAt: Number(meta.updatedAt),
-        completedAt: optionalTimestamp(meta.completedAt ?? ""),
-        failedAt: optionalTimestamp(meta.failedAt ?? ""),
-        cancelledAt: optionalTimestamp(meta.cancelledAt ?? ""),
-      });
-    }
-  } while (cursor !== "0");
-
-  return results;
+  return store.list(options);
 };
 
-const requireMeta = async (store: WorkflowStore, executionId: string) => {
+const requireMeta = async (store: ExecutionStore, executionId: string) => {
   const meta = await store.getMeta(executionId);
 
   if (!meta) {
@@ -203,10 +142,10 @@ const requireMeta = async (store: WorkflowStore, executionId: string) => {
 };
 
 export const getWorkflow = async <TInput = unknown, TResult = unknown>(
-  redis: RedisClient,
+  workflowStore: WorkflowStore,
   { name, executionId }: WorkflowExecutionRef,
 ) => {
-  const store = new WorkflowStore(redis, name);
+  const store = workflowStore.open(name);
   const meta = await requireMeta(store, executionId);
   const input = fromJson<TInput>(meta.input, "input");
   const view = parseHistory(await store.loadHistory(executionId));
@@ -275,10 +214,10 @@ export const getWorkflow = async <TInput = unknown, TResult = unknown>(
 };
 
 export const cancelWorkflow = async (
-  redis: RedisClient,
+  workflowStore: WorkflowStore,
   { name, executionId }: WorkflowExecutionRef,
 ) => {
-  const store = new WorkflowStore(redis, name);
+  const store = workflowStore.open(name);
 
   const request = await store.requestCancel(executionId);
 
@@ -346,7 +285,7 @@ export const defineWorkflow = <TInput, TResult = void>(
 
   const errorClasses = errorClassesByName(options.errors);
   const warnedNames = new Set<string>();
-  const store = new WorkflowStore(options.redis, options.name);
+  const store = options.store.open(options.name);
   const engine = new WorkflowEngine(options, store, ({ name, message }) => {
     warnUnregistered(name);
 
@@ -363,20 +302,24 @@ export const defineWorkflow = <TInput, TResult = void>(
     const serializedInput = toJson(input, "input");
     const now = Date.now();
 
-    const created = await store.createExecution(executionId, {
-      name: options.name,
-      status: "pending",
-      input: serializedInput,
-      result: "",
-      error: "",
-      createdAt: String(now),
-      updatedAt: String(now),
-      completedAt: "",
-      failedAt: "",
-      cancelledAt: "",
-      partitionKey,
-      cancelRequestedAt: "",
-    });
+    const created = await store.createExecution(
+      executionId,
+      {
+        name: options.name,
+        status: "pending",
+        input: serializedInput,
+        result: "",
+        error: "",
+        createdAt: String(now),
+        updatedAt: String(now),
+        completedAt: "",
+        failedAt: "",
+        cancelledAt: "",
+        partitionKey,
+        cancelRequestedAt: "",
+      },
+      startOptions.transaction,
+    );
 
     if (!created) {
       return { executionId, created: false as const };
@@ -403,8 +346,7 @@ export const defineWorkflow = <TInput, TResult = void>(
     };
   };
 
-  // One script decides and applies the resume; replay restarts the failed
-  // steps at attempt 1 (see WorkflowResumed in history.ts).
+  // Replay restarts the failed steps at attempt 1 (see WorkflowResumed in history.ts).
   const resume = async (executionId: string) => {
     const outcome = await store.resumeExecution(executionId);
 
@@ -431,13 +373,13 @@ export const defineWorkflow = <TInput, TResult = void>(
   };
 
   const get = (executionId: string) =>
-    getWorkflow<TInput, TResult>(options.redis, {
+    getWorkflow<TInput, TResult>(options.store, {
       name: options.name,
       executionId,
     });
 
   const cancel = (executionId: string) =>
-    cancelWorkflow(options.redis, { name: options.name, executionId });
+    cancelWorkflow(options.store, { name: options.name, executionId });
 
   // Without this, instanceof against an unlisted class fails silently.
   const warnUnregistered = (name?: string) => {
@@ -584,6 +526,8 @@ export {
   SerializationError,
   WorkflowStoreError,
 } from "./errors.js";
+export { postgresStore } from "./postgres.js";
+export { redisStore } from "./redis.js";
 
 export type {
   StepCompensateContext,
@@ -613,4 +557,6 @@ export type {
   WorkflowStepErrorContext,
   WorkflowStepErrorRecord,
   WorkflowStepRetryContext,
+  WorkflowStore,
+  WorkflowTransaction,
 } from "./types.js";

@@ -405,11 +405,11 @@ console.log(user?.${field});`;
 
 const workflowCode = (
   orderId: string,
-) => `import { defineWorkflow } from "semola/workflow";
+) => `import { defineWorkflow, redisStore } from "semola/workflow";
 
 const fulfillOrder = defineWorkflow<{ orderId: string }>({
   name: "fulfill-order",
-  redis: redisClient,
+  store: redisStore(redisClient),
   handler: async ({ input, step }) => {
     const payment = await step("charge", async () => {
       return charge(input.orderId);
@@ -675,7 +675,7 @@ export const moduleExamples: ModuleExample[] = [
     label: "Workflow",
     href: "/docs/workflow",
     title: "Crash mid-run. Pick up where you left off.",
-    body: "Each named step saves its result in Redis. If the process dies, another worker resumes and skips steps that already finished - no double charge, no blank stare.",
+    body: "Each named step saves its result in Redis or Postgres. If the process dies, another worker resumes and skips steps that already finished - no double charge, no blank stare.",
     file: "order.ts",
     breakLabel: "Start it with a number",
     sample: {

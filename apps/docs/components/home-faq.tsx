@@ -26,7 +26,7 @@ const faqs = [
   {
     question: "Do I need Redis or a database on day one?",
     answer:
-      "Only if you use the modules that store state. Queue, workflow, cache, and Redis pub/sub need Redis. The ORM needs SQLite or Postgres. API routes, policies, i18n, and in-process cron run with nothing extra.",
+      "Only if you use the modules that store state. Queue, cache, and Redis pub/sub need Redis. Workflow needs Redis or Postgres. The ORM needs SQLite or Postgres. API routes, policies, i18n, and in-process cron run with nothing extra.",
   },
   {
     question: "Can I keep using Zod?",

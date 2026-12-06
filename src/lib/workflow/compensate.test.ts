@@ -3,17 +3,10 @@ import {
   defineWorkflow,
   listWorkflows,
   NonRetryableStepError,
+  NotFoundError,
   type Workflow,
 } from "./index.js";
-import {
-  beforeCommit,
-  closeRedis,
-  createRedis,
-  expireLeases,
-  leaseKeys,
-  resetRedis,
-  SEMOLA_REDIS_URL,
-} from "./integration-helpers.js";
+import { beforeCommit, storeHarnesses } from "./integration-helpers.js";
 
 const sleep = (ms: number) => Bun.sleep(ms);
 
@@ -24,7 +17,9 @@ const waitFor = async (
   const start = Date.now();
 
   while (Date.now() - start < timeoutMs) {
-    if (await predicate()) return;
+    const satisfied = await predicate();
+
+    if (satisfied) return;
 
     await sleep(5);
   }
@@ -48,21 +43,24 @@ const waitStatus = async <TInput, TResult>(
 
 const fast = {
   pollInterval: 10,
-  lockTTL: 200,
+  // Headroom so a slow store round trip never expires a lease mid-step.
+  lockTTL: 1000,
   retryBackoff: { baseDelay: 10, multiplier: 2, maxDelay: 40 },
 };
 
-describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
-  beforeEach(resetRedis);
-  afterEach(closeRedis);
+describe.each(
+  storeHarnesses(),
+)("workflow compensate adversarial ($kind)", (harness) => {
+  beforeEach(harness.reset);
+  afterEach(harness.close);
 
   test("LIFO unwinds four compensated steps newest-first", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
 
     const wf = defineWorkflow({
       name: `adv-lifo4-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -106,12 +104,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("LIFO with three compensated steps and mixed skip", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
 
     const wf = defineWorkflow({
       name: `adv-lifo3-mix-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -172,13 +170,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("a failing step's own compensate runs first with completed false", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     const seen: { completed: boolean; result: unknown }[] = [];
 
     const wf = defineWorkflow({
       name: `adv-fail-fwd-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -226,12 +224,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("a never-started step is not undone", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
 
     const wf = defineWorkflow({
       name: `adv-never-started-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -263,14 +261,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("cancel during forward retry backoff compensates completed prior step", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
 
     const wf = defineWorkflow({
       name: `adv-cancel-backoff-${crypto.randomUUID()}`,
-      redis,
+      store,
       pollInterval: 5,
-      lockTTL: 40,
+      lockTTL: 200,
       retries: 5,
       retryBackoff: { baseDelay: 10_000, multiplier: 1, maxDelay: 10_000 },
       handler: async ({ step }) => {
@@ -307,12 +305,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("compensate retries:0 fails on first compensate error", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let attempts = 0;
 
     const wf = defineWorkflow({
       name: `adv-comp-r0-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -340,14 +338,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("compensate default retries means four attempts then compensation error", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let attempts = 0;
 
     const wf = defineWorkflow({
       name: `adv-comp-default-${crypto.randomUUID()}`,
-      redis,
+      store,
       pollInterval: 5,
-      lockTTL: 40,
+      lockTTL: 200,
       retryBackoff: { baseDelay: 5, multiplier: 1, maxDelay: 5 },
       handler: async ({ step }) => {
         await step("create", async () => ({ id: 1 }), {
@@ -374,12 +372,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("thrown NonRetryableStepError in compensate skips retries", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let attempts = 0;
 
     const wf = defineWorkflow({
       name: `adv-comp-nre-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 3,
       handler: async ({ step }) => {
@@ -407,13 +405,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("listWorkflows includes compensating status", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let hang = true;
     const name = `adv-list-comp-${crypto.randomUUID()}`;
 
     const wf = defineWorkflow({
       name,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -432,7 +430,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const { executionId } = await wf.start({});
     await waitStatus(wf, executionId, "compensating");
 
-    const listed = await listWorkflows(redis, {
+    const listed = await listWorkflows(store, {
       name,
       status: "compensating",
     });
@@ -445,12 +443,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("resume rejected while status is compensating", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let hang = true;
 
     const wf = defineWorkflow({
       name: `adv-resume-comping-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -479,12 +477,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("resume allowed when completed steps had no compensate option", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let attempts = 0;
 
     const wf = defineWorkflow({
       name: `adv-resume-no-opt-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -515,13 +513,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("onRetry fires for undo retries as undo:<name>", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const retrySteps: string[] = [];
     let compensateAttempts = 0;
 
     const wf = defineWorkflow({
       name: `adv-onretry-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 2,
       hooks: {
@@ -558,7 +556,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("onError fires for forward fail() before successful compensate unwind", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const errors: string[] = [];
     let onCancelCalls = 0;
     let onCompleteCalls = 0;
@@ -566,7 +564,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     const wf = defineWorkflow({
       name: `adv-onerror-ok-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       hooks: {
@@ -606,13 +604,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("compensate exhausting after forward fail keeps forward error and adds compensation error", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const errors: string[] = [];
     const compensateHistories: number[] = [];
 
     const wf = defineWorkflow({
       name: `adv-onerror-comp-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       hooks: {
@@ -650,13 +648,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("onFail fires after the unwind with the forward error", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     const failures: { error: string; compensationError?: string }[] = [];
 
     const wf = defineWorkflow({
       name: `adv-onfail-ok-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       hooks: {
@@ -695,12 +693,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("onFail reports the undo error as compensationError after a forward fail", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const failures: { error: string; compensationError?: string }[] = [];
 
     const wf = defineWorkflow({
       name: `adv-onfail-comp-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       hooks: {
@@ -736,12 +734,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("onFail reports the undo error as error when a cancel-driven unwind fails", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const failures: { error: string; compensationError?: string }[] = [];
 
     const wf = defineWorkflow({
       name: `adv-onfail-cancel-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       hooks: {
@@ -782,7 +780,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("onFail reports missing handlers as compensationError beside the forward error", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const failures: { error: string; compensationError?: string }[] = [];
     let dropCompensate = false;
 
@@ -794,7 +792,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     const wf = defineWorkflow({
       name: `adv-onfail-missing-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       hooks: {
@@ -835,15 +833,99 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     await wf.stop();
   });
 
+  test("onFail still fires with both errors when retentionTTL 0 deletes the execution", async () => {
+    const store = harness.createStore();
+    const name = `adv-onfail-gone-${crypto.randomUUID()}`;
+    const failures: { error: string; compensationError?: string }[] = [];
+
+    const wf = defineWorkflow({
+      name,
+      store,
+      ...fast,
+      retries: 0,
+      retentionTTL: 0,
+      hooks: {
+        onFail: ({ error, compensationError }) => {
+          failures.push({
+            error: error.message,
+            compensationError: compensationError?.message,
+          });
+        },
+      },
+      handler: async ({ step }) => {
+        await step("create", async () => 1, {
+          compensate: async () => {
+            throw new Error("comp err");
+          },
+        });
+
+        await step("later", async ({ fail }) => {
+          fail(new Error("original"));
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+
+    await waitFor(() => failures.length > 0);
+
+    expect(failures).toEqual([
+      { error: "original", compensationError: "comp err" },
+    ]);
+    await expect(wf.get(executionId)).rejects.toThrow(NotFoundError);
+    expect(await harness.terminalIds(name)).toEqual([]);
+
+    await wf.stop();
+  });
+
+  test("an undo error with NUL and a lone surrogate still fails the run with both errors", async () => {
+    const store = harness.createStore();
+    const failures: string[] = [];
+
+    const wf = defineWorkflow({
+      name: `adv-comp-odd-text-${crypto.randomUUID()}`,
+      store,
+      ...fast,
+      retries: 0,
+      hooks: {
+        onFail: ({ compensationError }) => {
+          failures.push(compensationError?.message ?? "");
+        },
+      },
+      handler: async ({ step }) => {
+        await step("create", async () => 1, {
+          compensate: async () => {
+            throw new Error("undo\u0000bad \uD800 end");
+          },
+        });
+
+        await step("later", async ({ fail }) => {
+          fail(new Error("original"));
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    const execution = await waitStatus(wf, executionId, "failed");
+
+    await waitFor(() => failures.length > 0);
+
+    expect(execution.error).toBe("original");
+    expect(execution.compensationError).toMatch(/^undo.bad . end$/s);
+    expect(failures).toHaveLength(1);
+
+    await wf.stop();
+  });
+
   test("onCancel fires after successful cancel-driven compensate", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let onCancelCalls = 0;
     let onErrorCalls = 0;
     let onFailCalls = 0;
 
     const wf = defineWorkflow({
       name: `adv-oncancel-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       hooks: {
@@ -884,13 +966,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("compensate receives workflow input and step result", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let seenInput: unknown;
     let seenResult: unknown;
 
     const wf = defineWorkflow<{ userId: string }, void>({
       name: `adv-ctx-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ input, step }) => {
@@ -919,14 +1001,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("cancel mid-handler records completed step and compensates", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let executionId = "";
     let laterRan = false;
 
     const wf = defineWorkflow({
       name: `adv-mid-handler-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -965,11 +1047,11 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     await wf.stop();
   });
   test("successful compensate unwind keeps original forward error", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
 
     const wf = defineWorkflow({
       name: `adv-orig-err-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -996,12 +1078,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("partial compensate success then later compensate fail reports later compensation error", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
 
     const wf = defineWorkflow({
       name: `adv-partial-comp-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1047,12 +1129,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("void step result reaches compensate as null", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let saw: unknown = "unset";
 
     const wf = defineWorkflow({
       name: `adv-void-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1082,12 +1164,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("concurrent cancel race after completed compensate-capable step", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
 
     const wf = defineWorkflow({
       name: `adv-race-cancel-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       concurrency: 2,
@@ -1130,12 +1212,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("compensating then terminal failed clears compensating from list active filter", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const name = `adv-list-clear-${crypto.randomUUID()}`;
 
     const wf = defineWorkflow({
       name,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1150,21 +1232,21 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const { executionId } = await wf.start({});
     await waitStatus(wf, executionId, "failed");
 
-    const stillComp = await listWorkflows(redis, {
+    const stillComp = await listWorkflows(store, {
       name,
       status: "compensating",
     });
 
     expect(stillComp.some((item) => item.id === executionId)).toBe(false);
 
-    const failed = await listWorkflows(redis, { name, status: "failed" });
+    const failed = await listWorkflows(store, { name, status: "failed" });
     expect(failed.some((item) => item.id === executionId)).toBe(true);
 
     await wf.stop();
   });
 
   test("cancel mid-second-step: if handler finishes, that step is completed and compensated", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let releaseHang: (() => void) | undefined;
     const hangPromise = new Promise<void>((resolve) => {
@@ -1173,7 +1255,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     const wf = defineWorkflow({
       name: `adv-partial-complete-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1223,14 +1305,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("cancel while a step is in flight undoes that step", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let runningUndo: boolean | undefined;
     let released = false;
 
     const wf = defineWorkflow({
       name: `adv-abort-incomplete-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1282,12 +1364,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("sleep between compensated steps still LIFO on failure", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
 
     const wf = defineWorkflow({
       name: `adv-sleep-lifo-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step, sleep: durableSleep }) => {
@@ -1332,11 +1414,11 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("resume rejected after cancel-driven successful compensate", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
 
     const wf = defineWorkflow({
       name: `adv-resume-cancel-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step, sleep: durableSleep }) => {
@@ -1366,13 +1448,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("nondeterminism during compensate collect does not partial-unwind", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let renameSecond = false;
 
     const wf = defineWorkflow({
       name: `adv-collect-nondet-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1429,13 +1511,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("early return mid collect does not partial-unwind", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let shorten = false;
 
     const wf = defineWorkflow({
       name: `adv-collect-return-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1488,13 +1570,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("handler throw mid collect does not partial-unwind", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let collectPoison = false;
 
     const wf = defineWorkflow({
       name: `adv-collect-poison-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1549,7 +1631,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("missing compensate handlers after CompensationStarted fail closed", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let dropCompensate = false;
 
@@ -1562,7 +1644,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     const wf = defineWorkflow({
       name: `adv-missing-comp-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1603,14 +1685,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("missing sibling compensate after partial unwind fail closed", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let hangB = true;
     let dropA = false;
 
     const wf = defineWorkflow({
       name: `adv-sibling-missing-comp-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1675,14 +1757,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("compensate added after CompensationStarted is not run", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let hangA = true;
     let compensateB = false;
 
     const wf = defineWorkflow({
       name: `adv-extra-comp-after-start-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1743,14 +1825,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("corrupt CompensationStarted.stepIds with phantom id fails closed", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let hang = true;
     const name = `adv-phantom-stepids-${crypto.randomUUID()}`;
 
     const wf = defineWorkflow({
       name,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1779,9 +1861,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     await waitStatus(wf, executionId, "compensating");
     await waitFor(() => order.includes("undo-a"));
 
-    const historyKey = `workflow:${name}:history:${executionId}`;
-    const raw = await redis.lrange(historyKey, 0, -1);
-    await redis.del(historyKey);
+    const raw = await store.open(name).loadHistory(executionId);
+    const rewritten: string[] = [];
 
     for (const entry of raw) {
       const event = JSON.parse(entry) as { type: string; stepIds?: string[] };
@@ -1790,12 +1871,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
         event.stepIds = ["ghost99"];
       }
 
-      await redis.rpush(historyKey, JSON.stringify(event));
+      rewritten.push(JSON.stringify(event));
     }
+
+    await harness.rewriteHistory(name, executionId, rewritten);
 
     // History has one writer per lease: the current holder never re-reads
     // it, so hand the corrupted history to the next lease holder.
-    await expireLeases(redis);
+    await harness.expireLeases();
     hang = false;
 
     const execution = await waitStatus(wf, executionId, "failed");
@@ -1809,7 +1892,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("corrupt StepCompleted result before collect skips partial unwind", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     const name = `adv-corrupt-result-${crypto.randomUUID()}`;
     let gateEntered = false;
@@ -1820,7 +1903,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     const wf = defineWorkflow({
       name,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -1864,9 +1947,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     // quiet while it is rewritten below.
     await waitFor(() => gateEntered);
 
-    const historyKey = `workflow:${name}:history:${executionId}`;
-    const raw = await redis.lrange(historyKey, 0, -1);
-    await redis.del(historyKey);
+    const raw = await store.open(name).loadHistory(executionId);
+    const rewritten: string[] = [];
 
     for (const entry of raw) {
       const event = JSON.parse(entry) as {
@@ -1881,12 +1963,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
         }
       }
 
-      await redis.rpush(historyKey, JSON.stringify(event));
+      rewritten.push(JSON.stringify(event));
     }
+
+    await harness.rewriteHistory(name, executionId, rewritten);
 
     // History has one writer per lease: the current holder never re-reads
     // it, so hand the corrupted history to the next lease holder.
-    await expireLeases(redis);
+    await harness.expireLeases();
     releaseFail?.();
 
     const execution = await waitStatus(wf, executionId, "failed");
@@ -1900,13 +1984,13 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("delete StepCompleted event before collect skips partial unwind", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     const name = `adv-missing-result-${crypto.randomUUID()}`;
 
     const wf = defineWorkflow({
       name,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step, sleep: durableSleep }) => {
@@ -1948,13 +2032,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     });
     // Durable sleep holds no lease, so the next lease holder loads this.
     await waitFor(async () => {
-      const keys = await leaseKeys(redis);
-      return !keys.includes(`workflow:${name}:lease:${executionId}`);
+      const held = await harness.heldLeases();
+      return !held.includes(executionId);
     });
 
-    const historyKey = `workflow:${name}:history:${executionId}`;
-    const raw = await redis.lrange(historyKey, 0, -1);
-    await redis.del(historyKey);
+    const raw = await store.open(name).loadHistory(executionId);
+    const rewritten: string[] = [];
 
     for (const entry of raw) {
       const event = JSON.parse(entry) as {
@@ -1968,8 +2051,10 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
         }
       }
 
-      await redis.rpush(historyKey, JSON.stringify(event));
+      rewritten.push(JSON.stringify(event));
     }
+
+    await harness.rewriteHistory(name, executionId, rewritten);
 
     // Cancel goes straight to compensation collect without replaying steps.
     await wf.cancel(executionId);
@@ -1984,15 +2069,15 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("cancel during compensate retry backoff still ends failed with both errors", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     let attempts = 0;
     let onCancelCalls = 0;
 
     const wf = defineWorkflow({
       name: `adv-cancel-comp-backoff-${crypto.randomUUID()}`,
-      redis,
+      store,
       pollInterval: 5,
-      lockTTL: 40,
+      lockTTL: 200,
       retries: 2,
       retryBackoff: { baseDelay: 50, multiplier: 1, maxDelay: 50 },
       hooks: {
@@ -2028,7 +2113,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("cancel races with forward fail near hang step", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const order: string[] = [];
     let releaseHang: (() => void) | undefined;
     const hangPromise = new Promise<void>((resolve) => {
@@ -2037,7 +2122,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     const wf = defineWorkflow({
       name: `adv-cancel-fail-race-${crypto.randomUUID()}`,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -2083,12 +2168,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("rows written before compensationError existed read it as null", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const name = `adv-comp-oldrow-${crypto.randomUUID()}`;
 
     const wf = defineWorkflow({
       name,
-      redis,
+      store,
       ...fast,
       retries: 0,
       handler: async ({ step }) => {
@@ -2105,8 +2190,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     const { executionId } = await wf.start({});
     await waitStatus(wf, executionId, "failed");
 
-    const key = `workflow:${name}:meta:${executionId}`;
-    await redis.hdel(key, "compensationError", "compensationErrorName");
+    await harness.deleteMetaField(name, executionId, "compensationError");
+    await harness.deleteMetaField(name, executionId, "compensationErrorName");
 
     const stripped = await wf.get(executionId);
 
@@ -2114,7 +2199,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
     expect(stripped.compensationError).toBeNull();
     expect(stripped.compensationErrorName).toBeNull();
 
-    await redis.hdel(key, "originalErrorName");
+    await harness.deleteMetaField(name, executionId, "originalErrorName");
 
     const noName = await wf.get(executionId);
 
@@ -2125,15 +2210,15 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
   });
 
   test("onError errorHistory lists each failed undo attempt", async () => {
-    const redis = createRedis();
+    const store = harness.createStore();
     const histories: string[][] = [];
     let attempts = 0;
 
     const wf = defineWorkflow({
       name: `adv-onerror-hist-${crypto.randomUUID()}`,
-      redis,
+      store,
       pollInterval: 5,
-      lockTTL: 40,
+      lockTTL: 200,
       retries: 2,
       retryBackoff: { baseDelay: 5, multiplier: 1, maxDelay: 5 },
       hooks: {

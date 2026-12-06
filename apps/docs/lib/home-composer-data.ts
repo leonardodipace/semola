@@ -130,13 +130,13 @@ export const profiles = new Cache<Profile>({
 };`,
     file: {
       name: "onboard.workflow.ts",
-      code: `import { defineWorkflow } from "semola/workflow";
+      code: `import { defineWorkflow, redisStore } from "semola/workflow";
 import { redisClient } from "./redis.ts";
 import type { OnboardInput } from "./types.ts";
 
 export const onboard = defineWorkflow<OnboardInput>({
   name: "onboard",
-  redis: redisClient,
+  store: redisStore(redisClient),
   handler: async ({ input, step }) => {
     await step("provision", async () => createWorkspace(input.email));
     await step("invite", async () => inviteToWorkspace(input.email));

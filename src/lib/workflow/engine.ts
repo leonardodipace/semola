@@ -13,7 +13,6 @@ import {
   undoStepId,
 } from "./history.js";
 import { fromJson, toJson } from "./json.js";
-import type { WorkflowStore } from "./store.js";
 import type {
   AdvanceInput,
   BackoffDelayInput,
@@ -24,6 +23,7 @@ import type {
   CompensationItem,
   CompleteExecutionInput,
   ExecuteStepInput,
+  ExecutionStore,
   FailExecutionInput,
   FinishCompensationInput,
   HandleStepFailureInput,
@@ -384,7 +384,7 @@ export class WorkflowEngine<TInput, TResult> {
   private readonly stopping = new AbortController();
   private readonly loops: Promise<void>[] = [];
   private readonly options: WorkflowOptions<TInput, TResult>;
-  private readonly store: WorkflowStore;
+  private readonly store: ExecutionStore;
   private readonly restoreFailure: RestoreFailure;
   private readonly retries: number;
   private readonly lockTTL: number;
@@ -400,14 +400,15 @@ export class WorkflowEngine<TInput, TResult> {
 
   public constructor(
     options: WorkflowOptions<TInput, TResult>,
-    store: WorkflowStore,
+    store: ExecutionStore,
     restoreFailure = plainError,
   ) {
     this.options = options;
     this.store = store;
     this.restoreFailure = restoreFailure;
     this.retries = options.retries ?? DEFAULT_RETRIES;
-    this.lockTTL = options.lockTTL ?? DEFAULT_LOCK_TTL;
+    // Redis lease TTLs (PX) take whole milliseconds.
+    this.lockTTL = Math.ceil(options.lockTTL ?? DEFAULT_LOCK_TTL);
     this.retentionTTL = options.retentionTTL ?? DEFAULT_RETENTION_TTL;
     this.retentionMax = options.retentionMax;
     this.concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
@@ -507,11 +508,7 @@ export class WorkflowEngine<TInput, TResult> {
 
     this.running.delete(run.controller);
 
-    // Without a committed due time the execution is due again after one poll
-    // interval (never a hot loop). After an error this worker is still alive,
-    // so retry after a short delay instead of waiting out the visibility
-    // timeout; if Redis itself is down the release fails and that timeout
-    // remains the fallback.
+    // After an error this worker is alive, so retry soon instead of waiting out the visibility timeout.
     const retryAt =
       Date.now() + Math.max(this.retryBaseDelay, this.pollInterval);
     const dueAt = error
@@ -533,9 +530,7 @@ export class WorkflowEngine<TInput, TResult> {
     return partitionKey || GLOBAL_CAPACITY_KEY;
   }
 
-  // Lease-holder write: commits, then applies the events to the in-memory
-  // view and picks up a cancel request reported by the same script, so the
-  // run never re-reads history while it holds the lease.
+  // Applies committed events in memory, so the run never re-reads history while it holds the lease.
   private async commitRun(
     executionId: string,
     run: LeaseRun,
@@ -570,7 +565,9 @@ export class WorkflowEngine<TInput, TResult> {
 
   // Commits the next due time; it stays in place when the lease is released.
   private async waitUntil(executionId: string, run: LeaseRun, until: number) {
-    if (!(await this.commitRun(executionId, run, { dueAt: until }))) {
+    const committed = await this.commitRun(executionId, run, { dueAt: until });
+
+    if (!committed) {
       return false;
     }
 
@@ -649,7 +646,9 @@ export class WorkflowEngine<TInput, TResult> {
       });
 
       if (view.compensation) {
-        if (!(await this.unwind(executionId, run, replay))) return;
+        const unwound = await this.unwind(executionId, run, replay);
+
+        if (!unwound) return;
 
         continue;
       }
@@ -657,7 +656,9 @@ export class WorkflowEngine<TInput, TResult> {
       const { decision } = replay;
 
       if (decision.type === "waiting") {
-        if (!(await this.waitUntil(executionId, run, decision.until))) return;
+        const waited = await this.waitUntil(executionId, run, decision.until);
+
+        if (!waited) return;
 
         // A cancel reported by that commit is handled now, not at wake-up.
         if (!run.cancelRequested) return;
@@ -666,7 +667,11 @@ export class WorkflowEngine<TInput, TResult> {
         // it, so a crash mid-unwind comes due after lockTTL, not at `until`.
         const visibleAt = Date.now() + this.lockTTL;
 
-        if (!(await this.commitRun(executionId, run, { dueAt: visibleAt }))) {
+        const restored = await this.commitRun(executionId, run, {
+          dueAt: visibleAt,
+        });
+
+        if (!restored) {
           return;
         }
 
@@ -675,7 +680,13 @@ export class WorkflowEngine<TInput, TResult> {
       }
 
       if (decision.type === "runStep") {
-        if (!(await this.executeStep({ executionId, run, ...decision }))) {
+        const stepped = await this.executeStep({
+          executionId,
+          run,
+          ...decision,
+        });
+
+        if (!stepped) {
           return;
         }
 
@@ -685,7 +696,9 @@ export class WorkflowEngine<TInput, TResult> {
       if (decision.type === "record") {
         const { events } = decision;
 
-        if (!(await this.commitRun(executionId, run, { events }))) return;
+        const recorded = await this.commitRun(executionId, run, { events });
+
+        if (!recorded) return;
 
         continue;
       }
@@ -701,7 +714,14 @@ export class WorkflowEngine<TInput, TResult> {
       }
 
       // Fail or cancel: undo the started steps first when any has a handler.
-      if (await this.startUnwind(executionId, run, decision, replay.undo)) {
+      const unwinding = await this.startUnwind(
+        executionId,
+        run,
+        decision,
+        replay.undo,
+      );
+
+      if (unwinding) {
         continue;
       }
 
@@ -1094,8 +1114,6 @@ export class WorkflowEngine<TInput, TResult> {
     return retention;
   }
 
-  // One lease-fenced script appends the terminal event, writes terminal meta,
-  // leaves the due set, frees the capacity slot and applies retention.
   private async commitTerminal(input: CommitTerminalInput) {
     const { executionId, events, fields, endedAt, run } = input;
 

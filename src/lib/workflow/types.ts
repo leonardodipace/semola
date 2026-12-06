@@ -1,5 +1,3 @@
-import type { RedisClient } from "../redis/types.js";
-
 export type WorkflowStatus =
   | "pending"
   | "running"
@@ -144,7 +142,7 @@ export type ScanReply = [cursor: string, keys: string[]];
 
 export type WorkflowOptions<TInput, TResult> = {
   name: string;
-  redis: RedisClient;
+  store: WorkflowStore;
   handler: (
     context: WorkflowHandlerContext<TInput>,
   ) => TResult | Promise<TResult>;
@@ -161,12 +159,23 @@ export type WorkflowOptions<TInput, TResult> = {
   errors?: WorkflowErrorClass[];
 };
 
+// Bun.SQL and postgres.js transactions and semola/orm `tx.$raw` fit as-is.
+export type WorkflowTransaction = {
+  unsafe(text: string, params?: unknown[]): Promise<unknown[]>;
+};
+
 export type WorkflowStartOptions = {
   executionId?: string;
   partitionKey?: string;
+  // Postgres store only: the execution exists once this transaction commits.
+  transaction?: WorkflowTransaction;
 };
 
-export type WorkflowStartSyncOptions = WorkflowStartOptions & {
+// startSync would wait forever on an execution its own transaction hides.
+export type WorkflowStartSyncOptions = Omit<
+  WorkflowStartOptions,
+  "transaction"
+> & {
   timeoutMs?: number;
   cancelOnTimeout?: boolean;
 };
@@ -205,6 +214,11 @@ export type WorkflowCancelResult = {
 export type WorkflowListOptions = {
   name?: string | string[];
   status?: WorkflowStatus | WorkflowStatus[];
+  partitionKey?: string | string[];
+  // Exclusive bounds on createdAt, in ms since the epoch.
+  createdAfter?: number;
+  createdBefore?: number;
+  limit?: number;
 };
 
 export type WorkflowListItem = {
@@ -569,6 +583,111 @@ export type LeaseRun<TInput = unknown> = {
   controller: AbortController;
   // Set by the heartbeat once the lease could not be extended.
   lost: boolean;
+};
+
+export type ExecutionStore = {
+  commit(input: CommitInput): Promise<CommitResult>;
+  requestCancel(executionId: string): Promise<CancelRequestResult | null>;
+  loadHistory(executionId: string): Promise<string[]>;
+  createExecution(
+    executionId: string,
+    fields: WorkflowMeta,
+    transaction?: WorkflowTransaction,
+  ): Promise<boolean>;
+  getMeta(executionId: string): Promise<WorkflowMeta | null>;
+  claimDue(token: string, ttlMs: number): Promise<string | null>;
+  extendLease(input: LeaseInput): Promise<boolean>;
+  releaseLease(input: ReleaseLeaseInput): Promise<void>;
+  acquireCapacity(
+    capacityKey: string,
+    executionId: string,
+    limit: number,
+    ttlMs: number,
+  ): Promise<boolean>;
+  // "resumed", "unwound", the current status, or null when missing.
+  resumeExecution(executionId: string): Promise<string | null>;
+  trimTerminal(max: number): Promise<void>;
+};
+
+export type WorkflowStore = {
+  open(name: string): ExecutionStore;
+  list(options?: WorkflowListOptions): Promise<WorkflowListItem[]>;
+};
+
+export type StoreTarget<TClient> = {
+  client: TClient;
+  name: string;
+};
+
+// Events already serialized, so a store only writes strings.
+export type StoreCommitInput = Omit<CommitInput, "events" | "capacityKey"> & {
+  payloads: string[];
+  capacityKey: string;
+};
+
+export type WorkflowStoreSpec<TClient> = {
+  // Runs before the first call, and again after it fails.
+  prepare?: (client: TClient) => Promise<void>;
+  // Whether createExecution can run inside a caller's SQL transaction.
+  supportsTransactions: boolean;
+  // Writes nothing and returns committed: false when the lease is not held.
+  commit: (
+    target: StoreTarget<TClient>,
+    input: StoreCommitInput,
+  ) => Promise<CommitResult>;
+  requestCancel: (
+    target: StoreTarget<TClient>,
+    executionId: string,
+  ) => Promise<CancelRequestResult | null>;
+  loadHistory: (
+    target: StoreTarget<TClient>,
+    executionId: string,
+  ) => Promise<string[]>;
+  // `started` is the serialized WorkflowStarted event.
+  createExecution: (
+    target: StoreTarget<TClient>,
+    executionId: string,
+    fields: WorkflowMeta,
+    started: string,
+    transaction?: WorkflowTransaction,
+  ) => Promise<boolean>;
+  getMeta: (
+    target: StoreTarget<TClient>,
+    executionId: string,
+  ) => Promise<WorkflowMeta | null>;
+  claimDue: (
+    target: StoreTarget<TClient>,
+    token: string,
+    ttlMs: number,
+  ) => Promise<string | null>;
+  extendLease: (
+    target: StoreTarget<TClient>,
+    input: Required<LeaseInput>,
+  ) => Promise<boolean>;
+  releaseLease: (
+    target: StoreTarget<TClient>,
+    input: Required<ReleaseLeaseInput>,
+  ) => Promise<void>;
+  acquireCapacity: (
+    target: StoreTarget<TClient>,
+    capacityKey: string,
+    executionId: string,
+    limit: number,
+    ttlMs: number,
+  ) => Promise<boolean>;
+  // `resumed` is the serialized WorkflowResumed event written at `now`.
+  resumeExecution: (
+    target: StoreTarget<TClient>,
+    executionId: string,
+    resumed: string,
+    now: number,
+  ) => Promise<string | null>;
+  trimTerminal: (target: StoreTarget<TClient>, max: number) => Promise<void>;
+  // Lists across every workflow name, newest first.
+  list: (
+    client: TClient,
+    options: WorkflowListOptions,
+  ) => Promise<WorkflowListItem[]>;
 };
 
 export type RunCommitInput = Omit<CommitInput, "executionId" | "leaseToken">;

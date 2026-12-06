@@ -3,7 +3,7 @@ title: Redis
 description: Semola Redis client contract, with adapters for ioredis, iovalkey, node-redis, and Valkey GLIDE
 ---
 
-[Cache](/docs/cache), [Queue](/docs/queue), [PubSub](/docs/pubsub), [Cron](/docs/cron) (`CronDistributed`), and [Workflow](/docs/workflow) take a Redis client. `Bun.RedisClient` works as-is. Other clients go through an adapter from `semola/redis`. Works with Redis and Valkey servers.
+[Cache](/docs/cache), [Queue](/docs/queue), [PubSub](/docs/pubsub), [Cron](/docs/cron) (`CronDistributed`) take a Redis client, and [Workflow](/docs/workflow) takes one through `redisStore()`. `Bun.RedisClient` works as-is. Other clients go through an adapter from `semola/redis`. Works with Redis and Valkey servers.
 
 | Client | Package | Pass as |
 | --- | --- | --- |

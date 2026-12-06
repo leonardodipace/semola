@@ -1,13 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { WorkflowEngine } from "./engine.js";
-import {
-  closeRedis,
-  createRedis,
-  eventTypes,
-  resetRedis,
-  SEMOLA_REDIS_URL,
-} from "./integration-helpers.js";
-import { WorkflowStore } from "./store.js";
+import { eventTypes, storeHarnesses } from "./integration-helpers.js";
 import type { WorkflowHandlerContext, WorkflowMeta } from "./types.js";
 
 const sleep = (ms: number) => Bun.sleep(ms);
@@ -19,7 +12,9 @@ const waitFor = async (
   const start = Date.now();
 
   while (Date.now() - start < timeoutMs) {
-    if (await predicate()) return;
+    const satisfied = await predicate();
+
+    if (satisfied) return;
 
     await sleep(5);
   }
@@ -42,20 +37,20 @@ const baseMeta = (name: string, input = "{}"): WorkflowMeta => ({
   cancelRequestedAt: "",
 });
 
-describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
-  beforeEach(resetRedis);
-  afterEach(closeRedis);
+describe.each(storeHarnesses())("WorkflowEngine ($kind)", (harness) => {
+  beforeEach(harness.reset);
+  afterEach(harness.close);
 
   test("runs a queued execution to completion", async () => {
-    const redis = createRedis();
+    const workflowStore = harness.createStore();
     const name = `engine-happy-${crypto.randomUUID()}`;
-    const store = new WorkflowStore(redis, name);
+    const store = workflowStore.open(name);
     const calls: string[] = [];
 
     const engine = new WorkflowEngine(
       {
         name,
-        redis,
+        store: workflowStore,
         pollInterval: 5,
         lockTTL: 60_000,
         handler: async ({ step }) => {
@@ -88,16 +83,16 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
   });
 
   test("stop aborts in-flight work without recording a failure and ends polling", async () => {
-    const redis = createRedis();
+    const workflowStore = harness.createStore();
     const name = `engine-stop-${crypto.randomUUID()}`;
-    const store = new WorkflowStore(redis, name);
+    const store = workflowStore.open(name);
     let started = false;
     let sawAbort = false;
 
     const engine = new WorkflowEngine(
       {
         name,
-        redis,
+        store: workflowStore,
         pollInterval: 5,
         lockTTL: 60_000,
         retries: 3,
@@ -127,26 +122,36 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
 
     expect(sawAbort).toBe(true);
     // An interrupted attempt is not a failure: it must not use up a retry.
-    expect(await eventTypes(redis, name, executionId)).toEqual([
+    expect(await eventTypes(workflowStore, name, executionId)).toEqual([
       "WorkflowStarted",
       "StepStarted",
     ]);
-    expect((await store.getMeta(executionId))?.status).toBe("running");
+
+    const runningMeta = await store.getMeta(executionId);
+
+    expect(runningMeta?.status).toBe("running");
 
     await store.createExecution("e2-late", baseMeta(name));
     await sleep(100);
 
-    expect((await store.getMeta("e2-late"))?.status).toBe("pending");
+    const storedMeta = await store.getMeta("e2-late");
+
+    expect(storedMeta?.status).toBe("pending");
   });
 
   test("stop resolves before start, twice, and without waiting out an idle poll", async () => {
-    const redis = createRedis();
+    const workflowStore = harness.createStore();
     const name = `engine-stop-idle-${crypto.randomUUID()}`;
 
     const create = () =>
       new WorkflowEngine(
-        { name, redis, pollInterval: 60_000, handler: async () => {} },
-        new WorkflowStore(redis, name),
+        {
+          name,
+          store: workflowStore,
+          pollInterval: 60_000,
+          handler: async () => {},
+        },
+        workflowStore.open(name),
       );
 
     await create().stop();
@@ -159,14 +164,14 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
   });
 
   test("durable sleep schedules timer then completes after fire", async () => {
-    const redis = createRedis();
+    const workflowStore = harness.createStore();
     const name = `engine-sleep-${crypto.randomUUID()}`;
-    const store = new WorkflowStore(redis, name);
+    const store = workflowStore.open(name);
 
     const engine = new WorkflowEngine(
       {
         name,
-        redis,
+        store: workflowStore,
         pollInterval: 5,
         lockTTL: 60_000,
         handler: async ({ sleep }) => {
@@ -184,22 +189,26 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
 
     await sleep(20);
 
-    expect((await store.getMeta(executionId))?.status).not.toBe("completed");
+    const sleepingMeta = await store.getMeta(executionId);
+
+    expect(sleepingMeta?.status).not.toBe("completed");
 
     await waitFor(async () => {
       const meta = await store.getMeta(executionId);
       return meta?.status === "completed";
     }, 5000);
 
-    expect((await store.getMeta(executionId))?.result).toBe('"slept"');
+    const storedMeta = await store.getMeta(executionId);
+
+    expect(storedMeta?.result).toBe('"slept"');
 
     await engine.stop();
   });
 
   test("stop returns after another replica finishes compensation", async () => {
-    const redis = createRedis();
+    const workflowStore = harness.createStore();
     const name = `engine-stale-comp-${crypto.randomUUID()}`;
-    const store = new WorkflowStore(redis, name);
+    const store = workflowStore.open(name);
     let compensateAttempts = 0;
 
     const handler = async ({ step }: WorkflowHandlerContext<unknown>) => {
@@ -221,7 +230,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
     const engineA = new WorkflowEngine(
       {
         name,
-        redis,
+        store: workflowStore,
         pollInterval: 60_000,
         lockTTL: 60_000,
         retentionTTL: Number.POSITIVE_INFINITY,
@@ -235,7 +244,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
     const engineB = new WorkflowEngine(
       {
         name,
-        redis,
+        store: workflowStore,
         pollInterval: 5,
         lockTTL: 60_000,
         retentionTTL: Number.POSITIVE_INFINITY,
@@ -243,7 +252,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
         retryBackoff: { baseDelay: 5, multiplier: 1, maxDelay: 5 },
         handler,
       },
-      new WorkflowStore(redis, name),
+      workflowStore.open(name),
     );
 
     const executionId = "e-stale";
@@ -252,10 +261,16 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
     engineA.start();
 
     await waitFor(() => compensateAttempts >= 1);
+    // Until A releases, its backoff commit could overwrite the due time below.
+    await waitFor(async () => {
+      const held = await harness.heldLeases();
+
+      return held.length === 0;
+    });
 
     engineB.start();
     // Hand the compensate retry to engineB now instead of after A's backoff.
-    await redis.zadd(`workflow:${name}:due`, Date.now(), executionId);
+    await harness.setDueAt(name, executionId, Date.now());
 
     await waitFor(async () => {
       if (compensateAttempts < 2) return false;
