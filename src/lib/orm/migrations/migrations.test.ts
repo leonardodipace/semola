@@ -288,7 +288,7 @@ describe("orm migrations snapshot/diff/sql", () => {
         getMigrationDialect("postgres"),
       ),
     );
-    const dropFkAt = sql.indexOf("DROP CONSTRAINT");
+    const dropFkAt = sql.indexOf('DROP CONSTRAINT "posts_author_id_fkey"');
     const dropAuthorsAt = sql.indexOf('DROP TABLE "authors"');
 
     expect(dropFkAt).toBeGreaterThanOrEqual(0);
@@ -856,6 +856,38 @@ describe("orm migrations snapshot/diff/sql", () => {
     expect(sql).not.toContain("users__semola_tmp_pkey");
   });
 
+  test("postgres drops defaults before TYPE then sets the new default", () => {
+    const before = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        age: string("age").notNull().dbDefault("0"),
+      },
+    });
+    const after = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        age: number("age").notNull().dbDefault(1),
+      },
+    });
+    const sql = getMigrationDialect("postgres").render(
+      diffSchemas(
+        snapshotSchema({ users: before }),
+        snapshotSchema({ users: after }),
+        getMigrationDialect("postgres"),
+      ),
+    );
+
+    const dropDefaultAt = sql.indexOf("DROP DEFAULT");
+    const typeAt = sql.indexOf("TYPE ");
+    const setDefaultAt = sql.indexOf("SET DEFAULT");
+
+    expect(dropDefaultAt).toBeGreaterThanOrEqual(0);
+    expect(typeAt).toBeGreaterThan(dropDefaultAt);
+    expect(setDefaultAt).toBeGreaterThan(typeAt);
+  });
+
   test("postgres drops enum checks before TYPE", () => {
     const before = defineTable({
       sqlName: "users",
@@ -1218,7 +1250,7 @@ describe("orm migrations snapshot/diff/sql", () => {
     ).not.toThrow();
   });
 
-  test("inline foreign keys appear on create table for both adapters", () => {
+  test("foreign keys render inline on sqlite and as ALTER TABLE on postgres", () => {
     const users = defineTable({
       sqlName: "users",
       columns: {
@@ -1249,8 +1281,13 @@ describe("orm migrations snapshot/diff/sql", () => {
       ),
     );
 
-    expect(sqlite).toContain('REFERENCES "users" ("id")');
-    expect(postgres).toContain('REFERENCES "users" ("id")');
+    expect(sqlite).toContain(
+      '"author_id" TEXT NOT NULL CONSTRAINT "posts_author_id_fkey" REFERENCES "users" ("id")',
+    );
+    expect(postgres).toContain('"author_id" UUID NOT NULL\n');
+    expect(postgres).toContain(
+      'ALTER TABLE "posts" ADD CONSTRAINT "posts_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "users" ("id")',
+    );
   });
 
   test("json scalar dbDefaults emit valid JSON for both adapters", () => {
@@ -1277,8 +1314,10 @@ describe("orm migrations snapshot/diff/sql", () => {
       ),
     );
 
-    expect(sqlite).toContain(`DEFAULT '"anon"'`);
-    expect(postgres).toContain(`DEFAULT '"anon"'`);
+    expect(sqlite).toContain(`"label" TEXT NOT NULL DEFAULT '"anon"'`);
+    expect(sqlite).toContain(`"extra" TEXT NOT NULL DEFAULT '"anon"'`);
+    expect(postgres).toContain(`"label" JSON NOT NULL DEFAULT '"anon"'`);
+    expect(postgres).toContain(`"extra" JSONB NOT NULL DEFAULT '"anon"'`);
 
     const snapshot = snapshotSchema({ events });
     const labelDefault = snapshot.tables.events?.columns.label?.dbDefault;
@@ -1328,41 +1367,6 @@ describe("orm migrations snapshot/diff/sql", () => {
     expect(sql).toContain(
       'INSERT INTO "users__semola_tmp" ("id", "name", "email") SELECT "id", "name", "email" FROM "users"',
     );
-  });
-
-  test("postgres drops inbound FKs then the parent when the child keeps the column", () => {
-    const authors = defineTable({
-      sqlName: "authors",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-      },
-    });
-    const postsBefore = defineTable({
-      sqlName: "posts",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        authorId: uuid("author_id").references(() => authors.columns.id),
-      },
-    });
-    const postsAfter = defineTable({
-      sqlName: "posts",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        authorId: uuid("author_id"),
-      },
-    });
-    const sql = getMigrationDialect("postgres").render(
-      diffSchemas(
-        snapshotSchema({ authors, posts: postsBefore }),
-        snapshotSchema({ posts: postsAfter }),
-        getMigrationDialect("postgres"),
-      ),
-    );
-    const dropFkAt = sql.indexOf('DROP CONSTRAINT "posts_author_id_fkey"');
-    const dropAuthorsAt = sql.indexOf('DROP TABLE "authors"');
-
-    expect(dropFkAt).toBeGreaterThanOrEqual(0);
-    expect(dropAuthorsAt).toBeGreaterThan(dropFkAt);
   });
 
   test("quotes identifier-unsafe table and column names", () => {
@@ -1626,9 +1630,10 @@ describe("orm migrations indexes", () => {
       ),
     );
 
-    expect(sql.indexOf('DROP INDEX "posts_author_idx"')).toBeLessThan(
-      sql.indexOf('DROP COLUMN "author_id"'),
-    );
+    const dropIndexAt = sql.indexOf('DROP INDEX "posts_author_idx"');
+
+    expect(dropIndexAt).toBeGreaterThanOrEqual(0);
+    expect(sql.indexOf('DROP COLUMN "author_id"')).toBeGreaterThan(dropIndexAt);
   });
 });
 

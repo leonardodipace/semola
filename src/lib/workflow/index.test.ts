@@ -2011,7 +2011,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       const lockTTL = 60_000;
       const sleepMs = 60 * 60_000;
       let cancelled = false;
-      let dueDuringUndo: { score: number; limit: number } | undefined;
+      let dueDuringUndo: { score: number | null; limit: number } | undefined;
 
       // The cancel lands right before the commit of due = fireAt, so that
       // commit overwrites the cancel's own due score and reports the cancel.
@@ -2038,7 +2038,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
               );
 
               dueDuringUndo = {
-                score: Number(score),
+                score,
                 limit: Date.now() + lockTTL,
               };
             },
@@ -2054,6 +2054,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       expect(cancelled).toBe(true);
       expect(execution.cancelledAt).not.toBeNull();
       expect(dueDuringUndo).toBeDefined();
+      expect(dueDuringUndo?.score).not.toBeNull();
       expect(dueDuringUndo?.score).toBeLessThanOrEqual(
         dueDuringUndo?.limit ?? 0,
       );
