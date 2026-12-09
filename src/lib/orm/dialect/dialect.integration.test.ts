@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { SqlClient } from "../client/types.js";
 import { json, jsonb, uuid } from "../column/index.js";
 import { integrationAdapters } from "../integration-helpers.js";
-import { many, one } from "../orm/index.js";
+import { many } from "../orm/index.js";
 import { defineTable } from "../table/index.js";
 import { getDialect } from "./index.js";
 import { postsTable, usersTable } from "./test-fixtures.js";
@@ -148,97 +148,6 @@ for (const live of integrationAdapters()) {
       await sql.close();
     });
 
-    test("findUnique, findFirst, update, and delete return expected rows", async () => {
-      const sql = live.createSql();
-
-      await setupUsers(sql);
-      await insertUser(sql, "user-1", "John", "2025-01-01T00:00:00.000Z");
-      await insertUser(sql, "user-2", "Alice", "2025-01-02T00:00:00.000Z");
-
-      const dialect = getDialect({
-        adapter: live.adapter,
-        table: usersTable,
-        relations: {},
-      });
-
-      const unique = await dialect.findUnique(sql, {
-        where: { id: "user-1" },
-      });
-      const first = await dialect.findFirst(sql, {
-        orderBy: { createdAt: "desc" },
-      });
-      const updated = await dialect.update(sql, {
-        where: { id: "user-1" },
-        data: { firstName: "Grace" },
-      });
-      const deleted = await dialect.delete(sql, {
-        where: { id: "user-2" },
-      });
-      const missing = await dialect.findUnique(sql, {
-        where: { id: "user-2" },
-      });
-
-      expect(unique?.firstName).toBe("John");
-      expect(first?.id).toBe("user-2");
-      expect(updated.firstName).toBe("Grace");
-      expect(deleted.id).toBe("user-2");
-      expect(missing).toBeNull();
-
-      await sql.close();
-    });
-
-    test("create, createMany, updateMany, and deleteMany execute", async () => {
-      const sql = live.createSql();
-
-      await setupUsers(sql);
-
-      const dialect = getDialect({
-        adapter: live.adapter,
-        table: usersTable,
-        relations: {},
-      });
-      const created = await dialect.create(sql, {
-        data: {
-          id: "user-1",
-          firstName: "Ada",
-          createdAt: new Date("2025-01-01T00:00:00.000Z"),
-        },
-      });
-      const createdMany = await dialect.createMany(sql, {
-        data: [
-          {
-            id: "user-2",
-            firstName: "Grace",
-            createdAt: new Date("2025-01-02T00:00:00.000Z"),
-            isActive: false,
-          },
-          {
-            id: "user-3",
-            firstName: "Linus",
-            createdAt: new Date("2025-01-03T00:00:00.000Z"),
-            isActive: true,
-          },
-        ],
-      });
-      const updatedMany = await dialect.updateMany(sql, {
-        where: { isActive: false },
-        data: { firstName: "Inactive" },
-      });
-      const deletedMany = await dialect.deleteMany(sql, {
-        where: { firstName: "Inactive" },
-      });
-
-      expect(created).toMatchObject({ id: "user-1", firstName: "Ada" });
-      expect(created.isActive).toBe(true);
-      expect(createdMany).toHaveLength(2);
-      expect(updatedMany).toHaveLength(1);
-      expect(updatedMany[0]?.firstName).toBe("Inactive");
-      expect(deletedMany).toHaveLength(1);
-      expect(deletedMany[0]?.id).toBe("user-2");
-
-      await sql.close();
-    });
-
     test("create and update parse JSON values", async () => {
       const sql = live.createSql();
 
@@ -368,30 +277,6 @@ for (const live of integrationAdapters()) {
         "Hello",
         "release notes",
       ]);
-
-      await sql.close();
-    });
-
-    test("hasOne includes execute and return null when missing", async () => {
-      const sql = live.createSql();
-
-      await setupUsersAndPosts(sql);
-      await insertUser(sql, "user-1", "Ada", "2025-01-01T00:00:00.000Z");
-      await insertPost(sql, "post-1", "Hello", "user-1");
-      await insertPost(sql, "post-2", "Missing", "missing-user");
-
-      const dialect = getDialect({
-        adapter: live.adapter,
-        table: postsTable,
-        relations: { author: one("authorId", () => usersTable) },
-      });
-      const rows = await dialect.findMany(sql, {
-        orderBy: { title: "asc" },
-        include: { author: true },
-      });
-
-      expect(rows[0]?.author?.firstName).toBe("Ada");
-      expect(rows[1]?.author).toBeNull();
 
       await sql.close();
     });

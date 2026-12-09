@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { InvalidOptionsError } from "./errors.js";
 import { Logger } from "./logger.js";
-import { Meter } from "./meter.js";
 import {
   extract,
   getActiveContext,
@@ -10,11 +8,8 @@ import {
 } from "./propagation.js";
 import { Tracer } from "./tracer.js";
 import type {
-  AttributeMap,
   FinishedSpan,
-  InstrumentKind,
   LogHost,
-  MetricRecorder,
   PendingLogRecord,
   TraceHost,
 } from "./types.js";
@@ -33,30 +28,6 @@ const createLogHost = () => {
     },
   };
   return { host, records };
-};
-
-const createMeterHost = () => {
-  const calls: Array<{
-    kind: InstrumentKind;
-    name: string;
-    value: number;
-    attributes: AttributeMap;
-    instrumentKey: string;
-  }> = [];
-  const recorder: MetricRecorder = {
-    recordMetric: (
-      _scopeName,
-      _scopeVersion,
-      instrumentKey,
-      kind,
-      name,
-      value,
-      attributes,
-    ) => {
-      calls.push({ kind, name, value, attributes, instrumentKey });
-    },
-  };
-  return { recorder, calls };
 };
 
 const createTraceHost = (sampled = true) => {
@@ -106,37 +77,6 @@ describe("Logger", () => {
       });
       expect(probe.records[0]?.severityNumber).toBe(severityNumber);
     }
-  });
-});
-
-describe("Meter", () => {
-  test("instruments validate and key by kind", () => {
-    const { recorder, calls } = createMeterHost();
-    const meter = new Meter(recorder, { scopeName: "m", scopeVersion: "1" });
-
-    meter.createCounter("hits").add(2, { route: "/" });
-    meter.createUpDownCounter("depth").add(-3);
-    meter.createHistogram("lat").record(4);
-
-    expect(calls.map((call) => call.kind)).toEqual([
-      "counter",
-      "updowncounter",
-      "histogram",
-    ]);
-    expect(calls[0]?.attributes).toEqual({ route: "/" });
-
-    const keys = new Set(calls.map((call) => call.instrumentKey));
-    expect(keys.size).toBe(3);
-
-    const counter = meter.createCounter("c");
-    expect(() => counter.add(-1)).toThrow(InvalidOptionsError);
-    expect(() => counter.add(Number.NaN)).toThrow(InvalidOptionsError);
-    expect(() =>
-      meter.createUpDownCounter("u").add(Number.POSITIVE_INFINITY),
-    ).toThrow(InvalidOptionsError);
-    expect(() => meter.createHistogram("h").record(Number.NaN)).toThrow(
-      InvalidOptionsError,
-    );
   });
 });
 

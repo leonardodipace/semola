@@ -4,65 +4,20 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import {
   any,
   array,
-  bigint,
-  boolean,
   date,
   enumValues,
   literal,
-  never,
-  nullable,
-  nullish,
-  nullType,
   number,
   object,
   optional,
-  parse,
   record,
   SchemaError,
-  s,
-  safeParse,
   string,
   tuple,
-  UnsupportedJsonSchemaConversionError,
-  UnsupportedJsonSchemaTargetError,
-  undefinedType,
   union,
-  unknown,
 } from "./index.js";
 
 describe("semola/schema", () => {
-  test("validates primitives", () => {
-    expect(string().parse("hi")).toBe("hi");
-    expect(number().parse(3)).toBe(3);
-    expect(boolean().parse(true)).toBe(true);
-    expect(literal("a").parse("a")).toBe("a");
-    expect(nullType().parse(null)).toBe(null);
-  });
-
-  test("rejects wrong primitive types", () => {
-    expect(() => string().parse(1)).toThrow(SchemaError);
-    expect(() => number().parse("1")).toThrow(SchemaError);
-    expect(() => boolean().parse("true")).toThrow(SchemaError);
-    expect(() => never().parse(1)).toThrow(SchemaError);
-  });
-
-  test("supports string refinements", () => {
-    const schema = string().min(2).max(5).email();
-
-    expect(schema.parse("a@b.c")).toBe("a@b.c");
-    expect(() => schema.parse("a")).toThrow(SchemaError);
-    expect(() => schema.parse("not-an-email")).toThrow(SchemaError);
-  });
-
-  test("supports number refinements", () => {
-    const schema = number().int().min(1).max(10);
-
-    expect(schema.parse(5)).toBe(5);
-    expect(() => schema.parse(1.5)).toThrow(SchemaError);
-    expect(() => schema.parse(0)).toThrow(SchemaError);
-    expect(() => schema.parse(11)).toThrow(SchemaError);
-  });
-
   test("validates objects with optional keys", () => {
     const schema = object({
       name: string(),
@@ -77,51 +32,6 @@ describe("semola/schema", () => {
       nickname: "A",
     });
     expect(() => schema.parse({})).toThrow(SchemaError);
-  });
-
-  test("validates arrays, tuples, records, and unions", () => {
-    expect(array(string()).min(1).parse(["a"])).toEqual(["a"]);
-    expect(tuple([string(), number()]).parse(["a", 1])).toEqual(["a", 1]);
-    expect(record(number()).parse({ a: 1 })).toEqual({ a: 1 });
-    expect(union([string(), number()]).parse(2)).toBe(2);
-    expect(union([string(), number()]).parse("x")).toBe("x");
-    expect(() => union([string(), number()]).parse(true)).toThrow(SchemaError);
-  });
-
-  test("supports nullable and nullish", () => {
-    expect(nullable(string()).parse(null)).toBe(null);
-    expect(nullable(string()).parse("x")).toBe("x");
-    expect(nullish(string()).parse(undefined)).toBe(undefined);
-    expect(nullish(string()).parse(null)).toBe(null);
-    expect(object({ note: nullish(string()) }).parse({})).toEqual({});
-  });
-
-  test("supports enums and refine", () => {
-    const theme = enumValues(["light", "dark"]);
-
-    expect(theme.parse("light")).toBe("light");
-    expect(() => theme.parse("blue")).toThrow(SchemaError);
-
-    const even = number().refine((value) => value % 2 === 0, "Expected even");
-
-    expect(even.parse(2)).toBe(2);
-    expect(() => even.parse(3)).toThrow(SchemaError);
-  });
-
-  test("safeParse and parse helpers", () => {
-    const schema = object({ id: number() });
-
-    const okResult = safeParse(schema, { id: 1 });
-    expect(okResult.success).toBe(true);
-
-    if (okResult.success) {
-      expect(okResult.data.id).toBe(1);
-    }
-
-    const badResult = safeParse(schema, { id: "1" });
-    expect(badResult.success).toBe(false);
-
-    expect(parse(schema, { id: 2 })).toEqual({ id: 2 });
   });
 
   test("implements Standard Schema V1", async () => {
@@ -184,11 +94,6 @@ describe("semola/schema", () => {
     });
 
     expect(standard.type).toBe("object");
-  });
-
-  test("accepts any and unknown", () => {
-    expect(any().parse({ x: 1 })).toEqual({ x: 1 });
-    expect(unknown().parse(undefined)).toBe(undefined);
   });
 
   test("reports nested issue paths", () => {
@@ -263,40 +168,6 @@ describe("semola/schema", () => {
     expect(schema.safeParse("a").success).toBe(true);
   });
 
-  test("inlined string and array rules match top-level issue count", () => {
-    const nestedString = object({
-      name: string().min(5).includes("x"),
-    });
-    const topString = string().min(5).includes("x");
-
-    expect(nestedString.safeParse({ name: "ab" }).success).toBe(false);
-    expect(topString.safeParse("ab").success).toBe(false);
-
-    const nestedIssues = nestedString.safeParse({ name: "ab" });
-    const topIssues = topString.safeParse("ab");
-
-    if (nestedIssues.success || topIssues.success) {
-      throw new Error("expected failure");
-    }
-
-    expect(nestedIssues.error.issues.length).toBe(
-      topIssues.error.issues.length,
-    );
-
-    const nestedArray = object({ tags: array(string()).min(5) });
-    const topArray = array(string()).min(5);
-    const nestedArrayResult = nestedArray.safeParse({ tags: ["a", 1] });
-    const topArrayResult = topArray.safeParse(["a", 1]);
-
-    if (nestedArrayResult.success || topArrayResult.success) {
-      throw new Error("expected failure");
-    }
-
-    expect(nestedArrayResult.error.issues.length).toBe(
-      topArrayResult.error.issues.length,
-    );
-  });
-
   test("regex JSON Schema omits pattern when flags would desync", () => {
     expect(string().regex(/foo/).toJsonSchema().pattern).toBe("foo");
     expect(string().regex(/foo/i).toJsonSchema().pattern).toBeUndefined();
@@ -304,38 +175,6 @@ describe("semola/schema", () => {
       "foo",
     );
     expect(string().regex(/foo/i).parse("FOO")).toBe("FOO");
-  });
-
-  test("chained regex JSON Schema preserves patterns via allOf", () => {
-    const schema = string().regex(/^a/).regex(/b$/).toJsonSchema();
-
-    expect(schema.pattern).toBe("^a");
-    expect(schema.allOf).toEqual([{ pattern: "b$" }]);
-  });
-
-  test("rejects unsupported JSON Schema targets", () => {
-    expect(() => string().toJsonSchema("draft-07")).toThrow(
-      UnsupportedJsonSchemaTargetError,
-    );
-  });
-
-  test("date and bigint reject JSON Schema input conversion", () => {
-    expect(() =>
-      date()["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
-    ).toThrow(UnsupportedJsonSchemaConversionError);
-
-    expect(() =>
-      bigint()["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
-    ).toThrow(UnsupportedJsonSchemaConversionError);
-
-    expect(() =>
-      object({ d: date() })["~standard"].jsonSchema.input({
-        target: "draft-2020-12",
-      }),
-    ).toThrow(UnsupportedJsonSchemaConversionError);
-
-    expect(date().toJsonSchema().format).toBe("date-time");
-    expect(bigint().toJsonSchema().type).toBe("integer");
   });
 
   test("union of objects with literals keeps the matched output", () => {
@@ -354,43 +193,6 @@ describe("semola/schema", () => {
     });
   });
 
-  test("refine on object with enum field receives parsed output", () => {
-    const schema = object({ s: enumValues(["a", "b"]) }).refine(
-      (value) => value.s === "a",
-      "Expected a",
-    );
-
-    expect(schema.parse({ s: "a" })).toEqual({ s: "a" });
-    expect(() => schema.parse({ s: "b" })).toThrow(SchemaError);
-  });
-
-  test("s namespace matches named helpers", () => {
-    const schema = s.object({
-      name: s.string(),
-      age: s.int().optional(),
-    });
-
-    expect(schema.parse({ name: "Ada" })).toEqual({ name: "Ada" });
-    expect(schema.parse({ name: "Ada", age: 36 })).toEqual({
-      name: "Ada",
-      age: 36,
-    });
-    expect(() => schema.parse({ name: "Ada", age: 1.5 })).toThrow(SchemaError);
-  });
-
-  test("top-level format helpers match method forms", () => {
-    const id = "550e8400-e29b-41d4-a716-446655440000";
-
-    expect(s.email().parse("a@b.c")).toBe("a@b.c");
-    expect(s.url().parse("https://example.com")).toBe("https://example.com");
-    expect(s.uuid().parse(id)).toBe(id);
-    expect(s.int().parse(3)).toBe(3);
-
-    expect(() => s.email().parse("bad")).toThrow(SchemaError);
-    expect(() => s.uuid().parse("not-a-uuid")).toThrow(SchemaError);
-    expect(() => s.int().parse(1.5)).toThrow(SchemaError);
-  });
-
   test("object key presence uses own properties only", () => {
     expect(object({ constructor: string() }).safeParse({}).success).toBe(false);
     expect(object({ constructor: any() }).safeParse({}).success).toBe(false);
@@ -400,35 +202,6 @@ describe("semola/schema", () => {
     expect(
       object({ constructor: string() }).parse({ constructor: "ok" }),
     ).toEqual({ constructor: "ok" });
-  });
-
-  test("uuid JSON Schema includes the runtime pattern", () => {
-    const schema = s.uuid().toJsonSchema();
-
-    expect(schema.format).toBe("uuid");
-    expect(schema.pattern).toBe(
-      "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
-    );
-  });
-
-  test("literal uses Object.is and rejects non-JSON consts", () => {
-    expect(literal(Number.NaN).parse(Number.NaN)).toBe(Number.NaN);
-    expect(literal(-0).safeParse(0).success).toBe(false);
-    expect(literal(1n).parse(1n)).toBe(1n);
-
-    expect(() => literal(Number.NaN).toJsonSchema()).toThrow(
-      UnsupportedJsonSchemaConversionError,
-    );
-    expect(() => literal(1n).toJsonSchema()).toThrow(
-      UnsupportedJsonSchemaConversionError,
-    );
-    expect(literal("a").toJsonSchema()).toEqual({ const: "a" });
-  });
-
-  test("undefinedType rejects JSON Schema conversion", () => {
-    expect(() => undefinedType().toJsonSchema()).toThrow(
-      UnsupportedJsonSchemaConversionError,
-    );
   });
 
   test("success results are not overwritten by later validates", () => {

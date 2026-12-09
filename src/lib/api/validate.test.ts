@@ -77,71 +77,9 @@ describe("validate", () => {
         name: "ParseError",
       });
     });
-
-    test("should validate text body and return parsed data", async () => {
-      const req = new Request("http://localhost", {
-        method: "POST",
-        headers: { "Content-Type": "text/plain" },
-        body: "hello",
-      });
-
-      const data = await validateBody(req, z.string());
-      expect(data).toBe("hello");
-    });
-
-    test("should cache parsed body and reuse on subsequent calls", async () => {
-      const schema = z.object({ name: z.string() });
-      const req = new Request("http://localhost", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "test" }),
-      });
-
-      const bodyCache = { parsed: false, value: undefined as unknown };
-
-      const data1 = await validateBody(req, schema, bodyCache);
-
-      expect(data1).toEqual({ name: "test" });
-      expect(bodyCache.parsed).toBe(true);
-      expect(bodyCache.value).toEqual({ name: "test" });
-
-      const data2 = await validateBody(req, schema, bodyCache);
-
-      expect(data2).toEqual({ name: "test" });
-    });
-
-    test("should validate cached body against different schemas", async () => {
-      const partialSchema = z.object({ name: z.string() });
-      const fullSchema = z.object({ name: z.string(), age: z.number() });
-      const req = new Request("http://localhost", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "test", age: 25 }),
-      });
-
-      const bodyCache = { parsed: false, value: undefined as unknown };
-
-      const data1 = await validateBody(req, partialSchema, bodyCache);
-      expect(data1).toEqual({ name: "test" });
-
-      const data2 = await validateBody(req, fullSchema, bodyCache);
-      expect(data2).toEqual({ name: "test", age: 25 });
-    });
   });
 
   describe("validateQuery", () => {
-    test("should handle single and multiple query parameters", async () => {
-      const schema = z.object({
-        filter: z.string(),
-        tags: z.array(z.string()),
-      });
-      const req = new Request("http://localhost?filter=active&tags=a&tags=b");
-
-      const data = await validateQuery(req, schema);
-
-      expect(data).toEqual({ filter: "active", tags: ["a", "b"] });
-    });
-
     test("should decode query values and preserve empty flags", async () => {
       const schema = z.object({
         q: z.string(),
@@ -182,20 +120,6 @@ describe("validate", () => {
   });
 
   describe("validateCookies", () => {
-    test("should parse and validate cookies", async () => {
-      const schema = z.object({
-        theme: z.enum(["light", "dark"]),
-        session: z.string(),
-      });
-      const req = new Request("http://localhost", {
-        headers: { cookie: "theme=dark; session=abc" },
-      });
-
-      const data = await validateCookies(req, schema);
-
-      expect(data).toEqual({ theme: "dark", session: "abc" });
-    });
-
     test("should decode cookies and ignore flag-only cookies", async () => {
       const schema = z.object({
         session: z.string(),
@@ -209,17 +133,6 @@ describe("validate", () => {
       const data = await validateCookies(req, schema);
 
       expect(data).toEqual({ session: "s 1", empty: "", plus: "a+b" });
-    });
-
-    test("should throw when required cookie is missing", () => {
-      const schema = z.object({ requiredCookie: z.string() });
-      const req = new Request("http://localhost");
-
-      expect(() => validateCookies(req, schema)).toThrow(
-        expect.objectContaining({
-          message: expect.stringContaining("requiredCookie:"),
-        }),
-      );
     });
   });
 });

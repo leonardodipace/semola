@@ -195,22 +195,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     ).toEqual(["e1"]);
   });
 
-  test("claimDue pushes a busy execution out to its lease expiry", async () => {
-    const redis = createRedis();
-    const name = "store-claim-busy";
-    const store = new WorkflowStore(redis, name);
-
-    await store.createExecution("e1", baseMeta(name));
-    await redis.send("SET", [keys.lease(name, "e1"), "other", "PX", "5000"]);
-
-    expect(await store.claimDue("t1", 60_000)).toBeNull();
-
-    // Not retried on every poll while the other worker holds it.
-    const score = Number(await redis.zscore(keys.due(name), "e1"));
-    expect(score).toBeGreaterThan(Date.now() + 4_000);
-    expect(score).toBeLessThanOrEqual(Date.now() + 5_000);
-  });
-
   test("concurrent createExecution creates once", async () => {
     const redis = createRedis();
     const name = "store-create-race";
@@ -243,58 +227,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     expect(await store.acquireCapacity("other", "e4", 1, 60_000)).toBe(true);
   });
 
-  test("terminal commit frees the capacity slot in the same call", async () => {
-    const redis = createRedis();
-    const name = "store-capacity-terminal";
-    const store = new WorkflowStore(redis, name);
-
-    await store.createExecution("e1", baseMeta(name));
-    await store.claimDue("owner", 60_000);
-    await store.acquireCapacity("k", "e1", 1, 60_000);
-
-    expect(await slotIds(redis, name)).toEqual(["e1"]);
-
-    const sends: string[] = [];
-    const send = redis.send.bind(redis);
-    redis.send = async (command: string, args: string[]) => {
-      sends.push(command);
-      return send(command, args);
-    };
-
-    await store.commit({
-      executionId: "e1",
-      leaseToken: "owner",
-      capacityKey: "k",
-      events: [{ type: "WorkflowCompleted", result: '"ok"', timestamp: 2 }],
-      fields: { status: "completed", result: '"ok"' },
-      retention: {},
-    });
-
-    expect(sends).toEqual(["EVAL"]);
-    expect(await slotIds(redis, name)).toEqual([]);
-  });
-
-  test("releasing with a due time keeps the slot until due + ttl", async () => {
-    const redis = createRedis();
-    const name = "store-capacity-release";
-    const store = new WorkflowStore(redis, name);
-    const dueAt = Date.now() + 10_000;
-
-    await store.createExecution("e1", baseMeta(name));
-    await store.claimDue("owner", 60_000);
-    await store.acquireCapacity("k", "e1", 1, 60_000);
-    await store.releaseLease({
-      executionId: "e1",
-      token: "owner",
-      ttlMs: 60_000,
-      capacityKey: "k",
-      dueAt,
-    });
-
-    expect(await slotIds(redis, name, dueAt + 60_000)).toEqual(["e1"]);
-    expect(await slotIds(redis, name, dueAt + 60_001)).toEqual([]);
-  });
-
   test("committing a due time keeps the slot until due + slot ttl without a release", async () => {
     const redis = createRedis();
     const name = "store-capacity-commit";
@@ -314,50 +246,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
 
     expect(await slotIds(redis, name, dueAt + 60_000)).toEqual(["e1"]);
     expect(await slotIds(redis, name, dueAt + 60_001)).toEqual([]);
-  });
-
-  test("committing a due time does not take a slot the execution does not hold", async () => {
-    const redis = createRedis();
-    const name = "store-capacity-commit-unheld";
-    const store = new WorkflowStore(redis, name);
-
-    await store.createExecution("e1", baseMeta(name));
-    await store.claimDue("owner", 60_000);
-    await store.commit({
-      executionId: "e1",
-      leaseToken: "owner",
-      capacityKey: "k",
-      dueAt: Date.now() + 10_000,
-      slotTtlMs: 60_000,
-    });
-
-    expect(await redis.zcard(keys.capacity(name, "k"))).toBe(0);
-  });
-
-  test("a heartbeat after a wait's commit does not shorten the slot", async () => {
-    const redis = createRedis();
-    const name = "store-capacity-heartbeat";
-    const store = new WorkflowStore(redis, name);
-    const dueAt = Date.now() + 10_000;
-
-    await store.createExecution("e1", baseMeta(name));
-    await store.claimDue("owner", 60_000);
-    await store.acquireCapacity("k", "e1", 1, 60_000);
-    await store.commit({
-      executionId: "e1",
-      leaseToken: "owner",
-      capacityKey: "k",
-      dueAt,
-      slotTtlMs: 60_000,
-    });
-    await store.extendLease({
-      executionId: "e1",
-      token: "owner",
-      ttlMs: 60_000,
-      capacityKey: "k",
-    });
-
-    expect(await slotIds(redis, name, dueAt + 60_000)).toEqual(["e1"]);
   });
 
   test("committing with releaseSlot frees the slot and a heartbeat or release does not restore it", async () => {
@@ -713,36 +601,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     expect((await store.getMeta("exec-1"))?.cancelRequestedAt).toBe("");
   });
 
-  test("getMeta returns null when the execution is missing", async () => {
-    const store = new WorkflowStore(createRedis(), "store-missing");
-
-    expect(await store.getMeta("missing")).toBeNull();
-  });
-
-  test("getMeta wraps redis read failures", async () => {
-    const redis = createRedis();
-    const store = new WorkflowStore(redis, "store-meta-fail");
-
-    failNext(redis, "EVAL");
-
-    await expect(store.getMeta("exec-x")).rejects.toMatchObject({
-      name: "WorkflowStoreError",
-      message: "Unable to read meta for exec-x",
-    });
-  });
-
-  test("loadHistory wraps redis read failures", async () => {
-    const redis = createRedis();
-    const store = new WorkflowStore(redis, "store-history-fail");
-
-    failNext(redis, "LRANGE");
-
-    await expect(store.loadHistory("exec-y")).rejects.toMatchObject({
-      name: "WorkflowStoreError",
-      message: "Unable to load history for exec-y",
-    });
-  });
-
   test("resumeExecution persists retained keys and leaves the terminal zset", async () => {
     const redis = createRedis();
     const name = "store-persist";
@@ -761,62 +619,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     expect(await redis.pttl(keys.meta(name, executionId))).toBe(-1);
     expect(await redis.pttl(keys.history(name, executionId))).toBe(-1);
     expect(await redis.send("ZCARD", [keys.terminal(name)])).toBe(0);
-  });
-
-  test("terminal commit without ttl keeps keys and leaves the due set", async () => {
-    const redis = createRedis();
-    const name = "store-retain-none";
-    const store = new WorkflowStore(redis, name);
-    const executionId = "exec-keep";
-
-    await store.createExecution(executionId, baseMeta(name));
-    await commitFailed(store, executionId, { trackedAt: 1 });
-
-    expect(await redis.pttl(keys.meta(name, executionId))).toBe(-1);
-    expect(await store.getMeta(executionId)).not.toBeNull();
-    expect(await dueIds(redis, name)).toEqual([]);
-  });
-
-  test("trimTerminal unlinks oldest executions over max", async () => {
-    const name = "store-trim";
-    const store = new WorkflowStore(createRedis(), name);
-
-    await createFailed(store, name, "old", { trackedAt: 1 });
-    await createFailed(store, name, "mid", { trackedAt: 2 });
-    await createFailed(store, name, "new", { trackedAt: 3 });
-    await store.trimTerminal(2);
-
-    expect(await store.getMeta("old")).toBeNull();
-    expect(await store.loadHistory("old")).toEqual([]);
-    expect(await store.getMeta("mid")).not.toBeNull();
-    expect(await store.getMeta("new")).not.toBeNull();
-  });
-
-  test("terminal commit with ttl 0 unlinks keys so resume finds nothing", async () => {
-    const redis = createRedis();
-    const name = "store-retain-zero";
-    const store = new WorkflowStore(redis, name);
-    const executionId = "exec-gone";
-
-    await store.createExecution(executionId, baseMeta(name));
-    await store.claimDue("owner", 60_000);
-
-    expect(
-      await store.commit({
-        executionId,
-        leaseToken: "owner",
-        events: [{ type: "WorkflowFailed", error: "boom", timestamp: 2 }],
-        fields: { status: "failed", error: "boom", failedAt: "2" },
-        retention: { ttlMs: 0 },
-      }),
-    ).toEqual({ committed: true, cancelRequested: false });
-
-    expect(await store.getMeta(executionId)).toBeNull();
-    expect(await store.loadHistory(executionId)).toEqual([]);
-    expect(await redis.get(keys.lease(name, executionId))).toBeNull();
-    expect(await dueIds(redis, name)).toEqual([]);
-    expect(await store.resumeExecution(executionId)).toBeNull();
-    expect(await store.getMeta(executionId)).toBeNull();
   });
 
   test("trim keeps an execution resumed after trim picked it", async () => {

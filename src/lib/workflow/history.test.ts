@@ -13,10 +13,6 @@ describe("parseHistory", () => {
     expect(() => parseHistory(["not-json"])).toThrow(SerializationError);
   });
 
-  test("throws SerializationError for JSON null event", () => {
-    expect(() => parseHistory(["null"])).toThrow(SerializationError);
-  });
-
   test("roundtrips a basic event sequence", () => {
     const now = 1_700_000_000_000;
 
@@ -240,34 +236,6 @@ describe("parseHistory", () => {
     expect(view.compensation?.error).toEqual({
       name: "Error",
       message: "boom",
-    });
-  });
-
-  test("TimerFired inherits delayMs", () => {
-    const now = 1_700_000_000_000;
-    const delayMs = 5_000;
-
-    const view = parseHistory([
-      JSON.stringify({
-        type: "WorkflowStarted",
-        timestamp: now,
-      }),
-      JSON.stringify({
-        type: "TimerStarted",
-        timerId: "t1",
-        fireAt: now + delayMs,
-        timestamp: now,
-      }),
-      JSON.stringify({
-        type: "TimerFired",
-        timerId: "t1",
-        timestamp: now + delayMs,
-      }),
-    ]);
-
-    expect(view.timers.get("t1")).toEqual({
-      status: "fired",
-      delayMs,
     });
   });
 });

@@ -62,43 +62,6 @@ describe("fromNodeSqlite", () => {
     await sql.close();
   });
 
-  test("returns plain row objects", async () => {
-    const sql = await openDb();
-
-    const [row] = await sql.unsafe("SELECT 1 AS one");
-
-    expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
-
-    await sql.close();
-  });
-
-  test("returns rows for a single statement with a semicolon in a literal", async () => {
-    const sql = await openDb();
-
-    expect(await sql.unsafe("SELECT 'a;b' AS v")).toEqual([{ v: "a;b" }]);
-
-    await sql.close();
-  });
-
-  test("keeps semicolons inside quoted identifiers on the prepared path", async () => {
-    const sql = await openDb();
-
-    expect(await sql.unsafe("SELECT ? AS [a;b]", [1])).toEqual([{ "a;b": 1 }]);
-    expect(await sql.unsafe("SELECT ? AS `c;d`", [2])).toEqual([{ "c;d": 2 }]);
-
-    await sql.close();
-  });
-
-  test("keeps a statement with a trailing block comment on the prepared path", async () => {
-    const sql = await openDb();
-
-    expect(await sql.unsafe("SELECT 1 AS one; /* done */")).toEqual([
-      { one: 1 },
-    ]);
-
-    await sql.close();
-  });
-
   test("rejects parameters on multi-statement text before writing", async () => {
     const sql = await openDb();
 

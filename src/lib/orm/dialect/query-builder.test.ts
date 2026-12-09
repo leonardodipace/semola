@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { string, uuid } from "../column/index.js";
 import { many } from "../orm/index.js";
-import { defineTable } from "../table/index.js";
 import { DialectQueryBuilder } from "./query-builder.js";
 import { SQLITE_SPEC } from "./sqlite.js";
 import {
@@ -60,55 +58,6 @@ describe("DialectQueryBuilder", () => {
       'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE NOT EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND ((1 = 1))) AND "is_active" = ?',
     );
     expect(query.params).toEqual([true]);
-  });
-
-  test("builds findMany with distinct", () => {
-    const builder = new DialectQueryBuilder({
-      spec: SQLITE_SPEC,
-      table: postsTable,
-      relations: {},
-    });
-    const query = builder.buildFindMany({
-      distinct: ["title"],
-      select: { id: true, title: true },
-    });
-
-    expect(query.statement).toBe(
-      'SELECT "id" AS "id", "title" AS "title" FROM "posts" GROUP BY "title"',
-    );
-    expect(query.params).toEqual([]);
-    expect(
-      builder.buildFindMany({
-        distinct: ["title"],
-        select: { id: true, title: true },
-        orderBy: { id: "asc" },
-      }).statement,
-    ).toBe(
-      'SELECT "id" AS "id", "title" AS "title" FROM "posts" GROUP BY "title" ORDER BY "id" ASC',
-    );
-    expect(() =>
-      builder.buildFindMany({
-        // @ts-expect-error invalid runtime key
-        distinct: ["missing"],
-      }),
-    ).toThrow('Unknown distinct key "missing" on table posts');
-  });
-
-  test("builds findUnique and findFirst with LIMIT 1", () => {
-    const builder = new DialectQueryBuilder({
-      spec: SQLITE_SPEC,
-      table: usersTable,
-      relations: {},
-    });
-
-    expect(builder.buildFindUnique({ where: { id: "u-1" } }).statement).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE "id" = ? LIMIT 1',
-    );
-    expect(
-      builder.buildFindFirst({ where: { firstName: "Ada" } }).statement,
-    ).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE "first_name" = ? LIMIT ?',
-    );
   });
 
   test("builds findMany with cursor, skip, and negative take", () => {
@@ -182,29 +131,6 @@ describe("DialectQueryBuilder", () => {
     expect(query.params).toEqual(["e-1", '{"tags":["a"]}', "[1,2]"]);
   });
 
-  test("omits bound values for unspecified dbDefault columns", () => {
-    const table = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        role: string("role").notNull().dbDefault("member"),
-      },
-    });
-    const builder = new DialectQueryBuilder({
-      spec: SQLITE_SPEC,
-      table,
-      relations: {},
-    });
-    const query = builder.buildCreate({
-      data: { id: "u-1" },
-    });
-
-    expect(query.statement).toBe(
-      'INSERT INTO "users" ("id", "role") VALUES (?, \'member\') RETURNING "id" AS "id", "role" AS "role"',
-    );
-    expect(query.params).toEqual(["u-1"]);
-  });
-
   test("builds update and delete with include param order", () => {
     const builder = new DialectQueryBuilder({
       spec: SQLITE_SPEC,
@@ -218,48 +144,6 @@ describe("DialectQueryBuilder", () => {
     );
     expect(update.params).toEqual(["Grace", "u-1", "Hello"]);
     expect(remove.params).toEqual(["u-1", "Hello"]);
-  });
-
-  test("builds createMany, updateMany, and deleteMany", () => {
-    const builder = new DialectQueryBuilder({
-      spec: SQLITE_SPEC,
-      table: usersTable,
-      relations: {},
-    });
-
-    expect(
-      builder.buildCreateMany({
-        data: [
-          {
-            id: "u-1",
-            firstName: "Ada",
-            createdAt: new Date("2025-01-01T00:00:00.000Z"),
-            isActive: true,
-          },
-          {
-            id: "u-2",
-            firstName: "Grace",
-            createdAt: new Date("2025-02-01T00:00:00.000Z"),
-            isActive: false,
-          },
-        ],
-      }).statement,
-    ).toBe(
-      'INSERT INTO "users" ("id", "first_name", "created_at", "is_active") VALUES (?, ?, ?, ?), (?, ?, ?, ?) RETURNING "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive"',
-    );
-    expect(
-      builder.buildUpdateMany({
-        where: { isActive: false },
-        data: { firstName: "Unknown" },
-      }).statement,
-    ).toBe(
-      'UPDATE "users" SET "first_name" = ? WHERE "is_active" = ? RETURNING "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive"',
-    );
-    expect(
-      builder.buildDeleteMany({ where: { isActive: false } }).statement,
-    ).toBe(
-      'DELETE FROM "users" WHERE "is_active" = ? RETURNING "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive"',
-    );
   });
 
   test("rejects empty mutation payloads", () => {

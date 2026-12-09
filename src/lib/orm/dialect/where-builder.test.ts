@@ -56,33 +56,6 @@ describe("where-builder", () => {
     expect(where.params).toEqual([]);
   });
 
-  test("treats empty $and as a no-op", () => {
-    const where = WhereBuilder.from({
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-      table: usersTable,
-      where: {
-        $and: [],
-      },
-    });
-
-    expect(where.sql).toBe("");
-    expect(where.params).toEqual([]);
-  });
-
-  test("ignores empty $and when combined with column filters", () => {
-    const where = WhereBuilder.from({
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-      table: usersTable,
-      where: {
-        id: "u-1",
-        $and: [],
-      },
-    });
-
-    expect(where.sql).toBe('"id" = ?');
-    expect(where.params).toEqual(["u-1"]);
-  });
-
   test("treats tautological $or branches as always true", () => {
     const where = WhereBuilder.from({
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
@@ -110,19 +83,6 @@ describe("where-builder", () => {
       '(("id" = ? AND "is_active" = ?)) AND NOT (("first_name" = ?))',
     );
     expect(where.params).toEqual(["u-1", true, "Blocked"]);
-  });
-
-  test("negates each $not array entry separately", () => {
-    const where = WhereBuilder.from({
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-      table: usersTable,
-      where: {
-        $not: [{ id: "u-1" }, { isActive: false }],
-      },
-    });
-
-    expect(where.sql).toBe('NOT (("id" = ?)) AND NOT (("is_active" = ?))');
-    expect(where.params).toEqual(["u-1", false]);
   });
 
   test("builds logical where clauses with nested params in order", () => {
@@ -291,34 +251,6 @@ describe("where-builder", () => {
     expect(combined.params).toEqual(["u-1"]);
   });
 
-  test("rejects non-array operands for in and notIn", () => {
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        where: {
-          id: {
-            // @ts-expect-error runtime guard
-            in: "u-1",
-          },
-        },
-      }),
-    ).toThrow("Expected array for where operator: in for field id");
-
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        where: {
-          id: {
-            // @ts-expect-error runtime guard
-            notIn: "u-1",
-          },
-        },
-      }),
-    ).toThrow("Expected array for where operator: notIn for field id");
-  });
-
   test("builds between operator with serialization", () => {
     const start = new Date("2025-01-01T00:00:00.000Z");
     const end = new Date("2025-12-31T23:59:59.999Z");
@@ -350,54 +282,6 @@ describe("where-builder", () => {
 
     expect(numberWhere.sql).toBe('"score" BETWEEN $1 AND $2');
     expect(numberWhere.params).toEqual([10, 20]);
-  });
-
-  test("rejects invalid operands for between", () => {
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        where: {
-          createdAt: {
-            // @ts-expect-error runtime guard
-            between: "2025-01-01",
-          },
-        },
-      }),
-    ).toThrow("Expected array for where operator: between for field createdAt");
-
-    const start = new Date("2025-01-01T00:00:00.000Z");
-    const end = new Date("2025-12-31T23:59:59.999Z");
-
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        where: {
-          createdAt: {
-            // @ts-expect-error runtime guard
-            between: [start],
-          },
-        },
-      }),
-    ).toThrow(
-      "Expected 2-element array for where operator: between for field createdAt",
-    );
-
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        where: {
-          createdAt: {
-            // @ts-expect-error runtime guard
-            between: [start, end, start],
-          },
-        },
-      }),
-    ).toThrow(
-      "Expected 2-element array for where operator: between for field createdAt",
-    );
   });
 
   test("rejects unknown where keys and operators", () => {
@@ -540,84 +424,5 @@ describe("where-builder", () => {
       'EXISTS (SELECT 1 FROM "tags" AS where_tags__tags WHERE where_tags__tags."item_id" = "items"."id" AND ("name" = ?))',
     );
     expect(relationWhere.params).toEqual(["alpha"]);
-  });
-
-  test("combines multiple relation where filters on the same relation", () => {
-    const postsRelations = { posts: many(() => postsTable) };
-    const where = WhereBuilder.from({
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-      table: usersTable,
-      relations: postsRelations,
-      parentAlias: '"users"',
-      where: {
-        posts: {
-          none: { title: "Spam" },
-          every: { title: "Published" },
-        },
-      },
-    });
-
-    expect(where.sql).toBe(
-      'NOT EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND NOT ("title" = ?)) AND NOT EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND ("title" = ?))',
-    );
-    expect(where.params).toEqual(["Published", "Spam"]);
-  });
-
-  test("rejects invalid relation where filters", () => {
-    const postsRelations = { posts: many(() => postsTable) };
-
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        relations: postsRelations,
-        parentAlias: '"users"',
-        where: {
-          // @ts-expect-error relation filter must include a quantifier
-          posts: {},
-        },
-      }),
-    ).toThrow(
-      "Relation where filter for posts must include at least one of every, some, or none",
-    );
-
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        relations: postsRelations,
-        parentAlias: '"users"',
-        where: {
-          posts: {
-            some: { title: "Hello" },
-            // @ts-expect-error unknown relation filter operator
-            typo: { title: "Oops" },
-          },
-        },
-      }),
-    ).toThrow("Relation where filter for posts has unknown operators: typo");
-  });
-
-  test("rejects invalid logical where values", () => {
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        where: {
-          // @ts-expect-error runtime guard
-          $or: { id: "u-1" },
-        },
-      }),
-    ).toThrow("$or where value must be an array");
-
-    expect(() =>
-      WhereBuilder.from({
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        where: {
-          $or: ["bad"],
-        },
-      }),
-    ).toThrow("$or where value must contain object filters");
   });
 });

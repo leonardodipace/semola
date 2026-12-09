@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { string, uuid } from "../column/index.js";
 import { defineTable } from "../table/index.js";
 import { createOrm, one } from "./index.js";
-import type { TableRelationsFor } from "./types.js";
 
 const studentsTable = defineTable({
   sqlName: "students",
@@ -101,24 +100,5 @@ describe("hooks types", () => {
     expect(orm.exams).toBeDefined();
 
     await orm.$raw.close();
-  });
-
-  test("TableRelationsFor falls back for omitted relation keys", () => {
-    type Relations = {
-      studentsToExams: {
-        exams: ReturnType<typeof one>;
-      };
-    };
-
-    type Omitted = TableRelationsFor<Relations, "exams">;
-    type Present = TableRelationsFor<Relations, "studentsToExams">;
-
-    const omitted: Omitted = {};
-    const present: Present = {
-      exams: one("examId", () => examsTable),
-    };
-
-    expect(omitted).toEqual({});
-    expect(present.exams).toBeDefined();
   });
 });

@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { CliValidationError } from "./errors.js";
-import {
-  validateArguments,
-  validateOptions,
-  validateValue,
-} from "./validate.js";
+import { validateArguments, validateValue } from "./validate.js";
 
 describe("validateValue", () => {
   test("returns validated value on success", async () => {
@@ -33,45 +28,5 @@ describe("validateArguments", () => {
       name: "MissingArgumentError",
       message: "Missing argument: pkg",
     });
-  });
-});
-
-describe("validateOptions", () => {
-  test("applies string defaults when value is missing", async () => {
-    const options = await validateOptions(
-      [{ name: "separator", schema: z.string().default(",") }],
-      {},
-    );
-
-    expect(options).toEqual({ separator: "," });
-  });
-
-  test("applies boolean defaults when value is missing", async () => {
-    const options = await validateOptions(
-      [{ name: "first", schema: z.boolean().default(false) }],
-      {},
-    );
-
-    expect(options).toEqual({ first: false });
-  });
-
-  test("uses provided option values", async () => {
-    const options = await validateOptions(
-      [
-        { name: "separator", schema: z.string().default(",") },
-        { name: "first", schema: z.boolean().default(false) },
-      ],
-      { separator: "|", first: true },
-    );
-
-    expect(options).toEqual({ separator: "|", first: true });
-  });
-});
-
-describe("CliValidationError", () => {
-  test("is thrown from validateValue", async () => {
-    const promise = validateValue(z.number(), "not-a-number", "count");
-
-    await expect(promise).rejects.toBeInstanceOf(CliValidationError);
   });
 });

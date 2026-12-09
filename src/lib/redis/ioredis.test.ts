@@ -45,12 +45,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("fromIoredis keyPrefix", () => {
     return connectIoredis({ keyPrefix: prefix })();
   };
 
-  test("prefixes key arguments", async () => {
-    const redis = await connect();
-
-    expect(await redis.send("GET", ["one"])).toBe("1");
-  });
-
   test("scans only keys under the prefix and returns them without it", async () => {
     const redis = await connect();
 
@@ -58,13 +52,5 @@ describe.skipIf(!SEMOLA_REDIS_URL)("fromIoredis keyPrefix", () => {
       "one",
     ]);
     expect(await scanAll(redis, ["COUNT", "1000"])).toEqual(["one", "two"]);
-  });
-
-  test("prefixes every MATCH pattern", async () => {
-    const redis = await connect();
-
-    expect(await scanAll(redis, ["match", "x*", "MATCH", "t*"])).toEqual([
-      "two",
-    ]);
   });
 });

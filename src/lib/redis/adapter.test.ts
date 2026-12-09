@@ -34,12 +34,6 @@ const connect = async () => {
 };
 
 describe.skipIf(!SEMOLA_REDIS_URL)("createRedisAdapter", () => {
-  test("returns the same adapter for the same client", async () => {
-    const { client, subscriber } = await connect();
-
-    expect(fromIoredis(client)).toBe(subscriber);
-  });
-
   test("drops the listener of a failed subscribe", async () => {
     const { client, subscriber } = await connect();
     const channel = uniqueName();

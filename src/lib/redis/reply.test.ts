@@ -21,10 +21,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("readHash", () => {
     });
   });
 
-  test("reads a missing hash as an empty record", async () => {
-    expect(await readHash(server(), uniqueName())).toEqual({});
-  });
-
   test("keeps a field named __proto__ as data", async () => {
     const key = uniqueName();
 

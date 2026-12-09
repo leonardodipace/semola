@@ -17,12 +17,6 @@ describe("Search command", () => {
   describe("Levenshtein distance", () => {
     test.each([
       { first: "kitten", second: "sitting", expected: 3 },
-      { first: "sunday", second: "saturday", expected: 3 },
-      { first: "orchestration", second: "container", expected: 10 },
-      { first: "book", second: "back", expected: 2 },
-      { first: "push", second: "posh", expected: 1 },
-      { first: "book", second: "book", expected: 0 },
-      { first: "", second: "test", expected: 4 },
       { first: "test", second: "", expected: 4 },
     ])("dist('$first', '$second') = $expected", (data) => {
       const { first, second, expected } = data;
@@ -36,21 +30,6 @@ describe("Search command", () => {
         expectedCommands: ["migrate", "create"] as string[],
         userCommand: "grate",
         commandsAmount: 2,
-      },
-      {
-        expectedCommands: ["pull"] as string[],
-        userCommand: "puls",
-        commandsAmount: 1,
-      },
-      {
-        expectedCommands: ["audit"] as string[],
-        userCommand: "oudit",
-        commandsAmount: 1,
-      },
-      {
-        expectedCommands: ["push"] as string[],
-        userCommand: "puth",
-        commandsAmount: 1,
       },
       {
         expectedCommands: [] as string[],

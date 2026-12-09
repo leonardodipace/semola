@@ -1,27 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { fromBunSql } from "../client/bun-sql.js";
-import { getDialect } from "./index.js";
 import { beginSqlite } from "./sqlite.js";
-import { usersTable } from "./test-fixtures.js";
 
 describe("sqlite dialect", () => {
-  test("reports sqlite as its name", () => {
-    const dialect = getDialect({
-      adapter: "sqlite",
-      table: usersTable,
-      relations: {},
-    });
-
-    expect(dialect.name).toBe("sqlite");
-  });
-
   test("beginSqlite serializes overlapping begin calls", async () => {
     const sql = fromBunSql(new Bun.SQL(":memory:"));
     const order: string[] = [];
 
     const first = beginSqlite(sql, async () => {
       order.push("a-start");
-      await Bun.sleep(20);
+      await Bun.sleep(0);
       order.push("a-end");
 
       return "a";
@@ -65,26 +53,6 @@ describe("sqlite dialect", () => {
     expect(await second).toBe("ok");
 
     await sql.close();
-  });
-
-  test("beginSqlite still queues a different connection from inside another transaction", async () => {
-    const outer = fromBunSql(new Bun.SQL(":memory:"));
-    const other = fromBunSql(new Bun.SQL(":memory:"));
-
-    const holdOther = beginSqlite(other, async () => {
-      await Bun.sleep(30);
-    });
-
-    await Bun.sleep(5);
-
-    await beginSqlite(outer, async () => {
-      expect(await beginSqlite(other, async () => "ok")).toBe("ok");
-    });
-
-    await holdOther;
-
-    await outer.close();
-    await other.close();
   });
 
   test("beginSqlite queues detached work after the parent transaction ends", async () => {

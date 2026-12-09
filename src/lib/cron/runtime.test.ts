@@ -1,16 +1,17 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "bun:test";
 import { join } from "node:path";
 
-// Runs the built module under real Node, not Bun's emulation of it.
+// Runs in a child process: the test runner fails any test that leaves an
+// unhandled rejection, and only a real process can show whether it exits.
 const CHECK_SCRIPT = `
-import { Cron } from "./index.js";
+import { Cron } from ${JSON.stringify(join(import.meta.dir, "index.ts"))};
 
-// Run the clock fast so minute boundaries pass within a second of real time.
-const realNow = Date.now.bind(Date);
-const start = realNow();
-Date.now = () => start + (realNow() - start) * 200;
+// Tick every millisecond and move the clock a second per read, so minute
+// boundaries pass within milliseconds of real time.
+const realSetInterval = setInterval;
+globalThis.setInterval = (callback) => realSetInterval(callback, 1);
+let now = Date.UTC(2026, 0, 1, 0, 0, 30);
+Date.now = () => (now += 1000);
 
 const errors = [];
 process.on("unhandledRejection", (error) => errors.push(String(error)));
@@ -40,47 +41,22 @@ const job = new Cron({
 job.run();
 `;
 
-const node = Bun.which("node");
-
-let dir = "";
-
-beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), "semola-cron-"));
-
-  await Bun.build({
-    entrypoints: [join(import.meta.dir, "index.ts")],
-    outdir: dir,
-    target: "node",
+test("should fire, surface any handler rejection and let the process exit after unref", async () => {
+  const proc = Bun.spawn([process.execPath, "-e", CHECK_SCRIPT], {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 5_000,
   });
+  const [stdout, stderr, code] = await Promise.all([
+    proc.stdout.text(),
+    proc.stderr.text(),
+    proc.exited,
+  ]);
 
-  writeFileSync(join(dir, "check.mjs"), CHECK_SCRIPT);
+  expect(stderr).toBe("");
+  expect(code).toBe(0);
+  expect(JSON.parse(stdout)).toEqual({
+    calls: 3,
+    errors: ["Error: boom", "undefined"],
+  });
 });
-
-afterAll(() => {
-  rmSync(dir, { recursive: true, force: true });
-});
-
-test.skipIf(!node)(
-  "should fire, surface any handler rejection and let Node exit after unref",
-  async () => {
-    const proc = Bun.spawn([node ?? "", "check.mjs"], {
-      cwd: dir,
-      stdout: "pipe",
-      stderr: "pipe",
-      timeout: 10_000,
-    });
-    const [stdout, stderr, code] = await Promise.all([
-      proc.stdout.text(),
-      proc.stderr.text(),
-      proc.exited,
-    ]);
-
-    expect(stderr).toBe("");
-    expect(code).toBe(0);
-    expect(JSON.parse(stdout)).toEqual({
-      calls: 3,
-      errors: ["Error: boom", "undefined"],
-    });
-  },
-  20_000,
-);
