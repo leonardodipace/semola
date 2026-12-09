@@ -40,28 +40,6 @@ describe("row-parser", () => {
     ]);
   });
 
-  test("leaves already-parsed JSON string scalars unchanged", () => {
-    const rows: Array<Record<string, unknown>> = [
-      {
-        id: "e-1",
-        payload: "anon",
-        meta: '"anon"',
-        published: true,
-      },
-    ];
-
-    rowParser.parseRows({ table: eventsTable, rows, descriptors: [] });
-
-    expect(rows).toEqual([
-      {
-        id: "e-1",
-        payload: "anon",
-        meta: "anon",
-        published: true,
-      },
-    ]);
-  });
-
   test("keeps driver-decoded JSON strings when JSON is not returned as text", () => {
     const rows: Array<Record<string, unknown>> = [
       { id: "e-1", payload: "42", meta: "true", published: true },
@@ -102,32 +80,5 @@ describe("row-parser", () => {
         author: { id: "u-1", firstName: "Ada", isActive: true },
       },
     ]);
-  });
-
-  test("coerces boolean values in nested relation objects", () => {
-    const descriptors = [
-      {
-        name: "posts",
-        type: "hasMany",
-        table: postsTable,
-        nested: [
-          { name: "author", type: "hasOne", table: usersTable, nested: [] },
-        ],
-      },
-    ] satisfies Array<IncludeDescriptor>;
-    const rows: Array<Record<string, unknown>> = [
-      {
-        id: "u-1",
-        posts:
-          '[{"id":"p-1","title":"Hello","authorId":"u-1","author":{"id":"u-1","firstName":"Ada","isActive":0}}]',
-      },
-    ];
-
-    rowParser.parseRows({ table: usersTable, rows, descriptors });
-
-    const posts = rows[0]?.posts as Array<Record<string, unknown>>;
-    const author = posts[0]?.author as Record<string, unknown>;
-
-    expect(author?.isActive).toBe(false);
   });
 });

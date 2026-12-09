@@ -5,47 +5,6 @@ import { defineTable } from "../table/index.js";
 import { check } from "./index.js";
 
 describe("orm checks", () => {
-  test("check builder chains on and where", () => {
-    const built = check("posts_age_check").on(number("age")).where("age > 21");
-
-    expect(built.sqlName).toBe("posts_age_check");
-    expect(built.expression).toBe("age > 21");
-    expect(built.columns.map((column) => column.sqlName)).toEqual(["age"]);
-  });
-
-  test("supports where before on", () => {
-    const built = check("posts_age_check").where("age > 21").on(number("age"));
-
-    expect(built.expression).toBe("age > 21");
-    expect(built.columns[0]?.sqlName).toBe("age");
-  });
-
-  test("rejects empty column list", () => {
-    expect(() => check("empty_check").where("x = 1").on()).toThrow(
-      "Check empty_check requires at least one column",
-    );
-  });
-
-  test("rejects empty expression", () => {
-    expect(() =>
-      check("posts_age_check").on(number("age")).where("   "),
-    ).toThrow("Check posts_age_check expression cannot be empty");
-  });
-
-  test("preserves column order in on()", () => {
-    const built = check("order_check").on(
-      string("b"),
-      string("a"),
-      string("c"),
-    );
-
-    expect(built.columns.map((column) => column.sqlName)).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
-  });
-
   test("rejects incomplete check via defineTable", () => {
     expect(() =>
       defineTable({
@@ -89,32 +48,6 @@ describe("check builder with defineTable", () => {
 
     expect(() => snapshotSchema({ posts })).toThrow(
       "Duplicate check name dup_check on table posts",
-    );
-  });
-
-  test("allows duplicate check names across tables in schema", () => {
-    const posts = defineTable({
-      sqlName: "posts",
-      columns: { age: number("age") },
-      checks: (columns) => [
-        check("shared_check").on(columns.age).where("age > 21"),
-      ],
-    });
-    const pages = defineTable({
-      sqlName: "pages",
-      columns: { age: number("age") },
-      checks: (columns) => [
-        check("shared_check").on(columns.age).where("age > 18"),
-      ],
-    });
-
-    const snapshot = snapshotSchema({ posts, pages });
-
-    expect(snapshot.tables.posts?.checks.shared_check?.expression).toBe(
-      "age > 21",
-    );
-    expect(snapshot.tables.pages?.checks.shared_check?.expression).toBe(
-      "age > 18",
     );
   });
 

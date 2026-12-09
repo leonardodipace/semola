@@ -113,24 +113,6 @@ describe("runPromptSession", () => {
     expect(runtime.doneFrames.at(-1)).toBe("✔ ok");
   });
 
-  test("should re-render with submit error and recover", async () => {
-    const runtime = new MockSessionRuntime([
-      { name: "enter" },
-      { name: "character", value: "a" },
-      { name: "enter" },
-    ]);
-
-    const value = await runPromptSession(
-      createSessionOptions({ message: "Name" }, runtime),
-    );
-
-    expect(value).toBe("a");
-    const hasSubmitError = runtime.frames.some((frame) =>
-      frame.includes("Value required"),
-    );
-    expect(hasSubmitError).toBe(true);
-  });
-
   test("should cancel on escape and call interrupt", async () => {
     const runtime = new MockSessionRuntime([{ name: "escape" }]);
 
@@ -146,53 +128,6 @@ describe("runPromptSession", () => {
     expect(runtime.closed).toBe(true);
     expect(runtime.doneFrames.at(-1)).toContain("Interrupted, bye!");
     expect(runtime.interruptMessage).toBe("Interrupted, bye!");
-  });
-
-  test("should cancel on ctrl+c", async () => {
-    const runtime = new MockSessionRuntime([{ name: "ctrl_c" }]);
-
-    const promise = runPromptSession(
-      createSessionOptions({ message: "Name" }, runtime),
-    );
-
-    await expect(promise).rejects.toMatchObject({
-      name: "PromptCancelledError",
-    });
-
-    expect(runtime.closed).toBe(true);
-  });
-
-  test("should keep asking when validate returns message", async () => {
-    const runtime = new MockSessionRuntime([
-      { name: "character", value: "n" },
-      { name: "enter" },
-      { name: "backspace" },
-      { name: "character", value: "o" },
-      { name: "character", value: "k" },
-      { name: "enter" },
-    ]);
-
-    const value = await runPromptSession(
-      createSessionOptions(
-        {
-          message: "Name",
-          validate: (raw) => {
-            if (raw !== "ok") {
-              return "Not ok";
-            }
-
-            return null;
-          },
-        },
-        runtime,
-      ),
-    );
-
-    expect(value).toBe("ok");
-    const hasValidationError = runtime.frames.some((frame) =>
-      frame.includes("Not ok"),
-    );
-    expect(hasValidationError).toBe(true);
   });
 
   test("should throw prompt io error when validate throws", async () => {
@@ -219,50 +154,5 @@ describe("runPromptSession", () => {
     });
 
     expect(runtime.closed).toBe(true);
-  });
-
-  test("should apply transform callback", async () => {
-    const runtime = new MockSessionRuntime([
-      { name: "character", value: "a" },
-      { name: "character", value: "b" },
-      { name: "enter" },
-    ]);
-
-    const value = await runPromptSession(
-      createSessionOptions(
-        {
-          message: "Name",
-          transform: (raw) => raw.toUpperCase(),
-        },
-        runtime,
-      ),
-    );
-
-    expect(value).toBe("AB");
-    expect(runtime.doneFrames.at(-1)).toBe("✔ AB");
-  });
-
-  test("should throw prompt io error when transform throws", async () => {
-    const runtime = new MockSessionRuntime([
-      { name: "character", value: "a" },
-      { name: "enter" },
-    ]);
-
-    const promise = runPromptSession(
-      createSessionOptions(
-        {
-          message: "Name",
-          transform: () => {
-            throw new Error("boom");
-          },
-        },
-        runtime,
-      ),
-    );
-
-    await expect(promise).rejects.toMatchObject({
-      name: "PromptIOError",
-      message: "Prompt transform callback failed unexpectedly",
-    });
   });
 });

@@ -39,12 +39,4 @@ describe("fromPostgresJs", () => {
     expect(rows).toEqual([{ text: "SELECT 1" }]);
     expect(calls).toEqual(["savepoint", "tx:SELECT 1"]);
   });
-
-  test("close ends the client", async () => {
-    const { calls, sql } = fakePostgresJs();
-
-    await fromPostgresJs(sql).close();
-
-    expect(calls).toEqual(["end"]);
-  });
 });

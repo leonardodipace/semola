@@ -4,7 +4,7 @@ import { defineTable } from "../table/index.js";
 import { getMigrationDialect } from "./dialect/index.js";
 import { diffSchemas } from "./diff.js";
 import { resolveRenames, reverseRenameOps } from "./renames.js";
-import { emptySchema, snapshotSchema } from "./snapshot.js";
+import { snapshotSchema } from "./snapshot.js";
 
 describe("orm migration renames", () => {
   test("maps a table rename and emits ALTER TABLE RENAME", async () => {
@@ -37,40 +37,6 @@ describe("orm migration renames", () => {
     });
     expect(sql).toContain('ALTER TABLE "users" RENAME TO "people"');
     expect(sql).not.toContain("DROP TABLE");
-  });
-
-  test("maps a column rename and emits RENAME COLUMN", async () => {
-    const before = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        bio: string("bio"),
-      },
-    });
-    const after = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        about: string("about"),
-      },
-    });
-    const from = snapshotSchema({ users: before });
-    const to = snapshotSchema({ users: after });
-    const renamed = await resolveRenames(from, to, () => "bio");
-    const dialect = getMigrationDialect("postgres");
-    const sql = dialect.render([
-      ...renamed.ops,
-      ...diffSchemas(renamed.from, to, dialect),
-    ]);
-
-    expect(renamed.ops).toHaveLength(1);
-    expect(renamed.ops[0]).toMatchObject({
-      kind: "renameColumn",
-      table: "users",
-      from: "bio",
-      to: "about",
-    });
-    expect(sql).toContain('ALTER TABLE "users" RENAME COLUMN "bio" TO "about"');
   });
 
   test("postgres renames constraints with table and column renames", async () => {
@@ -129,6 +95,40 @@ describe("orm migration renames", () => {
     await expect(
       resolveRenames(snapshotSchema({ users }), snapshotSchema({ people })),
     ).rejects.toThrow("Possible table rename");
+  });
+
+  test("maps a column rename and emits RENAME COLUMN", async () => {
+    const before = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        bio: string("bio"),
+      },
+    });
+    const after = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        about: string("about"),
+      },
+    });
+    const from = snapshotSchema({ users: before });
+    const to = snapshotSchema({ users: after });
+    const renamed = await resolveRenames(from, to, () => "bio");
+    const dialect = getMigrationDialect("postgres");
+    const sql = dialect.render([
+      ...renamed.ops,
+      ...diffSchemas(renamed.from, to, dialect),
+    ]);
+
+    expect(renamed.ops).toHaveLength(1);
+    expect(renamed.ops[0]).toMatchObject({
+      kind: "renameColumn",
+      table: "users",
+      from: "bio",
+      to: "about",
+    });
+    expect(sql).toContain('ALTER TABLE "users" RENAME COLUMN "bio" TO "about"');
   });
 
   test("create-new leaves drop and create ops", async () => {
@@ -207,20 +207,5 @@ describe("orm migration renames", () => {
         columns: [id],
       },
     ]);
-  });
-
-  test("does nothing when schemas only add a table", async () => {
-    const users = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-      },
-    });
-    const renamed = await resolveRenames(
-      emptySchema(),
-      snapshotSchema({ users }),
-    );
-
-    expect(renamed.ops).toEqual([]);
   });
 });

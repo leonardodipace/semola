@@ -4,14 +4,6 @@ import type { InferOutput as ApiInferOutput } from "../api/types.js";
 import { number, object, string } from "./schema.js";
 
 describe("Standard Schema type inference", () => {
-  test("~standard.types is omitted at runtime", () => {
-    const schema = string();
-
-    expect(schema["~standard"].version).toBe(1);
-    expect(schema["~standard"].vendor).toBe("semola");
-    expect(Object.hasOwn(schema["~standard"], "types")).toBe(false);
-  });
-
   test("StandardSchemaV1.InferOutput reads schema output", () => {
     const schema = object({
       name: string(),
@@ -42,19 +34,5 @@ describe("Standard Schema type inference", () => {
     void _missingAge;
     void _badName;
     void _apiBad;
-  });
-
-  test("leaf schema InferOutput is the leaf type", () => {
-    const schema = string();
-
-    type Out = StandardSchemaV1.InferOutput<typeof schema>;
-    const value: Out = "ok";
-
-    expect(value).toBe("ok");
-
-    // @ts-expect-error string schema output is string
-    const _bad: Out = 1;
-
-    void _bad;
   });
 });

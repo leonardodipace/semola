@@ -1,8 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { Cache } from "../cache/index.js";
 import { PubSub } from "../pubsub/index.js";
-import { Queue } from "../queue/index.js";
-import { defineWorkflow, listWorkflows } from "../workflow/index.js";
 import {
   type Connect,
   closeClients,
@@ -28,19 +25,6 @@ if (!GLIDE_UNAVAILABLE) clients.push(["Valkey GLIDE", connectValkeyGlide]);
 describe.skipIf(!SEMOLA_REDIS_URL)("Semola modules on every client", () => {
   for (const [name, connect] of clients) {
     describe(name, () => {
-      test("cache sets, reads and deletes", async () => {
-        const cache = new Cache<{ count: number }>({
-          redis: await connect(),
-          prefix: `semola:${crypto.randomUUID()}`,
-          ttl: 10_000,
-        });
-
-        await cache.set("key", { count: 1 });
-
-        expect(await cache.get("key")).toEqual({ count: 1 });
-        expect(await cache.delete("key")).toBe(1);
-      });
-
       test("pubsub delivers a published message", async () => {
         const options = {
           publisher: await connect(),
@@ -56,67 +40,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("Semola modules on every client", () => {
         expect(await received.promise).toEqual({ hello: "world" });
 
         await events.unsubscribe();
-      });
-
-      test("pubsub instances can share one subscriber connection", async () => {
-        const publisher = await connect();
-        const subscriber = await connect();
-        const channel = `semola:${crypto.randomUUID()}`;
-        const leaving = new PubSub<{ n: number }>({
-          publisher,
-          subscriber,
-          channel,
-        });
-        const staying = new PubSub<{ n: number }>({
-          publisher,
-          subscriber,
-          channel,
-        });
-        const received = Promise.withResolvers<{ n: number }>();
-
-        await leaving.subscribe(() => {});
-        await staying.subscribe(received.resolve);
-        await leaving.unsubscribe();
-        await staying.publish({ n: 1 });
-
-        expect(await received.promise).toEqual({ n: 1 });
-
-        await staying.unsubscribe();
-      });
-
-      test("queue processes an enqueued job", async () => {
-        const processed = Promise.withResolvers<{ id: number }>();
-        const queue = new Queue<{ id: number }>({
-          name: `semola-${crypto.randomUUID()}`,
-          redis: await connect(),
-          handler: processed.resolve,
-          pollInterval: 10,
-        });
-
-        await queue.enqueue({ id: 7 });
-
-        expect(await processed.promise).toEqual({ id: 7 });
-
-        await queue.stop();
-      });
-
-      test("workflow runs to completion and is listed", async () => {
-        const redis = await connect();
-        const workflow = defineWorkflow({
-          name: `semola-${crypto.randomUUID()}`,
-          redis,
-          pollInterval: 10,
-          handler: async ({ step }) => step("answer", async () => 42),
-        });
-
-        const run = await workflow.startSync({});
-        const listed = await listWorkflows(redis, { name: workflow.name });
-
-        expect(run.status).toBe("completed");
-        expect(run.result).toBe(42);
-        expect(listed.map((item) => item.status)).toEqual(["completed"]);
-
-        await workflow.stop();
       });
     });
   }

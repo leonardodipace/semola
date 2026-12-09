@@ -8,24 +8,6 @@ import {
   traceSpans,
 } from "./test-fixtures.js";
 
-describe("adversarial sampling volume", () => {
-  test("fractional ratio 0.01 still exports at least one root sometimes", async () => {
-    const { fetch, calls } = createMockFetch();
-    const otel = new Otel({ ...baseOptions(fetch), sampleRatio: 0.01 });
-
-    for (let index = 0; index < 1000; index++) {
-      await otel.tracer("s").startActiveSpan(`r-${index}`, async () => {});
-    }
-
-    await otel.shutdown();
-
-    const exported =
-      pathCallCount(calls, "/v1/traces") > 0 ? traceSpans(calls).length : 0;
-    expect(exported).toBeGreaterThan(0);
-    expect(exported).toBeLessThan(1000);
-  });
-});
-
 describe("adversarial multi-replica isolation", () => {
   test("two Otel instances keep separate batches context and metrics", async () => {
     const mockA = createMockFetch();

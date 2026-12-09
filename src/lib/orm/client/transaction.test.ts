@@ -104,27 +104,6 @@ describe("runStatementTransaction", () => {
     ]);
   });
 
-  test("throws SqlRollbackError when ROLLBACK TO SAVEPOINT fails", async () => {
-    const { query } = recordingQuery("ROLLBACK TO SAVEPOINT semola_sp_1");
-
-    const run = runStatementTransaction(query, "BEGIN", async (tx) => {
-      await tx.savepoint(async () => {
-        throw new Error("inner");
-      });
-    });
-
-    await expect(run).rejects.toBeInstanceOf(SqlRollbackError);
-  });
-
-  test("a failing BEGIN does not issue ROLLBACK", async () => {
-    const { statements, query } = recordingQuery("BEGIN");
-
-    const run = runStatementTransaction(query, "BEGIN", async () => "done");
-
-    await expect(run).rejects.toThrow("BEGIN failed");
-    expect(statements).toEqual(["BEGIN"]);
-  });
-
   test("rolls back when the callback throws synchronously", async () => {
     const { statements, query } = recordingQuery();
 

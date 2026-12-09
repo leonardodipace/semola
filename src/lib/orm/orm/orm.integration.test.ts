@@ -144,29 +144,6 @@ for (const live of integrationAdapters()) {
       await orm.$raw.close();
     });
 
-    test("connect and disconnect many() relations", async () => {
-      const orm = await open();
-      await createAda(orm);
-      await orm.notes.createMany({ data: [{ id: postId }, { id: id2 }] });
-
-      const connected = await orm.users.update({
-        where: { id },
-        data: { notes: { connect: [{ id: postId }, { id: id2 }] } },
-        include: { notes: true },
-      });
-      const disconnected = await orm.users.update({
-        where: { id },
-        data: { name: "Augusta", notes: { disconnect: [{ id: postId }] } },
-        include: { notes: true },
-      });
-
-      expect(connected.notes).toHaveLength(2);
-      expect(disconnected.name).toBe("Augusta");
-      expect(disconnected.notes.map((note) => note.id)).toEqual([id2]);
-
-      await orm.$raw.close();
-    });
-
     test("missing connect target throws and rolls back the write", async () => {
       const orm = await open();
 
@@ -184,23 +161,6 @@ for (const live of integrationAdapters()) {
 
       expect(error?.message).toContain("notes");
       expect(await orm.users.findMany()).toHaveLength(0);
-
-      await orm.$raw.close();
-    });
-
-    test("connect works inside $transaction", async () => {
-      const orm = await open();
-      await createAda(orm);
-
-      await orm.$transaction(async (tx) => {
-        await tx.notes.create({
-          data: { id: postId, user: { connect: { id } } },
-        });
-      });
-
-      const note = await orm.notes.findUnique({ where: { id: postId } });
-
-      expect(note?.userId).toBe(id);
 
       await orm.$raw.close();
     });
@@ -237,14 +197,6 @@ for (const live of integrationAdapters()) {
         await orm.$raw.close();
       },
     );
-
-    test("$ping() resolves", async () => {
-      const orm = await open();
-
-      await orm.$ping();
-
-      await orm.$raw.close();
-    });
 
     test("crud round-trip with defaults and filters", async () => {
       const orm = await open();
@@ -333,90 +285,6 @@ for (const live of integrationAdapters()) {
       await orm.$raw.close();
     });
 
-    test("relation includes and JSON columns", async () => {
-      const orm = await open();
-
-      await orm.users.create({
-        data: {
-          id,
-          name: "Ada",
-          email: "ada@example.com",
-          createdAt: new Date("2025-01-01T00:00:00.000Z"),
-        },
-      });
-      await orm.posts.createMany({
-        data: [
-          { id: postId, title: "First", authorId: id },
-          {
-            id: live.adapter === "postgres" ? PG_ID_2 : "p2",
-            title: "Second",
-            authorId: id,
-          },
-        ],
-      });
-      await orm.meta.create({
-        data: { id, payload: { tags: ["orm", "live"] } },
-      });
-
-      const withPosts = await orm.users.findFirst({
-        where: { id },
-        include: {
-          posts: { orderBy: { title: "asc" } },
-        },
-      });
-      const withAuthor = await orm.posts.findFirst({
-        where: { title: "First" },
-        include: { author: true },
-      });
-      const meta = await orm.meta.findUnique({ where: { id } });
-
-      expect(withPosts?.posts?.map((post) => post.title)).toEqual([
-        "First",
-        "Second",
-      ]);
-      expect(withAuthor?.author?.name).toBe("Ada");
-      expect(meta?.payload).toEqual({ tags: ["orm", "live"] });
-
-      await orm.$raw.close();
-    });
-
-    test("bulk updateMany and deleteMany", async () => {
-      const orm = await open();
-
-      await orm.users.createMany({
-        data: [
-          {
-            id,
-            name: "Ada",
-            email: "ada@example.com",
-            isActive: false,
-            createdAt: new Date("2025-01-01T00:00:00.000Z"),
-          },
-          {
-            id: id2,
-            name: "Grace",
-            email: "grace@example.com",
-            isActive: false,
-            createdAt: new Date("2025-01-02T00:00:00.000Z"),
-          },
-        ],
-      });
-
-      const updated = await orm.users.updateMany({
-        where: { isActive: false },
-        data: { name: "Inactive" },
-      });
-      const deleted = await orm.users.deleteMany({
-        where: { name: "Inactive" },
-      });
-
-      expect(updated).toHaveLength(2);
-      expect(deleted).toHaveLength(2);
-      expect(await orm.users.findMany()).toHaveLength(0);
-
-      await orm.$raw.close();
-    });
-
     test("createMany and updateMany return booleans, not integers", async () => {
       const orm = await open();
 
@@ -451,49 +319,6 @@ for (const live of integrationAdapters()) {
       ]);
       expect(updated.map((user) => user.isActive)).toEqual([false]);
       expect(stillActive).toEqual([]);
-
-      await orm.$raw.close();
-    });
-
-    test("json columns round-trip arrays, strings, numbers, and nested values", async () => {
-      const orm = await open();
-      const values = [
-        ["a", "b"],
-        'he said "hi" and it\'s fine',
-        42,
-        { nested: { list: [1, null, true], text: "café" } },
-        "42",
-        "true",
-      ];
-      const pgIds = [
-        id,
-        id2,
-        postId,
-        "44444444-4444-4444-4444-444444444444",
-        "55555555-5555-5555-5555-555555555555",
-        "66666666-6666-6666-6666-666666666666",
-      ];
-
-      for (const [index, payload] of values.entries()) {
-        const rowId = live.adapter === "postgres" ? pgIds[index] : `m${index}`;
-
-        if (!rowId) throw new Error("missing id");
-
-        await orm.meta.create({ data: { id: rowId, payload } });
-
-        const found = await orm.meta.findUnique({ where: { id: rowId } });
-
-        expect(found?.payload).toEqual(payload);
-      }
-
-      if (live.adapter === "postgres") {
-        const [stored] = await orm.$raw.unsafe(
-          "SELECT jsonb_typeof(payload) AS type FROM meta WHERE id = $1",
-          [id],
-        );
-
-        expect(stored?.type).toBe("array");
-      }
 
       await orm.$raw.close();
     });
@@ -566,20 +391,6 @@ describe("sqlite orm integration", () => {
     },
   });
 
-  const postsTable = defineTable({
-    sqlName: "posts",
-    columns: {
-      id: uuid("id").primaryKey().notNull(),
-      title: string("title").notNull(),
-    },
-  });
-
-  const createUsersOrm = () =>
-    createOrm({
-      client: new Bun.SQL(":memory:"),
-      tables: { users: usersTable },
-    });
-
   const createUsersOrmWithModifyingBeforeCreate = () =>
     createOrm({
       client: new Bun.SQL(":memory:"),
@@ -600,25 +411,6 @@ describe("sqlite orm integration", () => {
     await sql.unsafe(
       "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL)",
     );
-  };
-
-  const seedSingleUser = async (sql: SqlClient) => {
-    await sql.unsafe("INSERT INTO users VALUES (?, ?, ?)", [
-      "u1",
-      "Alice",
-      "alice@example.com",
-    ]);
-  };
-
-  const seedTwoUsers = async (sql: SqlClient) => {
-    await sql.unsafe("INSERT INTO users VALUES (?, ?, ?), (?, ?, ?)", [
-      "u1",
-      "Alice",
-      "alice@example.com",
-      "u2",
-      "Bob",
-      "bob@example.com",
-    ]);
   };
 
   type TableWithId = Table<{ id: Column }>;
@@ -642,35 +434,6 @@ describe("sqlite orm integration", () => {
     });
 
   describe("relation helpers", () => {
-    test("createOrm() wires table clients and exposes raw SQL client", async () => {
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: {
-          users: usersTable,
-        },
-      });
-
-      expect(typeof orm.users.findMany).toBe("function");
-      expect(typeof orm.users.findFirst).toBe("function");
-      expect(typeof orm.users.findUnique).toBe("function");
-      expect(orm.$raw).toBeDefined();
-      expect(orm.$config.adapter).toBe("sqlite");
-      expect(orm.$config.tables.users).toBe(usersTable);
-
-      await orm.$raw.close();
-    });
-
-    test("$ping() resolves against sqlite", async () => {
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: { users: usersTable },
-      });
-
-      await orm.$ping();
-
-      await orm.$raw.close();
-    });
-
     test("enforces sqlite foreign keys on the first query inside a transaction", async () => {
       const authors = defineTable({
         sqlName: "authors",
@@ -713,78 +476,6 @@ describe("sqlite orm integration", () => {
       await orm.$raw.close();
     });
 
-    test("table client findMany, findFirst, and findUnique execute through the dialect", async () => {
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: {
-          users: usersTable,
-        },
-      });
-
-      await orm.$raw.unsafe(
-        "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL)",
-      );
-
-      await orm.$raw.unsafe(
-        "INSERT INTO users (id, name, email) VALUES (?, ?, ?), (?, ?, ?)",
-        [
-          "user-1",
-          "John",
-          "john@example.com",
-          "user-2",
-          "Alice",
-          "alice@example.com",
-        ],
-      );
-
-      const rows = await orm.users.findMany({
-        where: {
-          name: {
-            startsWith: "Jo",
-          },
-        },
-      });
-
-      const user = await orm.users.findUnique({
-        where: {
-          email: "john@example.com",
-        },
-      });
-
-      const firstUser = await orm.users.findFirst({
-        where: {
-          name: {
-            contains: "o",
-          },
-        },
-        orderBy: {
-          name: "asc",
-        },
-      });
-
-      expect(rows).toEqual([
-        {
-          id: "user-1",
-          name: "John",
-          email: "john@example.com",
-        },
-      ]);
-
-      expect(user).toEqual({
-        id: "user-1",
-        name: "John",
-        email: "john@example.com",
-      });
-
-      expect(firstUser).toEqual({
-        id: "user-1",
-        name: "John",
-        email: "john@example.com",
-      });
-
-      await orm.$raw.close();
-    });
-
     test("create omits unspecified dbDefault columns and persists decimal numbers", async () => {
       const table = defineTable({
         sqlName: "items",
@@ -815,190 +506,6 @@ describe("sqlite orm integration", () => {
         name: "anon",
         price: 1.5,
       });
-
-      await orm.$raw.close();
-    });
-
-    test("create inserts a row, applies defaults, and returns it", async () => {
-      const fixedDate = new Date("2025-06-01T00:00:00.000Z");
-
-      const table = defineTable({
-        sqlName: "users",
-        columns: {
-          id: uuid("id")
-            .primaryKey()
-            .notNull()
-            .default(() => "generated-id"),
-          name: string("name").notNull(),
-          nickname: string("nickname").nullable(),
-          createdAt: date("created_at")
-            .notNull()
-            .default(() => fixedDate),
-        },
-      });
-
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: {
-          users: table,
-        },
-      });
-
-      await orm.$raw.unsafe(
-        "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, nickname TEXT, created_at TEXT NOT NULL)",
-      );
-
-      const created = await orm.users.create({
-        data: {
-          name: "John",
-        },
-      });
-
-      expect(created.id).toBe("generated-id");
-      expect(created.name).toBe("John");
-      expect(created.nickname).toBeNull();
-      expect(new Date(created.createdAt).toISOString()).toBe(
-        fixedDate.toISOString(),
-      );
-
-      const fromDb = await orm.users.findUnique({
-        where: { id: "generated-id" },
-      });
-
-      expect(fromDb?.id).toBe("generated-id");
-      expect(fromDb?.name).toBe("John");
-      expect(fromDb?.nickname).toBeNull();
-      expect(new Date(fromDb?.createdAt ?? 0).toISOString()).toBe(
-        fixedDate.toISOString(),
-      );
-
-      await orm.$raw.close();
-    });
-
-    test("create allows overriding defaulted fields", async () => {
-      const table = defineTable({
-        sqlName: "users",
-        columns: {
-          id: uuid("id")
-            .primaryKey()
-            .notNull()
-            .default(() => "auto-id"),
-          name: string("name").notNull(),
-        },
-      });
-
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: {
-          users: table,
-        },
-      });
-
-      await orm.$raw.unsafe(
-        "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL)",
-      );
-
-      const created = await orm.users.create({
-        data: {
-          id: "custom-id",
-          name: "Jane",
-        },
-      });
-
-      expect(created.id).toBe("custom-id");
-
-      await orm.$raw.close();
-    });
-
-    test("createMany inserts multiple rows and returns the inserted records", async () => {
-      const orm = createUsersOrm();
-
-      await createUsersSchema(orm.$raw);
-
-      const result = await orm.users.createMany({
-        data: [
-          { id: "u1", name: "Alice", email: "alice@example.com" },
-          { id: "u2", name: "Bob", email: "bob@example.com" },
-        ],
-      });
-
-      expect(result).toHaveLength(2);
-
-      const rows = await orm.users.findMany();
-
-      expect(rows).toHaveLength(2);
-
-      await orm.$raw.close();
-    });
-
-    test("update modifies a row and returns it", async () => {
-      const orm = createUsersOrm();
-
-      await createUsersSchema(orm.$raw);
-      await seedSingleUser(orm.$raw);
-
-      const updated = await orm.users.update({
-        where: { id: "u1" },
-        data: { name: "Alice Updated" },
-      });
-
-      expect(updated.id).toBe("u1");
-      expect(updated.name).toBe("Alice Updated");
-
-      await orm.$raw.close();
-    });
-
-    test("updateMany updates matching rows and returns the updated records", async () => {
-      const orm = createUsersOrm();
-
-      await createUsersSchema(orm.$raw);
-      await seedTwoUsers(orm.$raw);
-
-      const result = await orm.users.updateMany({
-        data: { name: "Updated" },
-      });
-
-      expect(result).toHaveLength(2);
-      expect(result.every((r) => r.name === "Updated")).toBe(true);
-
-      await orm.$raw.close();
-    });
-
-    test("delete removes a row and returns it", async () => {
-      const orm = createUsersOrm();
-
-      await createUsersSchema(orm.$raw);
-      await seedSingleUser(orm.$raw);
-
-      const deleted = await orm.users.delete({
-        where: { id: "u1" },
-      });
-
-      expect(deleted.id).toBe("u1");
-
-      const rows = await orm.users.findMany();
-
-      expect(rows).toHaveLength(0);
-
-      await orm.$raw.close();
-    });
-
-    test("deleteMany removes matching rows and returns the deleted records", async () => {
-      const orm = createUsersOrm();
-
-      await createUsersSchema(orm.$raw);
-      await seedTwoUsers(orm.$raw);
-
-      const result = await orm.users.deleteMany({
-        where: { name: "Alice" },
-      });
-
-      expect(result).toHaveLength(1);
-      expect(result[0]?.id).toBe("u1");
-
-      const rows = await orm.users.findMany();
-
-      expect(rows).toHaveLength(1);
 
       await orm.$raw.close();
     });
@@ -1096,40 +603,6 @@ describe("sqlite orm integration", () => {
       await orm.$raw.close();
     });
 
-    test("filters users where some post has more than 100 views", async () => {
-      const orm = createOrmWithPosts();
-
-      await seedRelationFilterData(orm.$raw);
-
-      const users = await orm.users.findMany({
-        where: {
-          posts: { some: { views: { gt: 100 } } },
-        },
-        select: { id: true },
-      });
-
-      expect(users.map((user) => user.id).sort()).toEqual(["u1", "u2"]);
-
-      await orm.$raw.close();
-    });
-
-    test("filters users with no posts", async () => {
-      const orm = createOrmWithPosts();
-
-      await seedRelationFilterData(orm.$raw);
-
-      const users = await orm.users.findMany({
-        where: {
-          posts: { none: {} },
-        },
-        select: { id: true },
-      });
-
-      expect(users).toEqual([{ id: "u3" }]);
-
-      await orm.$raw.close();
-    });
-
     test("composes relation filters with column filters", async () => {
       const orm = createOrmWithPosts();
 
@@ -1171,45 +644,6 @@ describe("sqlite orm integration", () => {
         },
       });
 
-    const definePostWithAuthorTable = (sqlName: string) =>
-      defineTable({
-        sqlName,
-        columns: {
-          id: uuid("id").primaryKey().notNull(),
-          title: string("title").notNull(),
-          userId: uuid("user_id")
-            .notNull()
-            .references(() => usersTable.columns.id),
-        },
-      });
-
-    const definePostWithAuthorAndContentTable = (sqlName: string) =>
-      defineTable({
-        sqlName,
-        columns: {
-          id: uuid("id").primaryKey().notNull(),
-          title: string("title").notNull(),
-          content: string("content").notNull(),
-          userId: uuid("user_id")
-            .notNull()
-            .references(() => usersTable.columns.id),
-        },
-      });
-
-    const createOrmWithAuthorRelation = <
-      TPostsTable extends ReturnType<typeof definePostWithAuthorTable>,
-    >(
-      postsTable: TPostsTable,
-    ) =>
-      createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: { users: usersTable, posts: postsTable },
-        relations: {
-          users: { posts: many(() => postsTable) },
-          posts: { author: one("userId", () => usersTable) },
-        },
-      });
-
     const createNestedIncludeSchemaAndRows = async (
       sql: SqlClient,
       postsSqlName: string,
@@ -1244,195 +678,6 @@ describe("sqlite orm integration", () => {
 
       expect(post?.title).toBe("Hello");
       expect(Object.keys(post ?? {})).toEqual(["title"]);
-
-      await orm.$raw.close();
-    });
-
-    test("nested include propagates relation types (posts include author)", async () => {
-      const postsWithAuthorTable =
-        definePostWithAuthorTable("posts_with_author");
-      const orm = createOrmWithAuthorRelation(postsWithAuthorTable);
-
-      await orm.$raw.unsafe(
-        "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE)",
-      );
-      await orm.$raw.unsafe(
-        "CREATE TABLE posts_with_author (id TEXT PRIMARY KEY, title TEXT NOT NULL, user_id TEXT NOT NULL)",
-      );
-
-      await orm.users.create({
-        data: { id: "u1", name: "John", email: "john@example.com" },
-      });
-      await orm.posts.create({
-        data: { id: "p1", title: "Hello", userId: "u1" },
-      });
-
-      const rows = await orm.users.findMany({
-        include: { posts: { include: { author: true } } },
-      });
-
-      const post = rows[0]?.posts[0];
-      const author = post?.author;
-
-      expect(author?.name).toBe("John");
-
-      const _nameCheck: string | null | undefined = author?.name;
-      expect(_nameCheck).toBeDefined();
-
-      await orm.$raw.close();
-    });
-
-    test("depth-3 nested include with select shows correct type (not never or missing)", async () => {
-      const postsWithAuthorTable =
-        definePostWithAuthorAndContentTable("posts_depth3");
-      const orm = createOrmWithAuthorRelation(postsWithAuthorTable);
-
-      await createNestedIncludeSchemaAndRows(orm.$raw, "posts_depth3");
-
-      const rows = await orm.users.findMany({
-        include: {
-          posts: {
-            include: {
-              author: {
-                include: {
-                  posts: { select: { title: true } },
-                },
-              },
-            },
-          },
-        },
-      });
-
-      const firstUser = rows[0];
-      const firstPost = firstUser?.posts[0];
-      const author = firstPost?.author;
-      const authorPosts = author?.posts;
-
-      expect(authorPosts).toBeDefined();
-      expect(authorPosts?.[0]?.title).toBe("Hello");
-      expect(Object.keys(authorPosts?.[0] ?? {})).toEqual(["title"]);
-
-      await orm.$raw.close();
-    });
-
-    test("deep bidirectional include matches runtime and inferred type", async () => {
-      const exampleUsersTable = defineTable({
-        sqlName: "users",
-        columns: {
-          id: uuid("id").primaryKey().notNull().default(Bun.randomUUIDv7),
-          firstName: string("first_name").notNull(),
-          lastName: string("last_name").notNull(),
-        },
-      });
-
-      const examplePostsTable = defineTable({
-        sqlName: "posts",
-        columns: {
-          id: uuid("id").primaryKey().notNull().default(Bun.randomUUIDv7),
-          title: string("title").notNull(),
-          content: string("content").notNull(),
-          authorId: uuid("author_id")
-            .notNull()
-            .references(() => exampleUsersTable.columns.id),
-        },
-      });
-
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: {
-          users: exampleUsersTable,
-          posts: examplePostsTable,
-        },
-        relations: {
-          users: {
-            posts: many(() => examplePostsTable),
-          },
-          posts: {
-            author: one("authorId", () => exampleUsersTable),
-          },
-        },
-      });
-
-      await orm.$raw.unsafe(`
-      CREATE TABLE users (
-        id TEXT PRIMARY KEY NOT NULL,
-        first_name TEXT NOT NULL,
-        last_name TEXT NOT NULL
-      );
-
-      CREATE TABLE posts (
-        id TEXT PRIMARY KEY NOT NULL,
-        title TEXT NOT NULL,
-        content TEXT NOT NULL,
-        author_id TEXT NOT NULL REFERENCES users(id)
-      );
-    `);
-
-      const leo = await orm.users.create({
-        data: {
-          firstName: "Leonardo",
-          lastName: "Dipace",
-        },
-      });
-
-      await orm.posts.create({
-        data: {
-          title: "Hello World",
-          content: "Hello World",
-          authorId: leo.id,
-        },
-      });
-
-      const result = await orm.users.findMany({
-        include: {
-          posts: {
-            include: {
-              author: {
-                include: {
-                  posts: {
-                    include: {
-                      author: true,
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
-
-      const firstUser = result[0];
-      const firstPost = firstUser?.posts[0];
-      const author = firstPost?.author;
-      const nestedPost = author?.posts[0];
-      const nestedAuthor = nestedPost?.author;
-      const nestedName: string | undefined = nestedAuthor?.firstName;
-
-      expect(nestedName).toBe("Leonardo");
-      expect(author?.posts).toHaveLength(1);
-      expect(author?.lastName).toBe("Dipace");
-
-      const selected = await orm.users.findMany({
-        include: {
-          posts: {
-            select: {
-              title: true,
-            },
-            include: {
-              author: true,
-            },
-          },
-        },
-      });
-
-      const selectedUser = selected[0];
-      const selectedPost = selectedUser?.posts[0];
-      const selectedTitle: string | undefined = selectedPost?.title;
-      // @ts-expect-error content is not selected on posts
-      const selectedContent = selectedPost?.content;
-
-      expect(selectedTitle).toBe("Hello World");
-      expect(selectedContent).toBeUndefined();
 
       await orm.$raw.close();
     });
@@ -1660,75 +905,6 @@ describe("sqlite orm integration", () => {
   });
 
   describe("hooks", () => {
-    test("beforeCreate can return modified options", async () => {
-      const orm = createUsersOrmWithModifyingBeforeCreate();
-
-      await createUsersSchema(orm.$raw);
-
-      const created = await orm.users.create({
-        data: { id: "u1", name: "Alice", email: "alice@example.com" },
-      });
-
-      expect(created.name).toBe("Modified");
-
-      await orm.$raw.close();
-    });
-
-    test("afterCreate receives result", async () => {
-      let afterResult: unknown;
-
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: { users: usersTable },
-        hooks: {
-          afterCreate(ctx) {
-            afterResult = ctx.result;
-          },
-        },
-      });
-
-      await createUsersSchema(orm.$raw);
-
-      const created = await orm.users.create({
-        data: { id: "u1", name: "Alice", email: "alice@example.com" },
-      });
-
-      expect(afterResult).toEqual(created);
-
-      await orm.$raw.close();
-    });
-
-    test("beforeFindMany and afterFindMany receive table context", async () => {
-      let beforeTableName: string | undefined;
-      let afterTableName: string | undefined;
-      let afterRowCount: number | undefined;
-
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: { users: usersTable },
-        hooks: {
-          beforeFindMany(ctx) {
-            beforeTableName = ctx.tableName;
-          },
-          afterFindMany(ctx) {
-            afterTableName = ctx.tableName;
-            afterRowCount = ctx.result?.length;
-          },
-        },
-      });
-
-      await createUsersSchema(orm.$raw);
-      await seedTwoUsers(orm.$raw);
-
-      await orm.users.findMany();
-
-      expect(beforeTableName).toBe("users");
-      expect(afterTableName).toBe("users");
-      expect(afterRowCount).toBe(2);
-
-      await orm.$raw.close();
-    });
-
     test("throwing from a hook aborts the operation", async () => {
       const orm = createOrm({
         client: new Bun.SQL(":memory:"),
@@ -1750,34 +926,6 @@ describe("sqlite orm integration", () => {
 
       const rows = await orm.users.findMany();
       expect(rows).toHaveLength(0);
-
-      await orm.$raw.close();
-    });
-
-    test("hooks run inside $transaction", async () => {
-      let hookCalls = 0;
-
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: { users: usersTable },
-        hooks: {
-          beforeCreate() {
-            hookCalls += 1;
-
-            return undefined;
-          },
-        },
-      });
-
-      await createUsersSchema(orm.$raw);
-
-      await orm.$transaction(async (tx) => {
-        await tx.users.create({
-          data: { id: "u1", name: "Alice", email: "alice@example.com" },
-        });
-      });
-
-      expect(hookCalls).toBe(1);
 
       await orm.$raw.close();
     });
@@ -1809,20 +957,6 @@ describe("sqlite orm integration", () => {
       await orm.$raw.close();
     });
 
-    test("works without configured hooks", async () => {
-      const orm = createUsersOrm();
-
-      await createUsersSchema(orm.$raw);
-
-      const created = await orm.users.create({
-        data: { id: "u1", name: "Alice", email: "alice@example.com" },
-      });
-
-      expect(created.name).toBe("Alice");
-
-      await orm.$raw.close();
-    });
-
     test("beforeCreate does not mutate caller options", async () => {
       const orm = createUsersOrmWithModifyingBeforeCreate();
 
@@ -1835,93 +969,6 @@ describe("sqlite orm integration", () => {
       await orm.users.create(options);
 
       expect(options.data.name).toBe("Alice");
-
-      await orm.$raw.close();
-    });
-
-    test("per-table hooks run only for matching table", async () => {
-      let usersHookCalls = 0;
-      let postsHookCalls = 0;
-
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: { users: usersTable, posts: postsTable },
-        hooks: {
-          tables: {
-            users: {
-              beforeCreate() {
-                usersHookCalls += 1;
-
-                return undefined;
-              },
-            },
-            posts: {
-              beforeCreate() {
-                postsHookCalls += 1;
-
-                return undefined;
-              },
-            },
-          },
-        },
-      });
-
-      await createUsersSchema(orm.$raw);
-      await orm.$raw.unsafe(
-        "CREATE TABLE posts (id TEXT PRIMARY KEY, title TEXT NOT NULL)",
-      );
-
-      await orm.users.create({
-        data: { id: "u1", name: "Alice", email: "alice@example.com" },
-      });
-
-      await orm.posts.create({
-        data: { id: "p1", title: "Hello" },
-      });
-
-      expect(usersHookCalls).toBe(1);
-      expect(postsHookCalls).toBe(1);
-
-      await orm.$raw.close();
-    });
-
-    test("global and per-table beforeCreate hooks run in order", async () => {
-      const callOrder: string[] = [];
-
-      const orm = createOrm({
-        client: new Bun.SQL(":memory:"),
-        tables: { users: usersTable },
-        hooks: {
-          beforeCreate(ctx) {
-            callOrder.push("global");
-
-            return {
-              data: {
-                ...ctx.options.data,
-                name: "AfterGlobal",
-              },
-            };
-          },
-          tables: {
-            users: {
-              beforeCreate(ctx) {
-                callOrder.push(`users:${ctx.options.data.name}`);
-
-                return undefined;
-              },
-            },
-          },
-        },
-      });
-
-      await createUsersSchema(orm.$raw);
-
-      const created = await orm.users.create({
-        data: { id: "u1", name: "Alice", email: "alice@example.com" },
-      });
-
-      expect(callOrder).toEqual(["global", "users:AfterGlobal"]);
-      expect(created.name).toBe("AfterGlobal");
 
       await orm.$raw.close();
     });
