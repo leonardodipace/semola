@@ -248,6 +248,70 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     expect(await slotIds(redis, name, dueAt + 60_001)).toEqual([]);
   });
 
+  test("committing with releaseSlot frees the slot and a heartbeat or release does not restore it", async () => {
+    const redis = createRedis();
+    const name = "store-capacity-release-stays";
+    const store = new WorkflowStore(redis, name);
+    const dueAt = Date.now() + 10_000;
+
+    await store.createExecution("e1", baseMeta(name));
+    await store.claimDue("owner", 60_000);
+    await store.acquireCapacity("k", "e1", 1, 60_000);
+    await store.commit({
+      executionId: "e1",
+      leaseToken: "owner",
+      capacityKey: "k",
+      dueAt,
+      slotTtlMs: 60_000,
+      releaseSlot: true,
+    });
+
+    expect(await slotIds(redis, name)).toEqual([]);
+
+    await store.extendLease({
+      executionId: "e1",
+      token: "owner",
+      ttlMs: 60_000,
+      capacityKey: "k",
+    });
+
+    expect(await slotIds(redis, name)).toEqual([]);
+
+    await store.releaseLease({
+      executionId: "e1",
+      token: "owner",
+      ttlMs: 60_000,
+      capacityKey: "k",
+      dueAt,
+    });
+
+    expect(await slotIds(redis, name)).toEqual([]);
+  });
+
+  test("committing with releaseSlot keeps the slot when a cancel is pending", async () => {
+    const redis = createRedis();
+    const name = "store-capacity-release-cancel";
+    const store = new WorkflowStore(redis, name);
+    const dueAt = Date.now() + 10_000;
+
+    await store.createExecution("e1", baseMeta(name));
+    await store.claimDue("owner", 60_000);
+    await store.acquireCapacity("k", "e1", 1, 60_000);
+    await store.requestCancel("e1");
+
+    await store.commit({
+      executionId: "e1",
+      leaseToken: "owner",
+      capacityKey: "k",
+      dueAt,
+      slotTtlMs: 60_000,
+      releaseSlot: true,
+    });
+
+    expect(await slotIds(redis, name, dueAt + 60_000)).toEqual(["e1"]);
+    expect(await slotIds(redis, name, dueAt + 60_001)).toEqual([]);
+  });
+
   test("commit writes events and meta only while holding the lease", async () => {
     const redis = createRedis();
     const name = "store-commit-fence";

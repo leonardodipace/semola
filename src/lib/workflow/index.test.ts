@@ -418,6 +418,53 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await wf.stop();
   });
 
+  // B holds the slot with a plain sleep, which frees the only poller. A long
+  // step would occupy it, so A could not be claimed and the test would prove
+  // nothing about admission.
+  test("a sleeper woken while its partition is full waits for a slot", async () => {
+    const redis = createRedis();
+    const order: string[] = [];
+
+    const wf = defineWorkflow<string, void>({
+      name: `woken-full-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      concurrency: 1,
+      partitionBy: () => "shared",
+      handler: async ({ input, sleep: durableSleep, step }) => {
+        if (input === "A") {
+          await step("enter", async () => {
+            order.push("enter:A");
+          });
+          await durableSleep(150, { releaseSlot: true });
+          await step("after-sleep", async () => {
+            order.push("after-sleep:A");
+          });
+          return;
+        }
+
+        await step("enter", async () => {
+          order.push("enter:B");
+        });
+        await durableSleep(300);
+        await step("exit", async () => {
+          order.push("exit:B");
+        });
+      },
+    });
+
+    await wf.start("A", { executionId: "woken-A" });
+    await waitFor(() => order.includes("enter:A"));
+    await wf.start("B", { executionId: "woken-B" });
+
+    await waitStatus(wf, "woken-A", "completed", 5000);
+    await waitStatus(wf, "woken-B", "completed", 5000);
+
+    expect(order).toEqual(["enter:A", "enter:B", "exit:B", "after-sleep:A"]);
+
+    await wf.stop();
+  });
+
   test("json roundtrip for input result and steps", async () => {
     const redis = createRedis();
 

@@ -118,6 +118,57 @@ describe("Cache", () => {
       expect(redis.getLastSetOptions()).toEqual({ mode: "PX", ttl: 5000 });
     });
 
+    test("should store with the TTL a function returns for the key and value", async () => {
+      const redis = createMockRedis();
+      const cache = new Cache<{ priority: string }>({
+        redis,
+        ttl: (key, value) => {
+          if (key !== "item") return 1;
+          if (value.priority === "high") return 60000;
+
+          return 5000;
+        },
+      });
+
+      await cache.set("item", { priority: "high" });
+      expect(redis.getLastSetOptions()).toEqual({ mode: "PX", ttl: 60000 });
+    });
+
+    test.each([
+      ["a negative ttl", -1],
+      ["a non-integer ttl", 0.1 + 0.2],
+      ["a NaN ttl", Number.NaN],
+      ["an infinite ttl", Number.POSITIVE_INFINITY],
+    ])("should throw InvalidTTLError on %s", async (_label, ttl) => {
+      const redis = createMockRedis();
+      const fixed = new Cache<string>({ redis, ttl });
+      const computed = new Cache<string>({ redis, ttl: () => ttl });
+
+      for (const cache of [fixed, computed]) {
+        await expect(cache.set("key", "value")).rejects.toMatchObject({
+          name: "InvalidTTLError",
+          message: `Unable to save records with ttl equal to ${ttl}`,
+        });
+      }
+
+      expect(redis.getStore().size).toBe(0);
+    });
+
+    test("should throw InvalidTTLError when the ttl function throws", async () => {
+      const redis = createMockRedis();
+      const cache = new Cache<string>({
+        redis,
+        ttl: () => {
+          throw new Error("ttl failed");
+        },
+      });
+
+      await expect(cache.set("key", "value")).rejects.toMatchObject({
+        name: "InvalidTTLError",
+        message: "Unable to resolve ttl for key key",
+      });
+    });
+
     test("should throw SerializationError on stringify failure", async () => {
       const redis = createMockRedis();
       type CircularType = { a: number; self?: CircularType };
@@ -158,6 +209,28 @@ describe("Cache", () => {
       expect(data).toBe("value");
       expect(redis.getStore().has("key")).toBe(false);
     });
+
+    test("get should throw NotFoundError when disabled", async () => {
+      const redis = createMockRedis();
+      await redis.set("key", JSON.stringify("value"));
+      const cache = new Cache<string>({ redis, enabled: false });
+
+      const promise = cache.get("key");
+      await expect(promise).rejects.toMatchObject({
+        name: "NotFoundError",
+        message: "Key key not found",
+      });
+    });
+
+    test("delete should return 0 without deleting when disabled", async () => {
+      const redis = createMockRedis();
+      await redis.set("key", "value");
+      const cache = new Cache<string>({ redis, enabled: false });
+
+      const count = await cache.delete("key");
+      expect(count).toBe(0);
+      expect(redis.getStore().has("key")).toBe(true);
+    });
   });
 
   describe("prefix", () => {
@@ -168,6 +241,27 @@ describe("Cache", () => {
       await cache.set("123", "John");
       expect(redis.getStore().has("users:123")).toBe(true);
       expect(redis.getStore().has("123")).toBe(false);
+    });
+
+    test("get should use prefixed key in Redis", async () => {
+      const redis = createMockRedis();
+      const cache = new Cache<string>({ redis, prefix: "users" });
+
+      await redis.set("users:123", JSON.stringify("John"));
+
+      const data = await cache.get("123");
+      expect(data).toBe("John");
+    });
+
+    test("delete should delete with prefixed key in Redis", async () => {
+      const redis = createMockRedis();
+      const cache = new Cache<string>({ redis, prefix: "users" });
+
+      await redis.set("users:123", JSON.stringify("John"));
+
+      const count = await cache.delete("123");
+      expect(count).toBe(1);
+      expect(redis.getStore().has("users:123")).toBe(false);
     });
   });
 

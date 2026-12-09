@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { Queue } from "./index.js";
 import { QueueStore } from "./store.js";
-import type { ErrorContext, ParseErrorContext } from "./types.js";
+import type { ErrorContext, ParseErrorContext, RetryContext } from "./types.js";
 
 type ZMember = { score: number; member: string };
 
@@ -200,6 +200,25 @@ const fastRetryQueueOptions = {
 
 const waitForRetryProcessing = () => sleep(50);
 
+const waitFor = async (predicate: () => boolean, timeoutMs = 2000) => {
+  const start = Date.now();
+
+  while (!predicate()) {
+    if (Date.now() - start > timeoutMs) throw new Error("waitFor timeout");
+
+    await sleep(1);
+  }
+};
+
+const createGate = () => {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+
+  return { opened, open };
+};
+
 describe("Queue", () => {
   describe("enqueue", () => {
     test.concurrent("should enqueue a job successfully", async () => {
@@ -282,6 +301,207 @@ describe("Queue", () => {
       expect(errorJobs).toContain(jobId);
 
       await queue.stop();
+    });
+
+    test.concurrent("should process jobs in FIFO order and call onSuccess for each", async () => {
+      const redis = createMockRedis();
+      const processed: string[] = [];
+      const succeeded: string[] = [];
+
+      const queue = new Queue<{ message: string }>({
+        name: "test",
+        redis,
+        pollInterval: 1,
+        handler: (data) => {
+          processed.push(data.message);
+        },
+        onSuccess: (job) => {
+          succeeded.push(job.id);
+        },
+      });
+
+      const ids = [
+        await queue.enqueue({ message: "first" }),
+        await queue.enqueue({ message: "second" }),
+        await queue.enqueue({ message: "third" }),
+      ];
+
+      await waitFor(() => succeeded.length === 3);
+      await queue.stop();
+
+      expect(processed).toEqual(["first", "second", "third"]);
+      expect(succeeded).toEqual(ids);
+    });
+
+    test.concurrent("should call onRetry with capped exponential backoff, then onError once", async () => {
+      const redis = createMockRedis();
+      const calls: string[] = [];
+      const retries: RetryContext<{ message: string }>[] = [];
+      const errors: ErrorContext<{ message: string }>[] = [];
+
+      const queue = new Queue<{ message: string }>({
+        name: "test",
+        redis,
+        retries: 2,
+        pollInterval: 1,
+        retryBackoff: { baseDelay: 1, multiplier: 3, maxDelay: 2 },
+        handler: () => {
+          throw new Error("always fails");
+        },
+        onRetry: (context) => {
+          calls.push("retry");
+          retries.push(context);
+        },
+        onError: (context) => {
+          calls.push("error");
+          errors.push(context);
+        },
+      });
+
+      const jobId = await queue.enqueue({ message: "hello" });
+
+      await waitFor(() => errors.length === 1);
+      await queue.stop();
+
+      expect(calls).toEqual(["retry", "retry", "error"]);
+      expect(retries.map((context) => context.nextRetryDelayMs)).toEqual([
+        1, 2,
+      ]);
+      expect(retries.map((context) => context.retriesRemaining)).toEqual([
+        1, 0,
+      ]);
+      expect(errors[0]?.job.id).toBe(jobId);
+      expect(errors[0]?.totalAttempts).toBe(3);
+      expect(errors[0]?.lastError).toBe("always fails");
+      expect(errors[0]?.errorHistory.length).toBe(3);
+    });
+
+    test.concurrent("should report the default 1s backoff to onRetry", async () => {
+      const redis = createMockRedis();
+      const delays: number[] = [];
+
+      const queue = new Queue({
+        name: "test",
+        redis,
+        pollInterval: 1,
+        handler: () => {
+          throw new Error("fail");
+        },
+        onRetry: (context) => {
+          delays.push(context.nextRetryDelayMs);
+        },
+      });
+
+      await queue.enqueue({ message: "hello" });
+
+      await waitFor(() => delays.length === 1);
+      await queue.stop();
+
+      expect(delays).toEqual([1000]);
+    });
+
+    test.concurrent("should run exactly up to concurrency handlers at once", async () => {
+      const redis = createMockRedis();
+      const gate = createGate();
+      let active = 0;
+      let maxActive = 0;
+      let done = 0;
+
+      const queue = new Queue({
+        name: "test",
+        redis,
+        pollInterval: 1,
+        concurrency: 2,
+        handler: async () => {
+          active++;
+          maxActive = Math.max(maxActive, active);
+
+          if (active === 2) gate.open();
+
+          await gate.opened;
+          await sleep(1);
+
+          active--;
+          done++;
+        },
+      });
+
+      for (const message of ["1", "2", "3", "4"]) {
+        await queue.enqueue({ message });
+      }
+
+      await waitFor(() => done === 4);
+      await queue.stop();
+
+      expect(maxActive).toBe(2);
+    });
+
+    test.concurrent("should abort the handler signal and fail the attempt on timeout", async () => {
+      const redis = createMockRedis();
+      const errors: ErrorContext<{ message: string }>[] = [];
+      let abortedSignal = false;
+
+      const queue = new Queue<{ message: string }>({
+        name: "test",
+        redis,
+        retries: 0,
+        pollInterval: 1,
+        timeout: 20,
+        handler: async (_data, signal) => {
+          await new Promise((resolve) => {
+            signal?.addEventListener("abort", resolve);
+          });
+          abortedSignal = true;
+        },
+        onError: (context) => {
+          errors.push(context);
+        },
+      });
+
+      await queue.enqueue({ message: "slow" });
+
+      await waitFor(() => errors.length === 1);
+      await waitFor(() => abortedSignal);
+      await queue.stop();
+
+      expect(errors[0]?.lastError).toBe("Job timeout after 20ms");
+    });
+
+    test.concurrent("should let stop() finish the in-flight job and claim no more", async () => {
+      const redis = createMockRedis();
+      const gate = createGate();
+      const started: string[] = [];
+      const finished: string[] = [];
+
+      const queue = new Queue<{ message: string }>({
+        name: "test",
+        redis,
+        pollInterval: 1,
+        handler: async (data) => {
+          started.push(data.message);
+          await gate.opened;
+          finished.push(data.message);
+        },
+      });
+
+      await queue.enqueue({ message: "first" });
+      await queue.enqueue({ message: "second" });
+      await waitFor(() => started.length === 1);
+
+      let stopResolved = false;
+      const stopped = queue.stop().then(() => {
+        stopResolved = true;
+      });
+
+      await sleep(5);
+      expect(stopResolved).toBe(false);
+
+      gate.open();
+      await stopped;
+
+      expect(finished).toEqual(["first"]);
+      expect(started).toEqual(["first"]);
+      expect(redis.getList("queue:test:jobs").length).toBe(1);
     });
   });
 
