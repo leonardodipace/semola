@@ -721,4 +721,52 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow compensate adversarial", () => {
 
     await wf.stop();
   });
+
+  test("cancel races with forward fail near hang step", async () => {
+    const redis = createRedis();
+    const order: string[] = [];
+    const { promise: hang, resolve: releaseHang } =
+      Promise.withResolvers<void>();
+
+    const wf = defineWorkflow({
+      name: `adv-cancel-fail-race-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      retries: 0,
+      handler: async ({ step }) => {
+        await step(
+          "a",
+          async () => {
+            order.push("a");
+            return 1;
+          },
+          {
+            compensate: async () => {
+              order.push("undo-a");
+            },
+          },
+        );
+
+        await step("hang", async ({ fail }) => {
+          order.push("hang");
+          await hang;
+          fail(new Error("race fail"));
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+    await waitFor(() => order.includes("hang"));
+
+    await Promise.all([wf.cancel(executionId), Promise.resolve(releaseHang())]);
+
+    await waitFor(async () => {
+      const { status } = await wf.get(executionId);
+      return status === "cancelled" || status === "failed";
+    });
+
+    expect(order.filter((x) => x === "undo-a")).toEqual(["undo-a"]);
+
+    await wf.stop();
+  });
 });

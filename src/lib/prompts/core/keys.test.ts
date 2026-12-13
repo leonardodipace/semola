@@ -26,4 +26,31 @@ describe("parseKeys", () => {
     expect(second.keys).toEqual([{ name: "up" }]);
     expect(second.remaining).toBe("");
   });
+
+  test("should parse ctrl+backspace common sequences", () => {
+    const ctrlW = parseKeys("\u0017");
+    expect(ctrlW.keys).toEqual([{ name: "ctrl_backspace" }]);
+
+    const altBackspace = parseKeys("\u001B\u007F");
+    expect(altBackspace.keys).toEqual([{ name: "ctrl_backspace" }]);
+  });
+
+  test("should ignore unknown CSI instead of cancelling", () => {
+    const { keys } = parseKeys("\u001B[1;9C");
+
+    expect(keys).toEqual([]);
+  });
+
+  test("should parse control and text keys", () => {
+    const { keys } = parseKeys("\u0001\u0003\t \u007Fa");
+
+    expect(keys).toEqual([
+      { name: "ctrl_a" },
+      { name: "ctrl_c" },
+      { name: "tab" },
+      { name: "space" },
+      { name: "backspace" },
+      { name: "character", value: "a" },
+    ]);
+  });
 });

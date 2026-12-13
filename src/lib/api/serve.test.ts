@@ -93,6 +93,107 @@ describe("serveWithNode", () => {
     expect(res.status).toBe(500);
   });
 
+  test("responds 500 when the handler rejects with no reason", async () => {
+    spyOn(console, "error").mockImplementation(() => {});
+
+    server = await serveWithNode(0, () => Promise.reject());
+
+    const res = await fetch(server.url);
+
+    expect(res.status).toBe(500);
+  });
+
+  test("passes the request body to the handler", async () => {
+    server = await serveWithNode(0, createApi().fetch);
+
+    const res = await fetch(new URL("/echo", server.url), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Ada" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ name: "Ada" });
+  });
+
+  test("lets in-flight requests finish on a graceful stop", async () => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+
+    const running = await serveWithNode(0, async () => {
+      started.resolve();
+      await release.promise;
+
+      return new Response("finished");
+    });
+    server = running;
+
+    const pending = fetch(running.url);
+
+    await started.promise;
+
+    const stopped = running.stop();
+
+    release.resolve();
+
+    const res = await pending;
+
+    expect(await res.text()).toBe("finished");
+
+    await stopped;
+    server = undefined;
+  });
+
+  test("aborts the request signal when the client disconnects", async () => {
+    const aborted = Promise.withResolvers<void>();
+
+    server = await serveWithNode(0, (req) => {
+      req.signal.addEventListener("abort", () => aborted.resolve());
+
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("hi"));
+        },
+      });
+
+      return new Response(body);
+    });
+
+    const client = new AbortController();
+    const res = await fetch(server.url, { signal: client.signal });
+
+    await res.body?.getReader().read();
+    client.abort();
+
+    await aborted.promise;
+  });
+
+  test("answers HEAD even when the body cannot be cancelled", async () => {
+    const logged = spyOn(console, "error").mockImplementation(() => {});
+
+    server = await serveWithNode(0, () => {
+      const response = new Response("locked");
+
+      response.body?.getReader();
+
+      return response;
+    });
+
+    const res = await fetch(server.url, { method: "HEAD" });
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  test("rejects when the port is taken", async () => {
+    server = await serveWithNode(0, createApi().fetch);
+
+    await expect(
+      serveWithNode(server.port, createApi().fetch),
+    ).rejects.toThrow();
+  });
+
   test("drops headers from a response that failed to send", async () => {
     spyOn(console, "error").mockImplementation(() => {});
 

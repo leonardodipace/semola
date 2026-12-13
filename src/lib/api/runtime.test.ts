@@ -8,7 +8,9 @@ import {
   bodyHasMultipleReaders,
   createContext,
   getFullPath,
+  html,
   resolveValidation,
+  text,
   validatingJson,
 } from "./runtime.js";
 
@@ -25,9 +27,38 @@ describe("runtime", () => {
       expect(res.headers.get("Authorization")).toBe("Bearer test");
       expect(res.headers.get("Content-Type")).toContain("application/json");
     });
+
+    test("header copies onto redirect responses", () => {
+      const req = new Request("http://localhost");
+      const context = createContext(req);
+
+      context.header("Authorization", "Bearer test");
+
+      const res = applyHeaders(
+        context,
+        context.redirect(302, "https://example.com"),
+      );
+
+      expect(res.status).toBe(302);
+      expect(res.headers.get("Authorization")).toBe("Bearer test");
+      expect(res.headers.get("Location")).toBe("https://example.com/");
+    });
   });
 
   describe("response helpers", () => {
+    test("text sets explicit status", async () => {
+      const res = text(404, "missing");
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe("missing");
+    });
+
+    test("html sets content type and status", async () => {
+      const res = html(201, "<p>hi</p>");
+      expect(res.status).toBe(201);
+      expect(res.headers.get("Content-Type")).toBe("text/html");
+      expect(await res.text()).toBe("<p>hi</p>");
+    });
+
     test("validatingJson passes valid output", async () => {
       const validate = validatingJson({ 200: z.object({ name: z.string() }) });
       const res = await validate(200, { name: "Alice" });

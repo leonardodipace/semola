@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Api } from "./api.js";
 import { ApiClient } from "./client.js";
 import { ApiClientError } from "./errors.js";
+import { Group } from "./group.js";
 import type { ApiClientFetch } from "./types.js";
 
 const apiFetch =
@@ -90,6 +91,30 @@ describe("ApiClient", () => {
 
     expect(created).toEqual({ id: "u_1", email: "new@semo.la" });
     expectTypeOf(created).toEqualTypeOf<{ id: string; email: string }>();
+  });
+
+  test("resolves group prefixes after mount", async () => {
+    const api = new Api({ prefix: "/api" });
+    const users = new Group({ prefix: "/users" });
+
+    const list = users.defineRoute({
+      path: "/",
+      method: "GET",
+      response: {
+        200: z.object({ items: z.array(z.string()) }),
+      },
+      handler: () => ({ items: ["a"] }),
+    });
+
+    api.mount(users);
+
+    const client = ApiClient({
+      router: { users: { list } },
+      baseUrl: "http://localhost",
+      fetch: apiFetch(api),
+    });
+
+    expect(await client.users.list()).toEqual({ items: ["a"] });
   });
 
   test("sends query params and skips nullish", async () => {
@@ -243,5 +268,26 @@ describe("ApiClient", () => {
       expect(error.status).toBe(400);
       expect(error.body).toEqual({ message: "nope" });
     }
+  });
+
+  test("throws when path param missing", async () => {
+    const api = new Api();
+
+    const getUser = api.defineRoute({
+      path: "/users/:id",
+      method: "GET",
+      handler: () => ({ ok: true }),
+    });
+
+    const client = ApiClient({
+      router: { getUser },
+      baseUrl: "http://localhost",
+      fetch: apiFetch(api),
+    });
+
+    const request = client.getUser({});
+
+    await expect(request).rejects.toBeInstanceOf(ApiClientError);
+    await expect(request).rejects.toThrow("Missing path param: id");
   });
 });

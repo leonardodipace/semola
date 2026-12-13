@@ -195,6 +195,75 @@ describe("dispatch", () => {
     expect(await literalWildcard.text()).toBe("static-wild");
   });
 
+  test("orders routes consistently when one path extends another", async () => {
+    const routes: MethodRoutes = {
+      "/:p/:q": {
+        [GET]: () => new Response("param-param"),
+      },
+      "/:p": {
+        [GET]: () => new Response("param"),
+      },
+      "/:p/x": {
+        [GET]: () => new Response("param-literal"),
+      },
+      "/files/*": {
+        [GET]: () => new Response("wildcard"),
+      },
+      "/files": {
+        [POST]: () => new Response("static"),
+      },
+      "/files/:id": {
+        [GET]: () => new Response("id"),
+      },
+    };
+
+    const dispatch = buildFetchDispatcher(routes);
+    const literal = await dispatch(new Request("http://localhost/1/x"));
+    const param = await dispatch(new Request("http://localhost/files/1"));
+
+    expect(await literal.text()).toBe("param-literal");
+    expect(await param.text()).toBe("id");
+  });
+
+  test("lets a longer wildcard route beat the wildcard it extends", async () => {
+    const routes: MethodRoutes = {
+      "/files/*": {
+        [GET]: () => new Response("file"),
+      },
+      "/files/*/raw": {
+        [GET]: () => new Response("raw"),
+      },
+      "/docs/*": {
+        [GET]: () => new Response("doc"),
+      },
+      "/docs/*/:name": {
+        [GET]: (req) => Response.json(req.params),
+      },
+    };
+
+    const dispatch = buildFetchDispatcher(routes);
+    const raw = await dispatch(new Request("http://localhost/files/x/raw"));
+    const file = await dispatch(new Request("http://localhost/files/x"));
+    const named = await dispatch(new Request("http://localhost/docs/a/b/c"));
+
+    expect(await raw.text()).toBe("raw");
+    expect(await file.text()).toBe("file");
+    expect(await named.json()).toEqual({ "0": "a/b", name: "c" });
+  });
+
+  test("decodes params in wildcard routes", async () => {
+    const routes: MethodRoutes = {
+      "/files/:owner/*": {
+        [GET]: (req) => Response.json({ owner: req.params?.owner }),
+      },
+    };
+
+    const dispatch = buildFetchDispatcher(routes);
+    const res = await dispatch(new Request("http://localhost/files/a%20b/x"));
+
+    expect(await res.json()).toEqual({ owner: "a b" });
+  });
+
   test("normalizes trailing slashes", async () => {
     const routes: MethodRoutes = {
       "/hello": {

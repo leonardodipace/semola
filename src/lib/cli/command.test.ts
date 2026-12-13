@@ -7,6 +7,40 @@ const app = () => new CLI({ name: "app" });
 const runCommand = () => app().command("run");
 
 describe("Command", () => {
+  test("rejects duplicate argument names", () => {
+    expect(() => {
+      runCommand()
+        .argument("name", { schema: z.string() })
+        .argument("name", { schema: z.string() });
+    }).toThrow('Argument "name" already exists');
+  });
+
+  test("rejects duplicate option names", () => {
+    expect(() => {
+      runCommand()
+        .option("verbose", { schema: z.boolean().default(false) })
+        .option("verbose", { schema: z.boolean().default(true) });
+    }).toThrow('Option "verbose" already exists');
+  });
+
+  test("rejects duplicate command names", () => {
+    const program = app();
+
+    program.command("run").action(() => {});
+
+    expect(() => {
+      program.command("run");
+    }).toThrow('Command "run" already exists');
+  });
+
+  test("rejects option alias conflicting with option name", () => {
+    expect(() => {
+      runCommand()
+        .option("verbose", { schema: z.boolean().default(false) })
+        .option("other", { schema: z.string(), aliases: ["verbose"] });
+    }).toThrow('Option alias "verbose" conflicts with option "verbose"');
+  });
+
   test("rejects duplicate option aliases", () => {
     expect(() => {
       runCommand()

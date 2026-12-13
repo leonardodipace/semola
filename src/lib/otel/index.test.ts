@@ -17,6 +17,36 @@ import type { OtelOptions } from "./types.js";
 import { HISTOGRAM_EXPLICIT_BOUNDS } from "./types.js";
 
 describe("Otel cross-cutting traces", () => {
+  test("records attributes events exception and status", async () => {
+    const { fetch, calls } = createMockFetch();
+    const otel = new Otel(baseOptions(fetch));
+
+    await otel.tracer("app").startActiveSpan("work", async (span) => {
+      span.setAttribute("order.id", "o-1");
+      span.setAttribute("retry", true);
+      span.setAttribute("attempt", 2);
+      span.addEvent("checkpoint", { step: "pay" });
+      span.recordException(new Error("boom"));
+      span.setStatus({ code: "ERROR", message: "charge failed" });
+    });
+
+    await otel.shutdown();
+
+    const span = traceSpans(calls).find((entry) => entry.name === "work");
+    const attrMap = Object.fromEntries(
+      (span?.attributes ?? []).map((attr) => [attr.key, attr.value]),
+    );
+
+    expect(attrMap["order.id"]?.stringValue).toBe("o-1");
+    expect(attrMap.retry?.boolValue).toBe(true);
+    expect(attrMap.attempt?.intValue).toBe("2");
+    expect(span?.events.some((event) => event.name === "exception")).toBe(true);
+    expect(span?.events.some((event) => event.name === "checkpoint")).toBe(
+      true,
+    );
+    expect(span?.status).toEqual({ code: 2, message: "charge failed" });
+  });
+
   test("groups spans by instrumentation scope", async () => {
     const { fetch, calls } = createMockFetch();
     const otel = new Otel(baseOptions(fetch));
@@ -403,5 +433,165 @@ describe("Otel constructor and lifecycle edges", () => {
         new Otel({ ...baseOptions(fetch), ...overrides });
       }).toThrow(InvalidOptionsError);
     }
+  });
+
+  test("resource factories enabled false and idempotent shutdown", async () => {
+    const res = createMockFetch();
+    const resOtel = new Otel({
+      ...baseOptions(res.fetch),
+      serviceVersion: "9.0.0",
+      serviceInstanceId: "node-1",
+    });
+    await resOtel.tracer("t").startActiveSpan("span", async () => {
+      resOtel.meter("m").createCounter("c").add(1);
+      resOtel.logger("l").emit({ severityText: "INFO", body: "hi" });
+    });
+    await resOtel.shutdown();
+    const attrs = parseBody(
+      res.calls.find((call) => call.url.endsWith("/v1/traces")),
+    ).resourceSpans[0].resource.attributes as Array<{
+      key: string;
+      value: { stringValue?: string };
+    }>;
+    expect(
+      attrs.find((attr) => attr.key === "service.version")?.value.stringValue,
+    ).toBe("9.0.0");
+    expect(
+      attrs.find((attr) => attr.key === "service.instance.id")?.value
+        .stringValue,
+    ).toBe("node-1");
+    expect(res.calls.some((call) => call.url.endsWith("/v1/metrics"))).toBe(
+      true,
+    );
+    expect(res.calls.some((call) => call.url.endsWith("/v1/logs"))).toBe(true);
+
+    const disabled = createMockFetch();
+    const disabledOtel = new Otel({
+      ...baseOptions(disabled.fetch),
+      enabled: false,
+    });
+    await disabledOtel.tracer("t").startActiveSpan("x", async () => {});
+    await disabledOtel.shutdown();
+    expect(disabled.calls.length).toBe(0);
+
+    const empty = createMockFetch();
+    const emptyOtel = new Otel(baseOptions(empty.fetch));
+    await emptyOtel.flushAll();
+    expect(empty.calls.length).toBe(0);
+    await emptyOtel.shutdown();
+
+    const idem = createMockFetch();
+    const idemOtel = new Otel(baseOptions(idem.fetch));
+    await idemOtel.tracer("t").startActiveSpan("x", async () => {});
+    await idemOtel.shutdown();
+    const afterFirst = idem.calls.length;
+    await idemOtel.shutdown();
+    idemOtel.tracer("t").startSpan("after-shutdown").end();
+    await idemOtel.flushAll();
+    expect(idem.calls.length).toBe(afterFirst);
+  });
+
+  test("flushAll waits for metrics when traces reject", async () => {
+    const tracesRejected = Promise.withResolvers<void>();
+    const metricsStarted = Promise.withResolvers<void>();
+    let metricsFinished = false;
+
+    const fetchImpl = async (url: string | URL | Request) => {
+      const resolved = resolveUrl(url);
+
+      if (resolved.endsWith("/v1/traces")) {
+        await metricsStarted.promise;
+        tracesRejected.resolve();
+        return new Response(null, { status: 400 });
+      }
+
+      if (resolved.endsWith("/v1/metrics")) {
+        metricsStarted.resolve();
+        await tracesRejected.promise;
+        await Bun.sleep(1);
+        metricsFinished = true;
+        return new Response(null, { status: 200 });
+      }
+
+      return new Response(null, { status: 200 });
+    };
+
+    const otel = new Otel(baseOptions(fetchImpl as typeof fetch));
+    await otel.tracer("t").startActiveSpan("span", async () => {
+      otel.meter("m").createCounter("c").add(1);
+    });
+    await expect(otel.flushAll()).rejects.toBeInstanceOf(ExportError);
+    expect(metricsFinished).toBe(true);
+    await otel.shutdown();
+  });
+
+  test("periodic flush failures are reported to onExportError", async () => {
+    const reported = Promise.withResolvers<Error>();
+    const periodic = createMockFetch(400);
+    const otel = new Otel({
+      ...baseOptions(periodic.fetch),
+      flushIntervalMs: 5,
+      onExportError: (error) => {
+        reported.resolve(error);
+      },
+    });
+    await otel.tracer("app").startActiveSpan("x", async () => {});
+
+    expect(await reported.promise).toBeInstanceOf(ExportError);
+    await otel.shutdown();
+  });
+
+  test("encode failure drops the poisoned trace batch but exports logs", async () => {
+    const poison = createMockFetch();
+    const otel = new Otel(baseOptions(poison.fetch));
+    const span = otel.tracer("app").startSpan("poison");
+    span.setAttribute("bad", { nested: true } as unknown as string);
+    span.end();
+    otel.logger("app").emit({ severityText: "INFO", body: "still-ok" });
+
+    await expect(otel.flushAll()).rejects.toBeInstanceOf(ExportError);
+    expect(pathCallCount(poison.calls, "/v1/traces")).toBe(0);
+    expect(pathCallCount(poison.calls, "/v1/logs")).toBe(1);
+
+    await otel.tracer("app").startActiveSpan("good", async () => {});
+    await otel.flushAll();
+    expect(traceSpans(poison.calls).map((entry) => entry.name)).toEqual([
+      "good",
+    ]);
+    await otel.shutdown();
+  });
+
+  test("shutdown aborts a hung export after shutdownTimeoutMs", async () => {
+    let sawAbort = false;
+    const abortFetch = async (
+      _url: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const signal = init?.signal;
+
+      if (!signal) {
+        return new Response(null, { status: 503 });
+      }
+
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) {
+          resolve();
+          return;
+        }
+
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+      sawAbort = true;
+
+      throw new DOMException("The operation was aborted.", "AbortError");
+    };
+    const otel = new Otel({
+      ...baseOptions(abortFetch as typeof fetch),
+      shutdownTimeoutMs: 10,
+    });
+    await otel.tracer("t").startActiveSpan("slow", async () => {});
+
+    await expect(otel.shutdown()).rejects.toBeInstanceOf(ExportError);
+    expect(sawAbort).toBe(true);
   });
 });

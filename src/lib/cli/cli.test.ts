@@ -132,6 +132,110 @@ describe("CLI", () => {
     expect(help).not.toContain("--first\n\n  -h");
   });
 
+  test("prints help for --help", async () => {
+    const program = new CLI({
+      name: "string-util",
+      description: "String utilities",
+      version: "0.6.7",
+    });
+
+    program
+      .command("split", { description: "Split input string" })
+      .argument("str", { schema: z.string() })
+      .option("first", { schema: z.boolean().default(false) })
+      .action(() => {});
+
+    const { help, exitCode } = await runHelp(program, ["--help"]);
+
+    expect(exitCode).toBe(-1);
+    expect(help).toContain("Usage: string-util");
+    expect(help).toContain("split");
+    expect(help).toContain("Split input string");
+    expect(help).toContain("--help");
+  });
+
+  test("prints help when parent command has subcommands and no action", async () => {
+    const program = new CLI({ name: "semola-cli" });
+
+    program
+      .command("orm")
+      .command("migrations")
+      .command("create")
+      .action(() => {});
+
+    const { help, exitCode } = await runHelp(program, ["orm"]);
+
+    expect(exitCode).toBe(-1);
+    expect(help).toContain("Usage: semola-cli orm [options]");
+    expect(help).toContain("Commands:");
+    expect(help).toContain("migrations");
+  });
+
+  test("prints schema descriptions in command help", async () => {
+    const program = new CLI({ name: "pkg-cli" });
+
+    program
+      .command("publish")
+      .argument("pkg", {
+        schema: z.string().min(1).describe("The package to publish"),
+      })
+      .option("tag", {
+        schema: z
+          .string()
+          .min(1)
+          .describe("The tag to publish the package with"),
+        aliases: ["t"],
+      })
+      .action(() => {});
+
+    const { help } = await runHelp(program, ["publish", "--help"]);
+
+    expect(help).toContain("The package to publish");
+    expect(help).toContain("The tag to publish the package with");
+  });
+
+  test("prints version for --version", async () => {
+    const program = new CLI({ name: "string-util", version: "0.6.7" });
+
+    const { stdout } = await withExitStub(async () => {
+      await program.parse(["--version"]);
+    });
+
+    expect(stdout).toEqual(["0.6.7"]);
+  });
+
+  test("exits with error on unknown nested command", async () => {
+    const program = new CLI({ name: "semola-cli" });
+
+    program
+      .command("orm")
+      .command("migrations")
+      .command("create")
+      .action(() => {});
+
+    const { exitCode, stderr } = await withExitStub(async () => {
+      await program.parse(["orm", "migrations", "missing"]);
+    });
+
+    expect(exitCode).toBe(1);
+    expect(stderr.join("\n")).toContain("Unknown command: missing");
+  });
+
+  test("exits with error when leaf command has no action handler", async () => {
+    const program = new CLI({ name: "semola-cli" });
+
+    program.command("broken");
+
+    const { exitCode, stderr } = await withExitStub(async () => {
+      await program.parse(["broken"]);
+    });
+
+    expect(exitCode).toBe(1);
+    expect(stderr.join("\n")).toContain(
+      'Command "broken" has no action handler',
+    );
+  });
+
   test("exits with error on validation failure", async () => {
     const program = new CLI({ name: "string-util" });
 

@@ -4,7 +4,12 @@ import { Cache } from "./index.js";
 // Mock Redis client for testing
 class MockRedisClient {
   private store = new Map<string, string>();
+  private shouldFail = false;
   private lastSetOptions: { mode?: string; ttl?: number } | null = null;
+
+  public setShouldFail(value: boolean) {
+    this.shouldFail = value;
+  }
 
   public async get(key: string) {
     return this.store.get(key);
@@ -33,6 +38,7 @@ class MockRedisClient {
   public async send(command: string, args: string[]) {
     const [key = "", value = "", mode, ttl] = args;
 
+    if (this.shouldFail) throw new Error("Redis connection error");
     if (command === "GET") return this.get(key);
     if (command === "DEL") return this.del(key);
     if (command !== "SET") throw new Error(`Unsupported command: ${command}`);
@@ -80,6 +86,18 @@ describe("Cache", () => {
       await expect(promise).rejects.toMatchObject({
         name: "NotFoundError",
         message: "Key nonexistent not found",
+      });
+    });
+
+    test("should throw CacheError on Redis connection failure", async () => {
+      const redis = createMockRedis();
+      redis.setShouldFail(true);
+      const cache = new Cache<string>({ redis });
+
+      const promise = cache.get("key");
+      await expect(promise).rejects.toMatchObject({
+        name: "CacheError",
+        message: "Unable to get value for key key",
       });
     });
 
@@ -184,6 +202,19 @@ describe("Cache", () => {
         message: "Unable to serialize value for key circular",
       });
     });
+
+    test("should throw CacheError on Redis connection failure", async () => {
+      const redis = createMockRedis();
+      const cache = new Cache<string>({ redis });
+
+      redis.setShouldFail(true);
+
+      const promise = cache.set("key", "value");
+      await expect(promise).rejects.toMatchObject({
+        name: "CacheError",
+        message: "Unable to set value for key key",
+      });
+    });
   });
 
   describe("delete", () => {
@@ -197,6 +228,19 @@ describe("Cache", () => {
       const count = await cache.delete("key");
       expect(count).toBe(1);
       expect(redis.getStore().has("key")).toBe(false);
+    });
+
+    test("should throw CacheError on Redis connection failure", async () => {
+      const redis = createMockRedis();
+      const cache = new Cache<string>({ redis });
+
+      redis.setShouldFail(true);
+
+      const promise = cache.delete("key");
+      await expect(promise).rejects.toMatchObject({
+        name: "CacheError",
+        message: "Unable to delete key key",
+      });
     });
   });
 
@@ -278,6 +322,40 @@ describe("Cache", () => {
 
       const data = await cache.get("key");
       expect(data).toBe("");
+    });
+
+    test("should throw SerializationError when serializer throws", async () => {
+      const redis = createMockRedis();
+      const cache = new Cache<string>({
+        redis,
+        serializer: () => {
+          throw new Error("serializer failed");
+        },
+      });
+
+      const promise = cache.set("key", "value");
+      await expect(promise).rejects.toMatchObject({
+        name: "SerializationError",
+        message: "Unable to serialize value for key key",
+      });
+    });
+
+    test("should throw DeserializationError when deserializer throws", async () => {
+      const redis = createMockRedis();
+      const cache = new Cache<string>({
+        redis,
+        deserializer: () => {
+          throw new Error("deserializer failed");
+        },
+      });
+
+      await redis.set("key", "value");
+
+      const promise = cache.get("key");
+      await expect(promise).rejects.toMatchObject({
+        name: "DeserializationError",
+        message: "Unable to deserialize value for key key",
+      });
     });
   });
 });

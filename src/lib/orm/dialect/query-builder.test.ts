@@ -111,6 +111,24 @@ describe("DialectQueryBuilder", () => {
     );
   });
 
+  test("builds findMany with distinct", () => {
+    const builder = new DialectQueryBuilder({
+      spec: SQLITE_SPEC,
+      table: postsTable,
+      relations: {},
+    });
+
+    expect(
+      builder.buildFindMany({
+        distinct: ["title"],
+        select: { id: true, title: true },
+        orderBy: { id: "asc" },
+      }).statement,
+    ).toBe(
+      'SELECT "id" AS "id", "title" AS "title" FROM "posts" GROUP BY "title" ORDER BY "id" ASC',
+    );
+  });
+
   test("builds create with defaults and JSON serialization", () => {
     const builder = new DialectQueryBuilder({
       spec: SQLITE_SPEC,

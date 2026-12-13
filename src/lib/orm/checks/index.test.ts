@@ -5,6 +5,25 @@ import { defineTable } from "../table/index.js";
 import { check } from "./index.js";
 
 describe("orm checks", () => {
+  test("supports where before on", () => {
+    const built = check("posts_age_check").where("age > 21").on(number("age"));
+
+    expect(built.expression).toBe("age > 21");
+    expect(built.columns[0]?.sqlName).toBe("age");
+  });
+
+  test("rejects empty column list", () => {
+    expect(() => check("empty_check").where("x = 1").on()).toThrow(
+      "Check empty_check requires at least one column",
+    );
+  });
+
+  test("rejects empty expression", () => {
+    expect(() =>
+      check("posts_age_check").on(number("age")).where("   "),
+    ).toThrow("Check posts_age_check expression cannot be empty");
+  });
+
   test("rejects incomplete check via defineTable", () => {
     expect(() =>
       defineTable({

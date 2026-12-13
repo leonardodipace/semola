@@ -15,6 +15,7 @@ import { getMigrationDialect } from "./dialect/index.js";
 import { diffSchemas } from "./diff.js";
 import { emptySchema, snapshotSchema } from "./snapshot.js";
 import { assertSchemaSnapshot } from "./sql.js";
+import type { SchemaSnapshot } from "./types.js";
 
 describe("orm migrations snapshot/diff/sql", () => {
   test("snapshots tables and columns", () => {
@@ -1186,6 +1187,39 @@ describe("orm migrations snapshot/diff/sql", () => {
     expect(postgres).toContain("'live'");
   });
 
+  test("updates postgres enum check constraints", () => {
+    const before = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        status: enumType("status", ["draft", "live"]).notNull(),
+      },
+    });
+    const after = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        status: enumType("status", ["draft", "live", "archived"]).notNull(),
+      },
+    });
+
+    const sql = getMigrationDialect("postgres").render(
+      diffSchemas(
+        snapshotSchema({ users: before }),
+        snapshotSchema({ users: after }),
+        getMigrationDialect("postgres"),
+      ),
+    );
+
+    expect(sql).toContain('DROP CONSTRAINT "users_status_check"');
+    expect(sql).toContain('ADD CONSTRAINT "users_status_check"');
+    expect(sql).toContain("'archived'");
+    expect(sql).not.toContain("ALTER COLUMN");
+    expect(sql).not.toContain(
+      "enum CHECK fails if existing rows have values outside",
+    );
+  });
+
   test("narrowing an enum updates the check constraint", () => {
     const before = defineTable({
       sqlName: "users",
@@ -1466,6 +1500,174 @@ describe("orm migrations snapshot/diff/sql", () => {
     );
     expect(sql).not.toContain('REFERENCES "authors"');
   });
+
+  test("throws when a foreign key target is not in the schema", () => {
+    const users = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+      },
+    });
+    const posts = defineTable({
+      sqlName: "posts",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        authorId: uuid("author_id")
+          .notNull()
+          .references(() => users.columns.id),
+      },
+    });
+
+    expect(() => snapshotSchema({ posts })).toThrow(
+      "not in createOrm({ tables })",
+    );
+  });
+
+  test("throws when adding a foreign key without a target", () => {
+    expect(() =>
+      getMigrationDialect("postgres").render([
+        {
+          kind: "addForeignKey",
+          table: "posts",
+          column: {
+            name: "author_id",
+            type: "string",
+            isNullable: true,
+            isPrimaryKey: false,
+            isUnique: false,
+          },
+        },
+      ]),
+    ).toThrow("without a target");
+  });
+
+  test("warns when a table drops and adds columns", () => {
+    const before = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        bio: string("bio"),
+      },
+    });
+    const after = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        about: string("about"),
+      },
+    });
+
+    const sql = getMigrationDialect("sqlite").render(
+      diffSchemas(
+        snapshotSchema({ users: before }),
+        snapshotSchema({ users: after }),
+        getMigrationDialect("sqlite"),
+      ),
+    );
+
+    expect(sql).toContain('-- warning: "users" drops bio and adds about');
+  });
+
+  test("warns when sqlite recreates a table to narrow an enum", () => {
+    const before = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        status: enumType("status", ["draft", "live", "archived"]).notNull(),
+      },
+    });
+    const after = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        status: enumType("status", ["draft", "live"]).notNull(),
+      },
+    });
+    const sql = getMigrationDialect("sqlite").render(
+      diffSchemas(
+        snapshotSchema({ users: before }),
+        snapshotSchema({ users: after }),
+        getMigrationDialect("sqlite"),
+      ),
+    );
+
+    expect(sql).toContain("CREATE TABLE");
+    expect(sql).toContain(
+      'recreate "users"."status" enum CHECK fails if existing rows have values outside draft, live',
+    );
+  });
+
+  test("postgres drops and sets defaults without a type change", () => {
+    const before = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        role: string("role").notNull().dbDefault("a"),
+      },
+    });
+    const dropped = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        role: string("role").notNull(),
+      },
+    });
+    const replaced = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        role: string("role").notNull().dbDefault("b"),
+      },
+    });
+
+    expect(
+      getMigrationDialect("postgres").render(
+        diffSchemas(
+          snapshotSchema({ users: before }),
+          snapshotSchema({ users: dropped }),
+          getMigrationDialect("postgres"),
+        ),
+      ),
+    ).toContain('ALTER COLUMN "role" DROP DEFAULT');
+    expect(
+      getMigrationDialect("postgres").render(
+        diffSchemas(
+          snapshotSchema({ users: dropped }),
+          snapshotSchema({ users: replaced }),
+          getMigrationDialect("postgres"),
+        ),
+      ),
+    ).toContain("SET DEFAULT 'b'");
+  });
+
+  test("postgres DROP NOT NULL follows dropping a unique constraint", () => {
+    const before = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        email: string("email").notNull().unique(),
+      },
+    });
+    const after = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        email: string("email"),
+      },
+    });
+    const sql = getMigrationDialect("postgres").render(
+      diffSchemas(
+        snapshotSchema({ users: before }),
+        snapshotSchema({ users: after }),
+        getMigrationDialect("postgres"),
+      ),
+    );
+    const dropUniqueAt = sql.indexOf('DROP CONSTRAINT "users_email_key"');
+    const dropNotNullAt = sql.indexOf("DROP NOT NULL");
+
+    expect(dropUniqueAt).toBeGreaterThanOrEqual(0);
+    expect(dropNotNullAt).toBeGreaterThan(dropUniqueAt);
+  });
 });
 
 describe("orm migrations indexes", () => {
@@ -1635,6 +1837,141 @@ describe("orm migrations indexes", () => {
     expect(dropIndexAt).toBeGreaterThanOrEqual(0);
     expect(sql.indexOf('DROP COLUMN "author_id"')).toBeGreaterThan(dropIndexAt);
   });
+
+  test("sqlite createTable is followed by createIndex ops", () => {
+    const posts = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      indexes: (columns) => [index("posts_author_idx").on(columns.authorId)],
+    });
+    const ops = diffSchemas(
+      emptySchema(),
+      snapshotSchema({ posts }),
+      getMigrationDialect("sqlite"),
+    );
+
+    expect(ops[0]?.kind).toBe("createTable");
+    expect(ops[1]?.kind).toBe("createIndex");
+  });
+
+  test("adds index to existing table on postgres", () => {
+    const before = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+    });
+    const after = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      indexes: (columns) => [index("posts_author_idx").on(columns.authorId)],
+    });
+    const ops = diffSchemas(
+      snapshotSchema({ posts: before }),
+      snapshotSchema({ posts: after }),
+      getMigrationDialect("postgres"),
+    );
+    const sql = getMigrationDialect("postgres").render(ops);
+
+    expect(ops).toEqual([{ kind: "createIndex", index: expect.any(Object) }]);
+    expect(sql).toContain('CREATE INDEX "posts_author_idx"');
+  });
+
+  test("changes index where clause via drop and create on postgres", () => {
+    const before = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      indexes: (columns) => [
+        index("posts_active_idx")
+          .on(columns.authorId)
+          .where("deleted_at IS NULL"),
+      ],
+    });
+    const after = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      indexes: (columns) => [
+        index("posts_active_idx")
+          .on(columns.authorId)
+          .where("deleted_at IS NULL AND status = 'live'"),
+      ],
+    });
+    const ops = diffSchemas(
+      snapshotSchema({ posts: before }),
+      snapshotSchema({ posts: after }),
+      getMigrationDialect("postgres"),
+    );
+    const sql = getMigrationDialect("postgres").render(ops);
+
+    expect(ops.map((op) => op.kind)).toEqual(["dropIndex", "createIndex"]);
+    expect(sql).toContain("WHERE deleted_at IS NULL AND status = 'live'");
+  });
+
+  test("identical schemas with indexes produce no ops", () => {
+    const posts = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      indexes: (columns) => [index("posts_author_idx").on(columns.authorId)],
+    });
+    const snapshot = snapshotSchema({ posts });
+
+    expect(
+      diffSchemas(snapshot, snapshot, getMigrationDialect("postgres")),
+    ).toEqual([]);
+    expect(
+      diffSchemas(snapshot, snapshot, getMigrationDialect("sqlite")),
+    ).toEqual([]);
+  });
+
+  test("assertSchemaSnapshot accepts indexes field on tables", () => {
+    const authorId = "author_id";
+    const indexName = "posts_author_idx";
+    const schema = {
+      tables: {
+        posts: {
+          name: "posts",
+          columns: {
+            [authorId]: {
+              name: authorId,
+              type: "string",
+              isNullable: false,
+              isPrimaryKey: false,
+              isUnique: false,
+              sqlType: "uuid",
+            },
+          },
+          indexes: {
+            [indexName]: {
+              name: indexName,
+              table: "posts",
+              columns: [authorId],
+              unique: false,
+            },
+          },
+          checks: {},
+        },
+      },
+    } satisfies SchemaSnapshot;
+
+    expect(assertSchemaSnapshot(schema, "schema.json")).toEqual(schema);
+  });
+
+  test("assertSchemaSnapshot rejects invalid index snapshot", () => {
+    expect(() =>
+      assertSchemaSnapshot(
+        {
+          tables: {
+            posts: {
+              name: "posts",
+              columns: {},
+              indexes: {
+                bad: 1,
+              },
+            },
+          },
+        },
+        "schema.json",
+      ),
+    ).toThrow("Invalid schema.json");
+  });
 });
 
 describe("orm migrations checks", () => {
@@ -1798,5 +2135,149 @@ describe("orm migrations checks", () => {
         "schema.json",
       ),
     ).toThrow("Invalid schema.json");
+  });
+
+  test("drops check from existing table", () => {
+    const before = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      checks: (columns) => [
+        check("posts_age_check").on(columns.age).where("age > 21"),
+      ],
+    });
+    const after = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+    });
+    const ops = diffSchemas(
+      snapshotSchema({ posts: before }),
+      snapshotSchema({ posts: after }),
+      getMigrationDialect("postgres"),
+    );
+    const sql = getMigrationDialect("postgres").render(ops);
+
+    expect(ops).toEqual([{ kind: "dropCheck", check: expect.any(Object) }]);
+    expect(sql).toContain(
+      'ALTER TABLE "posts" DROP CONSTRAINT "posts_age_check"',
+    );
+  });
+
+  test("changing a check drops and recreates it", () => {
+    const before = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      checks: (columns) => [
+        check("posts_age_check").on(columns.age).where("age > 21"),
+      ],
+    });
+    const after = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      checks: (columns) => [
+        check("posts_age_check").on(columns.age).where("age > 18"),
+      ],
+    });
+    const ops = diffSchemas(
+      snapshotSchema({ posts: before }),
+      snapshotSchema({ posts: after }),
+      getMigrationDialect("postgres"),
+    );
+
+    expect(ops.map((op) => op.kind)).toEqual(["dropCheck", "createCheck"]);
+  });
+
+  test("identical schemas with checks produce no ops", () => {
+    const posts = defineTable({
+      sqlName: "posts",
+      columns: postsColumns,
+      checks: (columns) => [
+        check("posts_age_check").on(columns.age).where("age > 21"),
+      ],
+    });
+    const ops = diffSchemas(
+      snapshotSchema({ posts }),
+      snapshotSchema({ posts }),
+      getMigrationDialect("postgres"),
+    );
+
+    expect(ops).toEqual([]);
+  });
+
+  test("assertSchemaSnapshot accepts checks field on tables", () => {
+    const checkName = "posts_age_check";
+    const schema = {
+      tables: {
+        posts: {
+          name: "posts",
+          columns: {
+            age: {
+              name: "age",
+              type: "number",
+              isNullable: true,
+              isPrimaryKey: false,
+              isUnique: false,
+            },
+          },
+          indexes: {},
+          checks: {
+            [checkName]: {
+              name: checkName,
+              table: "posts",
+              expression: "age > 21",
+              columns: ["age"],
+            },
+          },
+        },
+      },
+    } satisfies SchemaSnapshot;
+
+    expect(assertSchemaSnapshot(schema, "schema.json")).toEqual(schema);
+  });
+
+  test("assertSchemaSnapshot rejects invalid check snapshot", () => {
+    expect(() =>
+      assertSchemaSnapshot(
+        {
+          tables: {
+            posts: {
+              name: "posts",
+              columns: {},
+              indexes: {},
+              checks: {
+                bad: 1,
+              },
+            },
+          },
+        },
+        "schema.json",
+      ),
+    ).toThrow("Invalid schema.json");
+  });
+
+  test("assertSchemaSnapshot rejects whitespace-only check expression", () => {
+    const checkName = "posts_age_check";
+
+    expect(() =>
+      assertSchemaSnapshot(
+        {
+          tables: {
+            posts: {
+              name: "posts",
+              columns: {},
+              indexes: {},
+              checks: {
+                [checkName]: {
+                  name: checkName,
+                  table: "posts",
+                  expression: "   ",
+                  columns: ["age"],
+                },
+              },
+            },
+          },
+        },
+        "schema.json",
+      ),
+    ).toThrow("has invalid expression");
   });
 });

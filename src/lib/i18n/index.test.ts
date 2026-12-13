@@ -81,6 +81,17 @@ describe("I18n", () => {
       // @ts-expect-error - Testing with non-existent keys to verify fallback behavior
       expect(i18n.translate("missing.key")).toBe("missing.key");
     });
+
+    test("should return key when translation is an empty string", () => {
+      const i18n = new I18n({
+        defaultLocale: "en",
+        locales: {
+          en: { empty: "" },
+        },
+      });
+
+      expect(i18n.translate("empty")).toBe("empty");
+    });
   });
 
   describe("Parameter substitution", () => {

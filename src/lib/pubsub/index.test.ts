@@ -10,6 +10,8 @@ class MockRedisClient {
   private shouldFail = false;
   private subscribeGate: Promise<void> | null = null;
   private releaseSubscribeGate: (() => void) | null = null;
+  private unsubscribeGate: Promise<void> | null = null;
+  private releaseUnsubscribeGate: (() => void) | null = null;
 
   public setShouldFail(value: boolean) {
     this.shouldFail = value;
@@ -28,6 +30,21 @@ class MockRedisClient {
 
     this.releaseSubscribeGate();
     this.releaseSubscribeGate = null;
+  }
+
+  public blockNextUnsubscribe() {
+    this.unsubscribeGate = new Promise((resolve) => {
+      this.releaseUnsubscribeGate = resolve;
+    });
+  }
+
+  public unblockNextUnsubscribe() {
+    if (!this.releaseUnsubscribeGate) {
+      return;
+    }
+
+    this.releaseUnsubscribeGate();
+    this.releaseUnsubscribeGate = null;
   }
 
   public async publish(channel: string, message: string) {
@@ -72,6 +89,11 @@ class MockRedisClient {
   }
 
   public async unsubscribe(channel: string, handler?: Handler) {
+    if (this.unsubscribeGate) {
+      await this.unsubscribeGate;
+      this.unsubscribeGate = null;
+    }
+
     if (this.shouldFail) {
       throw new Error("Redis connection error");
     }
@@ -164,6 +186,31 @@ describe("PubSub", () => {
 
       expect(pubsub.isActive()).toBe(false);
     });
+
+    test("should not receive messages from a different memory channel", async () => {
+      const listener = new PubSub<{ message: string }>({
+        transport: "memory",
+        channel: "memory-a",
+      });
+
+      const messages: string[] = [];
+
+      await listener.subscribe(async (message) => {
+        messages.push(message.message);
+      });
+
+      const other = new PubSub<{ message: string }>({
+        transport: "memory",
+        channel: "memory-b",
+      });
+
+      const count = await other.publish({ message: "nope" });
+
+      expect(count).toBe(0);
+      expect(messages).toHaveLength(0);
+
+      await listener.unsubscribe();
+    });
   });
 
   describe("Channel mode", () => {
@@ -249,6 +296,25 @@ describe("PubSub", () => {
       expect(pubsub.isActive()).toBe(false);
     });
 
+    test("should end immediately when the signal is already aborted", async () => {
+      const redis = createMockRedis();
+      const pubsub = new PubSub<{ message: string }>({
+        subscriber: redis,
+        publisher: redis,
+        channel: "test",
+      });
+
+      const controller = new AbortController();
+
+      controller.abort();
+
+      const iterator = pubsub.listen({ signal: controller.signal });
+
+      expect(await iterator.next()).toEqual({ value: undefined, done: true });
+      expect(redis.getSubscribeCallCount("test")).toBe(0);
+      expect(pubsub.isActive()).toBe(false);
+    });
+
     test("should throw when unsubscribing without subscription", async () => {
       const redis = createMockRedis();
       const pubsub = new PubSub<{ message: string }>({
@@ -267,6 +333,29 @@ describe("PubSub", () => {
   });
 
   describe("Error handling", () => {
+    test("should handle serialization errors", async () => {
+      const redis = createMockRedis();
+
+      type CircularType = { a: number; self?: CircularType };
+
+      const pubsub = new PubSub<CircularType>({
+        subscriber: redis,
+        publisher: redis,
+        channel: "test",
+      });
+
+      const circular: CircularType = { a: 1 };
+
+      circular.self = circular;
+
+      const promise = pubsub.publish(circular);
+
+      await expect(promise).rejects.toMatchObject({
+        name: "SerializationError",
+        message: "Unable to serialize message",
+      });
+    });
+
     test("should handle publish errors", async () => {
       const redis = createMockRedis();
       const pubsub = new PubSub<{ message: string }>({
@@ -305,6 +394,28 @@ describe("PubSub", () => {
       expect(pubsub.isActive()).toBe(false);
     });
 
+    test("should handle unsubscribe errors", async () => {
+      const redis = createMockRedis();
+      const pubsub = new PubSub<{ message: string }>({
+        subscriber: redis,
+        publisher: redis,
+        channel: "test",
+      });
+
+      await pubsub.subscribe(async () => {});
+
+      redis.setShouldFail(true);
+
+      const promise = pubsub.unsubscribe();
+
+      await expect(promise).rejects.toMatchObject({
+        name: "UnsubscribeError",
+        message: "Unable to unsubscribe from test",
+      });
+
+      expect(pubsub.isActive()).toBe(true);
+    });
+
     test("should handle invalid JSON gracefully", async () => {
       const redis = createMockRedis();
 
@@ -332,6 +443,54 @@ describe("PubSub", () => {
       expect(messages).toHaveLength(0);
 
       // Subscription should still be active
+      expect(pubsub.isActive()).toBe(true);
+    });
+
+    test("should handle handler errors gracefully", async () => {
+      const redis = createMockRedis();
+
+      const pubsub = new PubSub<{ message: string }>({
+        subscriber: redis,
+        publisher: redis,
+        channel: "test",
+      });
+
+      const received: string[] = [];
+
+      await pubsub.subscribe(async () => {
+        throw new Error("Handler error");
+      });
+
+      await pubsub.subscribe(async (message) => {
+        received.push(message.message);
+      });
+
+      await pubsub.publish({ message: "test" });
+
+      expect(received).toEqual(["test"]);
+      expect(pubsub.isActive()).toBe(true);
+    });
+
+    test("should handle synchronous handler errors gracefully", async () => {
+      const redis = createMockRedis();
+
+      const pubsub = new PubSub<{ message: string }>({
+        subscriber: redis,
+        publisher: redis,
+        channel: "test",
+      });
+
+      let errorThrown = false;
+
+      await pubsub.subscribe(() => {
+        errorThrown = true;
+        throw new Error("Synchronous handler error");
+      });
+
+      const count = await pubsub.publish({ message: "test" });
+
+      expect(count).toBe(1);
+      expect(errorThrown).toBe(true);
       expect(pubsub.isActive()).toBe(true);
     });
   });
@@ -391,6 +550,71 @@ describe("PubSub", () => {
       expect(successCount).toBe(1);
       expect(failureCount).toBe(1);
       expect(pubsub.isActive()).toBe(false);
+    });
+
+    test("should not report active while subscribe is in flight", async () => {
+      const redis = createMockRedis();
+      const pubsub = new PubSub<{ message: string }>({
+        subscriber: redis,
+        publisher: redis,
+        channel: "test",
+      });
+
+      redis.blockNextSubscribe();
+
+      const subscribePromise = pubsub.subscribe(async () => {});
+
+      await Promise.resolve();
+
+      expect(pubsub.isActive()).toBe(false);
+
+      await expect(pubsub.unsubscribe()).rejects.toMatchObject({
+        name: "UnsubscribeError",
+        message: "Not subscribed",
+      });
+
+      redis.unblockNextSubscribe();
+
+      const unsubscribeHandler = await subscribePromise;
+
+      expect(typeof unsubscribeHandler).toBe("function");
+      expect(pubsub.isActive()).toBe(true);
+    });
+
+    test("should serialize subscribe while unsubscribe is in flight", async () => {
+      const redis = createMockRedis();
+      const pubsub = new PubSub<{ message: string }>({
+        subscriber: redis,
+        publisher: redis,
+        channel: "test",
+      });
+
+      const received: string[] = [];
+
+      const unsubscribeHandler = await pubsub.subscribe(async () => {});
+
+      redis.blockNextUnsubscribe();
+
+      const unsubscribePromise = unsubscribeHandler();
+      const subscribePromise = pubsub.subscribe(async (message) => {
+        received.push(message.message);
+      });
+
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(redis.getSubscribeCallCount("test")).toBe(1);
+
+      redis.unblockNextUnsubscribe();
+
+      await unsubscribePromise;
+      await subscribePromise;
+
+      const count = await pubsub.publish({ message: "after-race" });
+
+      expect(count).toBe(1);
+      expect(received).toEqual(["after-race"]);
+      expect(redis.getUnsubscribeCallCount("test")).toBe(1);
+      expect(redis.getSubscribeCallCount("test")).toBe(2);
     });
 
     test("should remove new handler when in-flight subscribe fails", async () => {

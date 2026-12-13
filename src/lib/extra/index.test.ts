@@ -292,6 +292,17 @@ describe("Validate exponential backoff parameters", () => {
         `Expected '${data.optName}' to be a positive number`,
       );
     });
+
+    test.each([
+      { value: 0, message: "to be greater than zero" },
+      { value: Number.NaN, message: "to be a valid number" },
+      { value: Number.POSITIVE_INFINITY, message: "to be a finite number" },
+    ])("should throw when 'baseDelay' is $value", ({ value, message }) => {
+      const [error] = runCheck("baseDelay", value);
+
+      expect(error).toBeInstanceOf(InvalidRetryError);
+      expect(error?.message).toBe(`Expected 'baseDelay' ${message}`);
+    });
   });
 });
 

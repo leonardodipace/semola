@@ -58,6 +58,29 @@ describe("Group", () => {
     expect(await res.json()).toEqual({ chain: ["api", "group", "route"] });
   });
 
+  test("supports nested groups", async () => {
+    const api = new Api({ prefix: "/api" });
+    const users = new Group({ prefix: "/users" });
+    const posts = new Group({ prefix: "/posts" });
+
+    posts.defineRoute({
+      path: "/:id",
+      method: "GET",
+      request: { params: z.object({ id: z.string() }) },
+      handler: (c) => c.json(200, { id: c.req.params.id }),
+    });
+
+    users.mount(posts);
+    api.mount(users);
+
+    const res = await api.fetch(
+      new Request("http://localhost/api/users/posts/9"),
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: "9" });
+  });
+
   test("recompiles when routes are added after mount", async () => {
     const api = new Api({ prefix: "/api" });
     const users = new Group({ prefix: "/users" });

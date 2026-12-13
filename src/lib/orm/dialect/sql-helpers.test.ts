@@ -115,5 +115,9 @@ describe("sql-helpers", () => {
     expect(params).toEqual([]);
     expect(bindCreateValue(role, "admin", nextPlaceholder, params)).toBe("$1");
     expect(params).toEqual(["admin"]);
+    expect(
+      bindCreateValue(string("nickname"), undefined, nextPlaceholder, params),
+    ).toBe("$2");
+    expect(params).toEqual(["admin", null]);
   });
 });

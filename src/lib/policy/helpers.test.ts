@@ -1,16 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import {
   and,
+  endsWith,
   eq,
   gt,
   gte,
   has,
   hasAny,
   hasLength,
+  includes,
+  isDefined,
+  isEmpty,
   isNullish,
   lt,
+  lte,
+  matches,
+  neq,
   not,
   or,
+  startsWith,
 } from "./helpers.js";
 import { Policy } from "./index.js";
 
@@ -24,7 +32,64 @@ describe("hasAny", () => {
   });
 });
 
+describe("comparison helpers", () => {
+  test("neq returns true only when value differs", () => {
+    expect(neq("draft").fn("published")).toBe(true);
+    expect(neq("draft").fn("draft")).toBe(false);
+  });
+
+  test("lte includes the boundary value", () => {
+    expect(lte(5).fn(5)).toBe(true);
+    expect(lte(5).fn(6)).toBe(false);
+  });
+});
+
+describe("string helpers", () => {
+  test("startsWith, endsWith and includes check substring position", () => {
+    expect(startsWith("Hello").fn("Hello World")).toBe(true);
+    expect(startsWith("World").fn("Hello World")).toBe(false);
+    expect(endsWith("World").fn("Hello World")).toBe(true);
+    expect(endsWith("Hello").fn("Hello World")).toBe(false);
+    expect(includes("lo W").fn("Hello World")).toBe(true);
+    expect(includes("xyz").fn("Hello World")).toBe(false);
+  });
+
+  test("matches tests the string against the pattern", () => {
+    expect(matches(/^Hello/).fn("Hello World")).toBe(true);
+    expect(matches(/^World/).fn("Hello World")).toBe(false);
+  });
+
+  test("matches with a global regex gives the same result on repeated calls", () => {
+    const helper = matches(/hello/g);
+
+    expect(helper.fn("hello")).toBe(true);
+    expect(helper.fn("hello")).toBe(true);
+  });
+});
+
+describe("presence helpers", () => {
+  test("isEmpty is true only for empty strings and arrays", () => {
+    expect(isEmpty().fn([])).toBe(true);
+    expect(isEmpty().fn("")).toBe(true);
+    expect(isEmpty().fn(["item"])).toBe(false);
+    expect(isEmpty().fn("hello")).toBe(false);
+  });
+
+  test("isDefined treats falsy values as defined but not null or undefined", () => {
+    expect(isDefined().fn(0)).toBe(true);
+    expect(isDefined().fn(false)).toBe(true);
+    expect(isDefined().fn(null)).toBe(false);
+    expect(isDefined().fn(undefined)).toBe(false);
+  });
+});
+
 describe("hasLength", () => {
+  test("number argument requires exact length", () => {
+    expect(hasLength(2).fn(["a", "b"])).toBe(true);
+    expect(hasLength(2).fn(["a"])).toBe(false);
+    expect(hasLength(5).fn("hello")).toBe(true);
+  });
+
   test("supports min and max together", () => {
     expect(hasLength({ min: 1, max: 3 }).fn(["a", "b"])).toBe(true);
     expect(hasLength({ min: 1, max: 3 }).fn([])).toBe(false);

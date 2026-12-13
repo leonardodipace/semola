@@ -1,23 +1,29 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mightThrow } from "../errors/index.js";
 import { WorkflowEngine } from "./engine.js";
 import {
   cancelWorkflow,
+  DuplicateWorkflowError,
   defineWorkflow,
+  getWorkflow,
   type HistoryEvent,
   listWorkflows,
   NonRetryableStepError,
   NotFoundError,
   type Workflow,
+  type WorkflowErrorClass,
   type WorkflowOptions,
   WorkflowStoreError,
 } from "./index.js";
 import {
   beforeCommit,
+  beforeExtendLease,
+  beforeReleaseLease,
   closeRedis,
   createRedis,
   eventTypes,
   expireLeases,
+  failNext,
   resetRedis,
   SEMOLA_REDIS_URL,
 } from "./integration-helpers.js";
@@ -77,6 +83,24 @@ const awaitStartSync = async <T>(promise: Promise<T>, timeoutMs = 3000) => {
 
   throw new Error("awaitStartSync timeout");
 };
+
+const untilAborted = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+
+    signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+
+const eventAttempts = async (
+  redis: Bun.RedisClient,
+  name: string,
+  executionId: string,
+  type: "StepStarted" | "StepFailed",
+) =>
+  (await new WorkflowStore(redis, name).loadHistory(executionId))
+    .map((raw) => JSON.parse(raw) as { type: string; attempt?: number })
+    .filter((event) => event.type === type)
+    .map((event) => event.attempt);
 
 const fast = {
   pollInterval: 10,
@@ -164,6 +188,368 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     }
 
     expect(calls).toEqual(["double", "add"]);
+
+    await wf.stop();
+  });
+
+  test("completed step not re-executed on reclaim", async () => {
+    const redis = createRedis();
+    const counts = { first: 0, second: 0 };
+    const name = `persist-${crypto.randomUUID()}`;
+    let crashed = false;
+
+    const make = () =>
+      defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        handler: async ({ step }) => {
+          await step("first", async () => {
+            counts.first++;
+            return 1;
+          });
+
+          await step("second", async ({ signal }) => {
+            if (!crashed) {
+              crashed = true;
+              await untilAborted(signal);
+              throw new Error("crashed");
+            }
+
+            counts.second++;
+            return 2;
+          });
+
+          return "ok";
+        },
+      });
+
+    const wf1 = make();
+    const { executionId } = await wf1.start({});
+
+    await waitFor(() => crashed);
+    await expireLeases(redis);
+    await wf1.stop();
+
+    const wf2 = make();
+    const execution = await waitStatus(wf2, executionId, "completed");
+
+    expect(execution.result).toBe("ok");
+    expect(counts).toEqual({ first: 1, second: 1 });
+
+    await wf2.stop();
+  });
+
+  test("crash mid-step re-executes then continues", async () => {
+    const redis = createRedis();
+    const name = `crash-act-${crypto.randomUUID()}`;
+    let attempts = 0;
+
+    const make = () =>
+      defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        handler: async ({ step }) => {
+          await step("fragile", async ({ signal }) => {
+            attempts++;
+
+            if (attempts === 1) {
+              await untilAborted(signal);
+              throw new Error("crashed");
+            }
+
+            return "done";
+          });
+
+          return attempts;
+        },
+      });
+
+    const wf1 = make();
+    const { executionId } = await wf1.start({});
+
+    await waitFor(() => attempts === 1);
+    await expireLeases(redis);
+    await wf1.stop();
+
+    const wf2 = make();
+    const execution = await waitStatus(wf2, executionId, "completed");
+
+    expect(execution.result).toBe(2);
+    // The interrupted attempt runs again under the same number.
+    expect(
+      await eventAttempts(redis, name, executionId, "StepStarted"),
+    ).toEqual([1, 1]);
+
+    await wf2.stop();
+  });
+
+  test("lease lost mid-step and reclaimed by the same process still records failures and honors retries", async () => {
+    const redis = createRedis();
+    const name = `lost-lease-${crypto.randomUUID()}`;
+    const abortedAtStart: boolean[] = [];
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      retries: 2,
+      handler: async ({ step }) => {
+        await step("fragile", async ({ signal }) => {
+          abortedAtStart.push(signal.aborted);
+
+          // The first call hangs until the heartbeat notices the lost lease.
+          if (abortedAtStart.length === 1) await untilAborted(signal);
+
+          throw new Error(`boom ${abortedAtStart.length}`);
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+
+    await waitFor(() => abortedAtStart.length === 1);
+    await expireLeases(redis);
+
+    const execution = await waitStatus(wf, executionId, "failed");
+
+    // The run that lost the lease records nothing.
+    expect(await eventAttempts(redis, name, executionId, "StepFailed")).toEqual(
+      [1, 2, 3],
+    );
+    expect(abortedAtStart).toEqual([false, false, false, false]);
+    expect(execution.error).toBe("boom 4");
+
+    await wf.stop();
+  });
+
+  test("onEvent marks a step restarted after a lost lease and keeps its first start", async () => {
+    const redis = createRedis();
+    const name = `on-event-interrupted-${crypto.randomUUID()}`;
+    const interruptedAts: (number | undefined)[] = [];
+    const completions: (number | undefined)[][] = [];
+    let calls = 0;
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      hooks: {
+        onEvent: (context) => {
+          const { event } = context;
+
+          if (event.type === "StepStarted") {
+            interruptedAts.push(context.interruptedStepStartedAt);
+          }
+
+          if (event.type === "StepCompleted") {
+            completions.push([
+              context.stepAttempt,
+              context.stepFirstStartedAt,
+              context.stepStartedAt,
+            ]);
+          }
+        },
+      },
+      handler: async ({ step }) => {
+        await step("fragile", async ({ signal }) => {
+          calls++;
+
+          if (calls === 1) await untilAborted(signal);
+        });
+      },
+    });
+
+    const { executionId } = await wf.start({});
+
+    await waitFor(() => calls === 1);
+    await expireLeases(redis);
+    await waitStatus(wf, executionId, "completed");
+    await wf.stop();
+
+    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
+    const history = rows.map((raw) => JSON.parse(raw));
+    const [, abandoned, restarted] = history;
+
+    expect(history.map((event) => event.type)).toEqual([
+      "WorkflowStarted",
+      "StepStarted",
+      "StepStarted",
+      "StepCompleted",
+      "WorkflowCompleted",
+    ]);
+    expect(interruptedAts).toEqual([undefined, abandoned.timestamp]);
+    expect(completions).toEqual([
+      [1, abandoned.timestamp, restarted.timestamp],
+    ]);
+  });
+
+  test("a crashed worker's execution runs again after lockTTL", async () => {
+    const redis = createRedis();
+    const name = `crash-${crypto.randomUUID()}`;
+    const store = new WorkflowStore(redis, name);
+    const lockTTL = 100;
+    const now = String(Date.now());
+    let ranAt = 0;
+
+    await store.createExecution("e1", {
+      name,
+      status: "pending",
+      input: "{}",
+      result: "",
+      error: "",
+      createdAt: now,
+      updatedAt: now,
+      completedAt: "",
+      failedAt: "",
+      cancelledAt: "",
+      partitionKey: "",
+      cancelRequestedAt: "",
+    });
+
+    // A worker claims it and dies without heartbeat or release.
+    const claimedAt = Date.now();
+    expect(await store.claimDue("dead-worker", lockTTL)).toBe("e1");
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      lockTTL,
+      handler: async ({ step }) => {
+        await step("work", async () => {
+          ranAt = Date.now();
+        });
+        return "done";
+      },
+    });
+
+    const execution = await waitStatus(wf, "e1", "completed");
+
+    expect(execution.result).toBe("done");
+    expect(ranAt - claimedAt).toBeGreaterThanOrEqual(lockTTL);
+
+    await wf.stop();
+  });
+
+  test("heartbeats keep a step longer than lockTTL leased and in its slot", async () => {
+    const redis = createRedis();
+    const order: string[] = [];
+    let beats = 0;
+
+    // Three heartbeats at 0.4 * lockTTL span more than one lockTTL.
+    beforeExtendLease(({ executionId }) => {
+      if (executionId === "long") beats++;
+    });
+
+    const options: WorkflowOptions<unknown, void> = {
+      name: `heartbeat-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      lockTTL: 150,
+      concurrency: 1,
+      handler: async ({ executionId, step }) => {
+        await step("work", async () => {
+          order.push(`start:${executionId}`);
+          await waitFor(() => beats >= 3);
+          order.push(`end:${executionId}`);
+        });
+      },
+    };
+    const wf = defineWorkflow(options);
+    const other = replica(options);
+
+    await wf.start({}, { executionId: "long" });
+    await waitFor(() => order.includes("start:long"));
+    await wf.start({}, { executionId: "next" });
+
+    await waitStatus(wf, "long", "completed");
+    await waitStatus(wf, "next", "completed");
+
+    // A lapsed lease re-runs "long"; a lapsed slot lets "next" in early.
+    expect(order).toEqual(["start:long", "end:long", "start:next", "end:next"]);
+
+    await other.stop();
+    await wf.stop();
+  });
+
+  // The sleep's due time is committed, then the worker dies before release.
+  test("a slot is held across durable sleep when the worker crashes before release", async () => {
+    const redis = createRedis();
+    const lockTTL = 100;
+    const order: string[] = [];
+    let crashed = false;
+
+    beforeReleaseLease(({ executionId, dueAt }) => {
+      if (crashed) return;
+      if (executionId !== "crash-sleeper") return;
+      if (dueAt <= Date.now() + lockTTL) return;
+
+      crashed = true;
+      throw new Error("crashed");
+    });
+
+    const wf = defineWorkflow({
+      name: `crash-sleep-slot-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      concurrency: 1,
+      lockTTL,
+      handler: async ({ executionId, sleep: durableSleep, step }) => {
+        await step("enter", async () => {
+          order.push(`enter:${executionId}`);
+        });
+        await durableSleep(2 * lockTTL);
+        await step("exit", async () => {
+          order.push(`exit:${executionId}`);
+        });
+      },
+    });
+
+    await wf.start({}, { executionId: "crash-sleeper" });
+    await waitFor(() => crashed);
+    await expireLeases(redis);
+    await wf.start({}, { executionId: "next" });
+
+    await waitStatus(wf, "crash-sleeper", "completed");
+    await waitStatus(wf, "next", "completed");
+
+    expect(order).toEqual([
+      "enter:crash-sleeper",
+      "exit:crash-sleeper",
+      "enter:next",
+      "exit:next",
+    ]);
+
+    await wf.stop();
+  });
+
+  test("an internal error mid-run retries after a short delay, not lockTTL", async () => {
+    const redis = createRedis();
+    const name = `run-error-${crypto.randomUUID()}`;
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      lockTTL: 60_000,
+      handler: async ({ step }) => {
+        await step("work", () => "ok");
+        return "done";
+      },
+    });
+
+    // Only the engine's client fails its history read; polling uses another.
+    const observer = createRedis();
+    failNext(redis, "LRANGE");
+
+    const { executionId } = await wf.start({});
+
+    await waitFor(async () => {
+      const execution = await getWorkflow(observer, { name, executionId });
+      return execution.status === "completed";
+    }, 1000);
 
     await wf.stop();
   });
@@ -418,9 +804,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await wf.stop();
   });
 
-  // B holds the slot with a plain sleep, which frees the only poller. A long
-  // step would occupy it, so A could not be claimed and the test would prove
-  // nothing about admission.
+  // B keeps the slot through a durable sleep, leaving the only poller free.
   test("a sleeper woken while its partition is full waits for a slot", async () => {
     const redis = createRedis();
     const order: string[] = [];
@@ -599,11 +983,17 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
 
   test("cancel mid-step still records completed step then cancels", async () => {
     const redis = createRedis();
+    const cancelled: string[] = [];
 
     const wf = defineWorkflow({
       name: `cancel-complete-step-${crypto.randomUUID()}`,
       redis,
       ...fast,
+      hooks: {
+        onCancel: ({ executionId }) => {
+          cancelled.push(executionId);
+        },
+      },
       handler: async ({ executionId, step }) => {
         await step("finish-anyway", async () => {
           await wf.cancel(executionId);
@@ -623,6 +1013,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     expect(execution.steps.some((s) => s.name === "after")).toBe(false);
 
     await wf.stop();
+
+    expect(cancelled).toEqual([executionId]);
   });
 
   test("resume failed execution", async () => {
@@ -748,6 +1140,109 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
   });
 
   describe("api edges", () => {
+    test("duplicate workflow name throws", async () => {
+      const redis = createRedis();
+      const name = `dup-${crypto.randomUUID()}`;
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        handler: async () => {},
+      });
+
+      expect(() =>
+        defineWorkflow({ name, redis, ...fast, handler: async () => {} }),
+      ).toThrow(DuplicateWorkflowError);
+
+      await wf.stop();
+    });
+
+    test("rejects invalid retention options", () => {
+      const define = (options: {
+        retentionTTL?: number;
+        retentionMax?: number;
+      }) =>
+        defineWorkflow({
+          name: `retain-bad-${crypto.randomUUID()}`,
+          redis: createRedis(),
+          ...options,
+          handler: async () => "ok",
+        });
+
+      expect(() => define({ retentionTTL: -1 })).toThrow(
+        "retentionTTL must be a non-negative number",
+      );
+      expect(() => define({ retentionMax: 0 })).toThrow(
+        "retentionMax must be a positive integer",
+      );
+      expect(() => define({ retentionMax: 1.5 })).toThrow(
+        "retentionMax must be a positive integer",
+      );
+    });
+
+    test("cancel and resume throw NotFoundError for an unknown execution", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow({
+        name: `missing-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        handler: async () => "ok",
+      });
+
+      await expect(wf.cancel("nonexistent")).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      await expect(wf.resume("nonexistent")).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+
+      await wf.stop();
+    });
+
+    test("start partitionKey overrides partitionBy", async () => {
+      const redis = createRedis();
+      const name = `pov-${crypto.randomUUID()}`;
+
+      const wf = defineWorkflow<{ envId: string }, string>({
+        name,
+        redis,
+        ...fast,
+        partitionBy: (input) => input.envId,
+        handler: async () => "done",
+      });
+
+      await wf.start(
+        { envId: "a" },
+        { executionId: "pov-1", partitionKey: "shared" },
+      );
+
+      expect(
+        await redis.hget(`workflow:${name}:meta:pov-1`, "partitionKey"),
+      ).toBe("shared");
+
+      await wf.stop();
+    });
+
+    test("rejects an empty partition key from partitionBy", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow<{ key: string }, string>({
+        name: `empty-pk-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        partitionBy: (input) => input.key,
+        handler: async () => "done",
+      });
+
+      await expect(wf.start({ key: "" })).rejects.toBeInstanceOf(
+        WorkflowStoreError,
+      );
+
+      await wf.stop();
+    });
+
     test("rejects duplicate execution ids", async () => {
       const redis = createRedis();
 
@@ -1184,6 +1679,44 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       await wf.stop();
     });
 
+    test("onError errorHistory after resume starts a new attempt series", async () => {
+      const redis = createRedis();
+      let attempts = 0;
+      let lastHistory: { attempt: number; error: string }[] = [];
+
+      const wf = defineWorkflow({
+        name: `resume-error-history-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        hooks: {
+          onError: ({ errorHistory }) => {
+            lastHistory = errorHistory.map(({ attempt, error }) => ({
+              attempt,
+              error,
+            }));
+          },
+        },
+        handler: async ({ step }) => {
+          await step("once", async () => {
+            attempts++;
+            throw new Error(attempts === 1 ? "first" : "second");
+          });
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      await waitStatus(wf, executionId, "failed");
+      expect(lastHistory).toEqual([{ attempt: 1, error: "first" }]);
+
+      await wf.resume(executionId);
+      await waitStatus(wf, executionId, "failed");
+
+      expect(lastHistory).toEqual([{ attempt: 1, error: "second" }]);
+
+      await wf.stop();
+    });
+
     test("hook errors do not fail the workflow", async () => {
       const redis = createRedis();
 
@@ -1282,6 +1815,37 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
         cancelRequestedAt: "",
       });
     };
+
+    test("fails without retrying when a step returns a circular value", async () => {
+      const redis = createRedis();
+      let calls = 0;
+
+      const wf = defineWorkflow({
+        name: `ser-step-err-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 3,
+        handler: async ({ step }) => {
+          await step("circular", async () => {
+            calls++;
+            const value: { self?: unknown } = {};
+            value.self = value;
+            return value;
+          });
+
+          return "done";
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      const execution = await waitStatus(wf, executionId, "failed");
+
+      expect(execution.error).toMatch(/serializ/i);
+      expect(execution.errorName).toBe("NonRetryableStepError");
+      expect(calls).toBe(1);
+
+      await wf.stop();
+    });
 
     for (const [part, message] of [
       ["input", "Unable to deserialize input"],
@@ -1472,6 +2036,142 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       const execution = await waitStatus(wf, executionId, "failed");
 
       expect(execution.error).toContain("nondeterminism");
+
+      await wf.stop();
+    });
+
+    test("handler that swallows errors still runs its steps and sleeps", async () => {
+      const redis = createRedis();
+      const calls: string[] = [];
+
+      const wf = defineWorkflow({
+        name: `swallow-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        handler: async ({ step, sleep: durableSleep }) => {
+          try {
+            await step("charge", async () => {
+              calls.push("charge");
+            });
+            await durableSleep(10);
+          } catch {}
+
+          try {
+            await step("notify", async () => {
+              calls.push("notify");
+            });
+          } catch (error) {
+            throw new Error(`wrapped: ${(error as Error).message}`);
+          }
+
+          return "done";
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      const execution = await waitStatus(wf, executionId, "completed");
+
+      expect(execution.result).toBe("done");
+      expect(execution.steps.map((s) => s.name)).toEqual(["charge", "notify"]);
+      expect(calls).toEqual(["charge", "notify"]);
+
+      await wf.stop();
+    });
+
+    test("nondeterminism fails when step removed from history", async () => {
+      const redis = createRedis();
+      let dropSecond = false;
+
+      const wf = defineWorkflow({
+        name: `nondet-rm-step-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        handler: async ({ step }) => {
+          await step("a", async () => "1");
+
+          if (!dropSecond) {
+            await step("b", async () => "2");
+            dropSecond = true;
+            throw new Error("fail after steps");
+          }
+
+          return "done";
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      await waitStatus(wf, executionId, "failed");
+
+      await wf.resume(executionId);
+      const execution = await waitStatus(wf, executionId, "failed");
+
+      expect(execution.error).toContain("nondeterminism: historical step");
+
+      await wf.stop();
+    });
+
+    test("nondeterminism fails when timer removed from history", async () => {
+      const redis = createRedis();
+      let dropSleep = false;
+
+      const wf = defineWorkflow({
+        name: `nondet-rm-timer-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        handler: async ({ step, sleep: durableSleep }) => {
+          await step("a", async () => "1");
+
+          if (!dropSleep) {
+            await durableSleep(5);
+            dropSleep = true;
+            throw new Error("fail after sleep");
+          }
+
+          return "done";
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      await waitStatus(wf, executionId, "failed");
+
+      await wf.resume(executionId);
+      const execution = await waitStatus(wf, executionId, "failed");
+
+      expect(execution.error).toContain("nondeterminism: historical timer");
+
+      await wf.stop();
+    });
+
+    test("nondeterminism fails when sleep delay changes", async () => {
+      const redis = createRedis();
+      let longer = false;
+
+      const wf = defineWorkflow({
+        name: `nondet-delay-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        handler: async ({ sleep: durableSleep }) => {
+          await durableSleep(longer ? 100 : 5);
+
+          if (!longer) {
+            longer = true;
+            throw new Error("fail after sleep");
+          }
+
+          return "done";
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      await waitStatus(wf, executionId, "failed");
+
+      await wf.resume(executionId);
+      const execution = await waitStatus(wf, executionId, "failed");
+
+      expect(execution.error).toContain("expected delay 5, got 100");
 
       await wf.stop();
     });
@@ -2127,6 +2827,210 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       expect(result.status).toBe("completed");
       expect(result.result).toEqual({ doubled: 42 });
       expect(result.error).toBeNull();
+
+      await wf.stop();
+    });
+
+    test("timeout returns timeout and cancelOnTimeout requests cancel", async () => {
+      const redis = createRedis();
+
+      const wf = defineWorkflow({
+        name: `sync-timeout-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        handler: async ({ sleep }) => {
+          await sleep(60_000);
+        },
+      });
+
+      const result = await awaitStartSync(
+        wf.startSync(
+          {},
+          { executionId: "slow-1", timeoutMs: 20, cancelOnTimeout: true },
+        ),
+      );
+
+      expect(result.status).toBe("timeout");
+      expect(result.result).toBeNull();
+      expect(result.error).toBeNull();
+
+      await waitStatus(wf, "slow-1", "cancelled");
+
+      await wf.stop();
+    });
+
+    test("rejects invalid timeoutMs", async () => {
+      const redis = createRedis();
+      const name = `sync-timeout-bad-${crypto.randomUUID()}`;
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        handler: async () => "ok",
+      });
+
+      await expect(
+        wf.startSync({}, { timeoutMs: Number.NaN }),
+      ).rejects.toBeInstanceOf(WorkflowStoreError);
+      await expect(wf.startSync({}, { timeoutMs: -1 })).rejects.toBeInstanceOf(
+        WorkflowStoreError,
+      );
+
+      expect(await listWorkflows(redis, { name })).toEqual([]);
+
+      await wf.stop();
+    });
+
+    test("warns once per unregistered error name", async () => {
+      const redis = createRedis();
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+
+      const wf = defineWorkflow({
+        name: `sync-warn-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        handler: async ({ step }) => {
+          await step("charge", async ({ fail }) => {
+            fail(new CardDeclinedError("card declined"));
+          });
+        },
+      });
+
+      const first = await awaitStartSync(wf.startSync({}));
+      const second = await awaitStartSync(wf.startSync({}));
+      const warnings = warn.mock.calls.map(([message]) => String(message));
+
+      warn.mockRestore();
+
+      expect(first.error?.name).toBe("CardDeclinedError");
+      expect(second.error?.name).toBe("CardDeclinedError");
+      expect(first.error).not.toBeInstanceOf(CardDeclinedError);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("CardDeclinedError");
+
+      await wf.stop();
+    });
+
+    test("legacy failed meta without error names reads as Error", async () => {
+      const redis = createRedis();
+      const name = `sync-legacy-${crypto.randomUUID()}`;
+
+      const wf = defineWorkflow({
+        name,
+        redis,
+        ...fast,
+        errors: [CardDeclinedError],
+        handler: async () => {
+          throw new CardDeclinedError("old");
+        },
+      });
+
+      const { executionId } = await wf.start({});
+      await waitStatus(wf, executionId, "failed");
+
+      await redis.send("HDEL", [
+        `workflow:${name}:meta:${executionId}`,
+        "errorName",
+        "originalErrorName",
+      ]);
+
+      const result = await awaitStartSync(wf.startSync({}, { executionId }));
+
+      expect(result.status).toBe("failed");
+      expect(result.error?.name).toBe("Error");
+      expect(result.error?.message).toBe("old");
+      expect(result.error).not.toBeInstanceOf(CardDeclinedError);
+
+      await wf.stop();
+    });
+
+    test("rejects error classes without a unique name or a no-argument constructor", () => {
+      const redis = createRedis();
+
+      class Unnamed extends Error {}
+
+      class NativeName extends TypeError {}
+
+      class EmptyName extends Error {
+        public override name = "";
+      }
+
+      class NeedsArgs extends Error {
+        public override name = "NeedsArgs";
+
+        public constructor(detail: { code: string }) {
+          super(detail.code);
+        }
+      }
+
+      class OtherCardDeclined extends Error {
+        public override name = "CardDeclinedError";
+      }
+
+      const define = (errors: WorkflowErrorClass[]) =>
+        defineWorkflow({
+          name: `sync-errors-${crypto.randomUUID()}`,
+          redis,
+          errors,
+          handler: async () => null,
+        });
+
+      expect(() => define([Unnamed])).toThrow(
+        "errors: Unnamed must set its own name",
+      );
+      expect(() => define([NativeName])).toThrow(WorkflowStoreError);
+      expect(() => define([EmptyName])).toThrow(WorkflowStoreError);
+      expect(() => define([NeedsArgs])).toThrow(
+        "errors: NeedsArgs must be constructible without arguments: ",
+      );
+      expect(() => define([CardDeclinedError, OtherCardDeclined])).toThrow(
+        'errors: more than one class is named "CardDeclinedError"',
+      );
+    });
+
+    test("class naming itself in the constructor or prototype or getter is accepted", async () => {
+      const redis = createRedis();
+
+      class CtorNamed extends Error {
+        public constructor(message?: string) {
+          super(message);
+          this.name = "CtorNamed";
+        }
+      }
+
+      class ProtoNamed extends Error {}
+      ProtoNamed.prototype.name = "ProtoNamed";
+
+      class GetterNamed extends Error {
+        public override get name() {
+          return "GetterNamed";
+        }
+      }
+
+      const wf = defineWorkflow({
+        name: `sync-name-styles-${crypto.randomUUID()}`,
+        redis,
+        ...fast,
+        retries: 0,
+        errors: [CtorNamed, ProtoNamed, GetterNamed],
+        handler: async ({ input, step }) => {
+          await step("go", async ({ fail }) => {
+            if (input === 0) fail(new CtorNamed("c"));
+            if (input === 1) fail(new ProtoNamed("p"));
+            fail(new GetterNamed("g"));
+          });
+        },
+      });
+
+      const ctor = await awaitStartSync(wf.startSync(0));
+      expect(ctor.error).toBeInstanceOf(CtorNamed);
+
+      const proto = await awaitStartSync(wf.startSync(1));
+      expect(proto.error).toBeInstanceOf(ProtoNamed);
+
+      const getter = await awaitStartSync(wf.startSync(2));
+      expect(getter.error).toBeInstanceOf(GetterNamed);
 
       await wf.stop();
     });

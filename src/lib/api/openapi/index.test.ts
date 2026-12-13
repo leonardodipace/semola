@@ -147,6 +147,78 @@ describe("OpenAPI Generation", () => {
     });
   });
 
+  test("should handle path parameters correctly", async () => {
+    const spec = await generateOpenApiSpec({
+      title: "API",
+      version: "1.0.0",
+      routes: [
+        {
+          path: "/users/:userId",
+          method: "GET",
+          request: {
+            params: z.object({ userId: z.string() }),
+          },
+          handler: () => {},
+        },
+      ],
+    });
+
+    expect(spec.paths["/users/{userId}"]).toBeDefined();
+
+    const operation = spec.paths["/users/{userId}"]?.get;
+    expect(operation?.parameters).toContainEqual(
+      expect.objectContaining({ name: "userId", in: "path", required: true }),
+    );
+  });
+
+  test("should include security schemes and servers if provided", async () => {
+    const securitySchemes = {
+      bearerAuth: {
+        type: "http" as const,
+        scheme: "bearer",
+        bearerFormat: "JWT",
+      },
+    };
+    const servers = [
+      { url: "https://api.example.com", description: "Production" },
+    ];
+
+    const spec = await generateOpenApiSpec({
+      title: "API",
+      version: "1.0.0",
+      securitySchemes,
+      servers,
+      routes: [],
+    });
+
+    expect(spec.components?.securitySchemes).toEqual(securitySchemes);
+    expect(spec.servers).toEqual(servers);
+  });
+
+  test("should include operation metadata", async () => {
+    const spec = await generateOpenApiSpec({
+      title: "API",
+      version: "1.0.0",
+      routes: [
+        {
+          path: "/items",
+          method: "GET",
+          summary: "List Items",
+          description: "Returns a list of all items",
+          operationId: "listItems",
+          tags: ["items", "public"],
+          handler: () => {},
+        },
+      ],
+    });
+
+    const operation = spec.paths["/items"]?.get;
+    expect(operation?.summary).toBe("List Items");
+    expect(operation?.description).toBe("Returns a list of all items");
+    expect(operation?.operationId).toBe("listItems");
+    expect(operation?.tags).toEqual(["items", "public"]);
+  });
+
   test("should handle headers and cookies as parameters", async () => {
     const spec = await generateOpenApiSpec({
       title: "API",

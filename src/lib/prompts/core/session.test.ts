@@ -155,4 +155,28 @@ describe("runPromptSession", () => {
 
     expect(runtime.closed).toBe(true);
   });
+
+  test("should throw prompt io error when transform throws", async () => {
+    const runtime = new MockSessionRuntime([
+      { name: "character", value: "a" },
+      { name: "enter" },
+    ]);
+
+    const promise = runPromptSession(
+      createSessionOptions(
+        {
+          message: "Name",
+          transform: () => {
+            throw new Error("boom");
+          },
+        },
+        runtime,
+      ),
+    );
+
+    await expect(promise).rejects.toMatchObject({
+      name: "PromptIOError",
+      message: "Prompt transform callback failed unexpectedly",
+    });
+  });
 });

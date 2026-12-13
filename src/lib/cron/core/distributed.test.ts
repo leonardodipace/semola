@@ -169,6 +169,111 @@ describe("CronDistributed", () => {
 
       cronSpy.mockRestore();
     });
+
+    test("should not deduplicate same job name when schedules differ", async () => {
+      setSystemTime(new Date(2027, 4, 8, 12, 6, 0));
+
+      const redis = createMockRedis();
+      let runs = 0;
+      const handlers: Array<() => Promise<void>> = [];
+      const cronSpy = mockInProcessCron(handlers);
+
+      const hourly = new CronDistributed({
+        name: "same-tick-name",
+        schedule: "@hourly",
+        handler: () => {
+          runs++;
+          return Promise.resolve();
+        },
+        redis,
+        replicaId: "replica-a",
+      });
+
+      const minutely = new CronDistributed({
+        name: "same-tick-name",
+        schedule: "@minutely",
+        handler: () => {
+          runs++;
+          return Promise.resolve();
+        },
+        redis,
+        replicaId: "replica-b",
+      });
+
+      hourly.run();
+      minutely.run();
+
+      await runTick(handlers[0]);
+      await runTick(handlers[1]);
+
+      expect(runs).toBe(2);
+
+      cronSpy.mockRestore();
+    });
+
+    test("should deduplicate per job independently during concurrent multi-job ticks", async () => {
+      setSystemTime(new Date(2027, 4, 8, 17, 10, 0));
+
+      const redis = createMockRedis();
+      const alphaRuns = { count: 0 };
+      const betaRuns = { count: 0 };
+      const handlers: Array<() => Promise<void>> = [];
+      const cronSpy = mockInProcessCron(handlers);
+
+      for (const replicaId of ["a1", "a2"]) {
+        new CronDistributed({
+          name: "alpha",
+          schedule: "@minutely",
+          handler: () => {
+            alphaRuns.count++;
+            return Promise.resolve();
+          },
+          redis,
+          replicaId,
+        }).run();
+      }
+
+      for (const replicaId of ["b1", "b2"]) {
+        new CronDistributed({
+          name: "beta",
+          schedule: "@minutely",
+          handler: () => {
+            betaRuns.count++;
+            return Promise.resolve();
+          },
+          redis,
+          replicaId,
+        }).run();
+      }
+
+      await Promise.all(handlers.map((handler) => handler()));
+
+      expect(alphaRuns.count).toBe(1);
+      expect(betaRuns.count).toBe(1);
+
+      cronSpy.mockRestore();
+    });
+  });
+
+  describe("lifecycle", () => {
+    test("should expose job details and stop when leaving a using scope", () => {
+      const job = new CronDistributed({
+        name: "daily-report",
+        schedule: "@daily",
+        handler: () => Promise.resolve(),
+        redis: createMockRedis(),
+      });
+
+      {
+        using scoped = job;
+        scoped.run();
+        expect(job.getStatus()).toBe("running");
+      }
+
+      expect(job.getStatus()).toBe("idle");
+      expect(job.getJobName()).toBe("daily-report");
+      expect(job.getExpression()).toBe("0 0 * * *");
+    });
   });
 
   describe("lock TTL", () => {

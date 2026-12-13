@@ -78,6 +78,9 @@ describe("ORM column builders", () => {
     expect(() =>
       string("role").dbDefault("now() /* x */", { as: "sql" }),
     ).toThrow('cannot contain "/*"');
+    expect(() => string("role").dbDefault("   ", { as: "sql" })).toThrow(
+      "Column role has an empty dbDefault",
+    );
   });
 
   test("does not reopen primary key columns via nullable()", () => {

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { err, mightThrow, mightThrowSync } from "./index.js";
+import { err, mightThrow, mightThrowSync, ok } from "./index.js";
 
 describe("Errors Module", () => {
+  describe("ok", () => {
+    test("should return success tuple with null error", () => {
+      const result = ok("success");
+      expect(result).toEqual([null, "success"]);
+    });
+  });
+
   describe("err", () => {
     test("should return error tuple with null data", () => {
       const result = err("NotFoundError", "Resource not found");

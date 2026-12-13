@@ -118,6 +118,25 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowStore", () => {
     expect(await dueIds(redis, name)).toEqual([]);
   });
 
+  test("getMeta and loadHistory wrap redis read failures", async () => {
+    const redis = createRedis();
+    const store = new WorkflowStore(redis, "store-read-fail");
+
+    failNext(redis, "EVAL");
+
+    await expect(store.getMeta("exec-x")).rejects.toMatchObject({
+      name: "WorkflowStoreError",
+      message: "Unable to read meta for exec-x",
+    });
+
+    failNext(redis, "LRANGE");
+
+    await expect(store.loadHistory("exec-y")).rejects.toMatchObject({
+      name: "WorkflowStoreError",
+      message: "Unable to load history for exec-y",
+    });
+  });
+
   test("createExecution drops a stale terminal zset member for a reused id", async () => {
     const redis = createRedis();
     const name = "store-create-reuse";

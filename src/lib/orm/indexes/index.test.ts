@@ -11,6 +11,23 @@ describe("orm indexes", () => {
     );
   });
 
+  test("rejects empty where clause", () => {
+    expect(() => index("partial_idx").where("   ").on(string("slug"))).toThrow(
+      "Index partial_idx where clause cannot be empty",
+    );
+  });
+
+  test("builds a unique partial index when where comes before on", () => {
+    const built = index("active_slug_idx")
+      .unique()
+      .where("deleted_at IS NULL")
+      .on(string("slug"));
+
+    expect(built.unique).toBe(true);
+    expect(built.where).toBe("deleted_at IS NULL");
+    expect(built.columns[0]?.sqlName).toBe("slug");
+  });
+
   test("defineTable resolves indexes callback", () => {
     const posts = defineTable({
       sqlName: "posts",

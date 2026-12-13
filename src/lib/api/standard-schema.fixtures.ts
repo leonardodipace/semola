@@ -28,18 +28,6 @@ export const schemaFor = {
     });
   },
 
-  idNumber: (provider: Provider) => {
-    if (provider === "zod") {
-      return z.object({ id: z.number() });
-    }
-
-    if (provider === "valibot") {
-      return v.object({ id: v.number() });
-    }
-
-    return type({ id: "number" });
-  },
-
   queryFilterTags: (provider: Provider) => {
     if (provider === "zod") {
       return z.object({
@@ -57,53 +45,6 @@ export const schemaFor = {
 
     return type({ filter: "string", tags: "string[]" });
   },
-
-  apiKeyHeader: (provider: Provider) => {
-    if (provider === "zod") {
-      return z.object({ "x-api-key": z.string() });
-    }
-
-    if (provider === "valibot") {
-      return v.object({ "x-api-key": v.string() });
-    }
-
-    return type({ "x-api-key": "string" });
-  },
-
-  themeCookies: (provider: Provider) => {
-    if (provider === "zod") {
-      return z.object({
-        theme: z.enum(["light", "dark"]),
-        session: z.string(),
-      });
-    }
-
-    if (provider === "valibot") {
-      return v.object({
-        theme: v.picklist(["light", "dark"]),
-        session: v.string(),
-      });
-    }
-
-    return type({ theme: "'light'|'dark'", session: "string" });
-  },
-
-  requiredCookie: (provider: Provider) => {
-    if (provider === "zod") {
-      return z.object({ requiredCookie: z.string() });
-    }
-
-    if (provider === "valibot") {
-      return v.object({ requiredCookie: v.string() });
-    }
-
-    return type({ requiredCookie: "string" });
-  },
-};
-
-export const validUser = {
-  user: { email: "user@example.com" },
-  age: 30,
 };
 
 export const invalidUser = {

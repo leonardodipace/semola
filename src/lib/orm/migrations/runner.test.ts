@@ -34,4 +34,11 @@ SELECT 2;
 `),
     ).toEqual(["SELECT 1", "SELECT 2"]);
   });
+
+  test("splitStatements keeps semicolons inside sqlite bracket identifiers", () => {
+    expect(splitStatements("SELECT [a;b] FROM t;\nSELECT 2;")).toEqual([
+      "SELECT [a;b] FROM t",
+      "SELECT 2",
+    ]);
+  });
 });

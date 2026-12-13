@@ -237,6 +237,122 @@ describe("Api Core", () => {
     expect(await res.json()).toEqual({ message: "kaboom" });
   });
 
+  test("onError maps middleware throws to a Response", async () => {
+    const guard = new Middleware({
+      handler: () => {
+        throw new Error("denied");
+      },
+    });
+
+    const api = new Api({
+      onError: {
+        response: { 500: z.object({ message: z.string() }) },
+        handler: (c, err) => {
+          const message = err instanceof Error ? err.message : "error";
+
+          return c.json(500, { message });
+        },
+      },
+    });
+
+    api.defineRoute({
+      path: "/secret",
+      method: "GET",
+      middlewares: [guard],
+      handler: () => new Response("ok"),
+    });
+
+    const res = await api.fetch(new Request("http://localhost/secret"));
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ message: "denied" });
+  });
+
+  test("without onError, middleware throws propagate", async () => {
+    const guard = new Middleware({
+      handler: () => {
+        throw new Error("denied");
+      },
+    });
+
+    const api = new Api();
+
+    api.defineRoute({
+      path: "/secret",
+      method: "GET",
+      middlewares: [guard],
+      handler: () => new Response("ok"),
+    });
+
+    await expect(
+      api.fetch(new Request("http://localhost/secret")),
+    ).rejects.toThrow("denied");
+  });
+
+  test("onError maps bare rejected promises to a Response", async () => {
+    const api = new Api({
+      onError: {
+        response: { 500: z.object({ message: z.string() }) },
+        handler: (c, err) => {
+          const message = err instanceof Error ? err.message : "error";
+
+          return c.json(500, { message });
+        },
+      },
+    });
+
+    api.defineRoute({
+      path: "/boom",
+      method: "GET",
+      handler: () => Promise.reject(new Error("bare-async")),
+    });
+
+    const res = await api.fetch(new Request("http://localhost/boom"));
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ message: "bare-async" });
+  });
+
+  test("validates async bare handler response schemas", async () => {
+    const api = new Api();
+
+    api.defineRoute({
+      path: "/user",
+      method: "GET",
+      response: { 200: z.object({ name: z.string() }) },
+      handler: async () => ({ name: 123 }),
+    });
+
+    const res = await api.fetch(new Request("http://localhost/user"));
+
+    expect(res.status).toBe(400);
+  });
+
+  test("returns a Response for sync validated bare POST handler", async () => {
+    const api = new Api();
+
+    api.defineRoute({
+      path: "/echo",
+      method: "POST",
+      request: { body: z.string() },
+      response: { 200: z.string() },
+      handler: () => "Hello World",
+    });
+
+    const handler = api.getRouteHandlers()["/echo"]?.POST;
+    const req = new Request("http://localhost/echo", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "Hello World",
+    });
+
+    const res = await handler?.(req);
+
+    expect(res).toBeInstanceOf(Response);
+    expect(res?.status).toBe(200);
+    expect(await res?.text()).toBe("Hello World");
+  });
+
   test("onError response schemas appear in OpenAPI", async () => {
     const api = new Api({
       onError: {
@@ -409,5 +525,36 @@ describe("Api SSE", () => {
     expect(await good.text()).toBe(
       'event: joined\ndata: {"roomId":"abc","since":"0"}\n\n',
     );
+  });
+
+  test("should abort c.signal and run generator cleanup when the client disconnects", async () => {
+    const aborted = Promise.withResolvers<void>();
+    const cleanedUp = Promise.withResolvers<void>();
+    const api = new Api();
+
+    api.defineSSERoute({
+      path: "/events",
+      handler: async function* (c) {
+        c.signal.addEventListener("abort", () => aborted.resolve());
+
+        try {
+          yield { data: "ready" };
+          await aborted.promise;
+        } finally {
+          cleanedUp.resolve();
+        }
+      },
+    });
+
+    const res = await api.fetch(new Request("http://localhost/events"));
+    const reader = res.body?.getReader();
+
+    if (!reader) throw new Error("expected a stream body");
+
+    await reader.read();
+    await reader.cancel();
+
+    await aborted.promise;
+    await cleanedUp.promise;
   });
 });

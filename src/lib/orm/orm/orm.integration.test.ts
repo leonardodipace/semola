@@ -144,6 +144,29 @@ for (const live of integrationAdapters()) {
       await orm.$raw.close();
     });
 
+    test("connect and disconnect many() relations", async () => {
+      const orm = await open();
+      await createAda(orm);
+      await orm.notes.createMany({ data: [{ id: postId }, { id: id2 }] });
+
+      const connected = await orm.users.update({
+        where: { id },
+        data: { notes: { connect: [{ id: postId }, { id: id2 }] } },
+        include: { notes: true },
+      });
+      const disconnected = await orm.users.update({
+        where: { id },
+        data: { name: "Augusta", notes: { disconnect: [{ id: postId }] } },
+        include: { notes: true },
+      });
+
+      expect(connected.notes).toHaveLength(2);
+      expect(disconnected.name).toBe("Augusta");
+      expect(disconnected.notes.map((note) => note.id)).toEqual([id2]);
+
+      await orm.$raw.close();
+    });
+
     test("missing connect target throws and rolls back the write", async () => {
       const orm = await open();
 
@@ -197,6 +220,51 @@ for (const live of integrationAdapters()) {
         await orm.$raw.close();
       },
     );
+
+    test("$ping() resolves", async () => {
+      const orm = await open();
+
+      await expect(orm.$ping()).resolves.toBeUndefined();
+
+      await orm.$raw.close();
+    });
+
+    test("bulk updateMany and deleteMany", async () => {
+      const orm = await open();
+
+      await orm.users.createMany({
+        data: [
+          {
+            id,
+            name: "Ada",
+            email: "ada@example.com",
+            isActive: false,
+            createdAt: new Date("2025-01-01T00:00:00.000Z"),
+          },
+          {
+            id: id2,
+            name: "Grace",
+            email: "grace@example.com",
+            isActive: false,
+            createdAt: new Date("2025-01-02T00:00:00.000Z"),
+          },
+        ],
+      });
+
+      const updated = await orm.users.updateMany({
+        where: { isActive: false },
+        data: { name: "Inactive" },
+      });
+      const deleted = await orm.users.deleteMany({
+        where: { name: "Inactive" },
+      });
+
+      expect(updated).toHaveLength(2);
+      expect(deleted).toHaveLength(2);
+      expect(await orm.users.findMany()).toHaveLength(0);
+
+      await orm.$raw.close();
+    });
 
     test("crud round-trip with defaults and filters", async () => {
       const orm = await open();
@@ -969,6 +1037,47 @@ describe("sqlite orm integration", () => {
       await orm.users.create(options);
 
       expect(options.data.name).toBe("Alice");
+
+      await orm.$raw.close();
+    });
+
+    test("global and per-table beforeCreate hooks run in order", async () => {
+      const callOrder: string[] = [];
+
+      const orm = createOrm({
+        client: new Bun.SQL(":memory:"),
+        tables: { users: usersTable },
+        hooks: {
+          beforeCreate(ctx) {
+            callOrder.push("global");
+
+            return {
+              data: {
+                ...ctx.options.data,
+                name: "AfterGlobal",
+              },
+            };
+          },
+          tables: {
+            users: {
+              beforeCreate(ctx) {
+                callOrder.push(`users:${ctx.options.data.name}`);
+
+                return undefined;
+              },
+            },
+          },
+        },
+      });
+
+      await createUsersSchema(orm.$raw);
+
+      const created = await orm.users.create({
+        data: { id: "u1", name: "Alice", email: "alice@example.com" },
+      });
+
+      expect(callOrder).toEqual(["global", "users:AfterGlobal"]);
+      expect(created.name).toBe("AfterGlobal");
 
       await orm.$raw.close();
     });

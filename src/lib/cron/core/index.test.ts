@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  spyOn,
+  test,
+} from "bun:test";
 import { Cron, CronOS } from "./index.js";
 
 const createDeferred = () => {
@@ -28,6 +36,17 @@ describe("Cron", () => {
           handler,
         }).run();
       }).toThrow(TypeError);
+    });
+
+    test("should throw on run when the schedule never matches", () => {
+      const cron = new Cron({
+        name: "never",
+        schedule: "0 0 31 2 *",
+        handler: () => {},
+      });
+
+      expect(() => cron.run()).toThrow(TypeError);
+      expect(cron.getStatus()).toBe("idle");
     });
   });
 
@@ -271,6 +290,25 @@ describe("Cron", () => {
     });
   });
 
+  describe("Dispose API", () => {
+    test("should stop a job when leaving a using scope", () => {
+      const job = new Cron({
+        name: "disposable",
+        schedule: "@minutely",
+        handler: () => {},
+      });
+
+      {
+        using scoped = job;
+        scoped.run();
+        expect(job.getStatus()).toBe("running");
+      }
+
+      expect(job.getStatus()).toBe("idle");
+      expect(job.getJobName()).toBe("disposable");
+    });
+  });
+
   describe("next() search horizon", () => {
     test("should find next run when using a past starting date", () => {
       const cron = new Cron({
@@ -325,5 +363,47 @@ describe("CronOS", () => {
     if (!next) throw new Error("Expected next run to be found");
 
     expect(next).toEqual(new Date("2020-02-01T00:00:00.000Z"));
+  });
+
+  test("run should register the resolved expression as an OS-level cron job", async () => {
+    const cronSpy = spyOn(Bun, "cron").mockResolvedValue(undefined);
+
+    const job = new CronOS({
+      name: "os-job",
+      schedule: "@daily",
+      path: "./worker.ts",
+    });
+
+    try {
+      await job.run();
+
+      expect(job.getJobName()).toBe("os-job");
+      expect(job.getExpression()).toBe("0 0 * * *");
+      expect(cronSpy).toHaveBeenCalledWith(
+        "./worker.ts",
+        "0 0 * * *",
+        "os-job",
+      );
+    } finally {
+      cronSpy.mockRestore();
+    }
+  });
+
+  test("stop should remove the OS-level cron job by name", async () => {
+    const removeSpy = spyOn(Bun.cron, "remove").mockResolvedValue(undefined);
+
+    const job = new CronOS({
+      name: "os-job",
+      schedule: "@daily",
+      path: "./worker.ts",
+    });
+
+    try {
+      await job.stop();
+
+      expect(removeSpy).toHaveBeenCalledWith("os-job");
+    } finally {
+      removeSpy.mockRestore();
+    }
   });
 });

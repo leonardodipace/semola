@@ -91,4 +91,102 @@ describe("NodePromptRuntime", () => {
 
     expect(key).toEqual({ name: "up" });
   });
+
+  test("init should be idempotent", () => {
+    const stdin = new MockStdin();
+    const stdout = new MockStdout();
+
+    const runtime = new NodePromptRuntime(stdin, stdout);
+
+    runtime.init();
+    runtime.init();
+
+    expect(stdin.rawModes).toEqual([true]);
+    expect(stdin.listenerCount("data")).toBe(1);
+  });
+
+  test("readKey should consume from queue when data arrives first", async () => {
+    const stdin = new MockStdin();
+    const stdout = new MockStdout();
+
+    const runtime = new NodePromptRuntime(stdin, stdout);
+
+    runtime.init();
+
+    stdin.emit("data", "ab");
+
+    const keyA = await runtime.readKey();
+    const keyB = await runtime.readKey();
+
+    expect(keyA).toEqual({ name: "character", value: "a" });
+    expect(keyB).toEqual({ name: "character", value: "b" });
+  });
+
+  test("render should clear and move cursor up for multi-line frames", () => {
+    const stdin = new MockStdin();
+    const stdout = new MockStdout();
+
+    const runtime = new NodePromptRuntime(stdin, stdout);
+
+    runtime.init();
+    const start = stdout.writes.length;
+    runtime.render("line 1\nline 2");
+    runtime.render("line 3");
+
+    expect(stdout.writes.slice(start)).toEqual([
+      "\r\u001B[J",
+      "line 1\nline 2",
+      "\u001B[1A",
+      "\r\u001B[J",
+      "line 3",
+    ]);
+  });
+
+  test("done should write trailing newline and reset internal lines", () => {
+    const stdin = new MockStdin();
+    const stdout = new MockStdout();
+
+    const runtime = new NodePromptRuntime(stdin, stdout);
+
+    runtime.init();
+    runtime.render("line 1\nline 2");
+    const start = stdout.writes.length;
+    runtime.done("✔ done");
+    runtime.done("✔ done again");
+
+    expect(stdout.writes.slice(start)).toEqual([
+      "\u001B[1A",
+      "\r\u001B[J",
+      "✔ done\n",
+      "\r\u001B[J",
+      "✔ done again\n",
+    ]);
+  });
+
+  test("interrupt should close runtime and call process.exit", () => {
+    const stdin = new MockStdin();
+    const stdout = new MockStdout();
+
+    const runtime = new NodePromptRuntime(stdin, stdout);
+
+    runtime.init();
+
+    let exitCode = -1;
+    const originalExit = process.exit;
+
+    process.exit = ((code?: number) => {
+      exitCode = code ?? 0;
+      return undefined as never;
+    }) as typeof process.exit;
+
+    try {
+      runtime.interrupt();
+    } finally {
+      process.exit = originalExit;
+    }
+
+    expect(exitCode).toBe(0);
+    expect(stdin.rawModes).toEqual([true, false]);
+    expect(stdout.writes.at(-1)).toBe("\u001B[?25h");
+  });
 });

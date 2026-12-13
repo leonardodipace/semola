@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CliValidationError } from "./errors.js";
 import { parseArgv } from "./parser.js";
 
 describe("parseArgv", () => {
@@ -43,6 +44,15 @@ describe("parseArgv", () => {
     expect(() => parseArgv(["-tv1.0.0"], optionDefs)).toThrow(
       "Unknown option: -tv1.0.0",
     );
+  });
+
+  test("rejects a lone dash as an invalid option", () => {
+    expect(() => parseArgv(["-"], optionDefs)).toThrow(CliValidationError);
+    expect(() => parseArgv(["-"], optionDefs)).toThrow("Invalid option: -");
+  });
+
+  test("rejects a single-character name with a double dash", () => {
+    expect(() => parseArgv(["--f"], optionDefs)).toThrow("Invalid option: --f");
   });
 
   test("throws on unknown options", () => {

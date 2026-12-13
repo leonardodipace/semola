@@ -95,4 +95,104 @@ describe("include-builder", () => {
       }),
     ).toThrow("Ambiguous hasMany foreign key from memberships to users");
   });
+
+  test("throws for unknown relation names", () => {
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: {},
+        tableRelationsMap: new Map(),
+        include: { posts: true },
+      }),
+    ).toThrow("Unknown relation posts on table users");
+  });
+
+  test("throws for unknown nested relation names", () => {
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: { posts: many(() => postsTable) },
+        tableRelationsMap: new Map([[postsTable, {}]]),
+        include: { posts: { include: { author: true } } },
+      }),
+    ).toThrow("Unknown relation author on table posts");
+  });
+
+  test("throws for unknown nested select keys", () => {
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: { posts: many(() => postsTable) },
+        tableRelationsMap: new Map(),
+        include: {
+          posts: {
+            select: {
+              // @ts-expect-error runtime guard for invalid nested select key
+              missing: true,
+            },
+          },
+        },
+      }),
+    ).toThrow('Unknown select key "missing" on table posts');
+  });
+
+  test("throws for invalid hasOne foreign keys", () => {
+    const profilesTable = defineTable({
+      sqlName: "profiles",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        bio: string("bio").notNull(),
+      },
+    });
+
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: { profile: one("profileId", () => profilesTable) },
+        tableRelationsMap: new Map(),
+        include: { profile: true },
+      }),
+    ).toThrow("Missing hasOne foreign key column profileId on users");
+
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: { profile: one("firstName", () => profilesTable) },
+        tableRelationsMap: new Map(),
+        include: { profile: true },
+      }),
+    ).toThrow("Column firstName on users is not a foreign key");
+  });
+
+  test("throws for invalid include option shapes", () => {
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: { posts: many(() => postsTable) },
+        tableRelationsMap: new Map(),
+        include: {
+          // @ts-expect-error invalid include shape
+          posts: [],
+        },
+      }),
+    ).toThrow("Invalid include options for relation posts on table users");
+  });
 });

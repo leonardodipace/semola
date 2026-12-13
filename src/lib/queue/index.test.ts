@@ -11,6 +11,7 @@ class MockRedisClient {
   private shouldFail = false;
   private failDeadLetterLpush = false;
   private failScheduleRetry = false;
+  private deadLetterWriteFailures = 0;
 
   public setShouldFail(value: boolean) {
     this.shouldFail = value;
@@ -24,12 +25,17 @@ class MockRedisClient {
     this.failScheduleRetry = value;
   }
 
+  public getDeadLetterWriteFailures() {
+    return this.deadLetterWriteFailures;
+  }
+
   public async lpush(key: string, value: string) {
     if (this.shouldFail) {
       throw new Error("Redis connection error");
     }
 
     if (this.failDeadLetterLpush && key.includes(":dead-letter")) {
+      this.deadLetterWriteFailures++;
       throw new Error("Redis dead-letter write error");
     }
 
@@ -198,8 +204,6 @@ const fastRetryQueueOptions = {
   pollInterval: 1,
 };
 
-const waitForRetryProcessing = () => sleep(50);
-
 const waitFor = async (predicate: () => boolean, timeoutMs = 2000) => {
   const start = Date.now();
 
@@ -251,6 +255,27 @@ describe("Queue", () => {
       await queue.stop();
     });
 
+    test.concurrent("should handle serialization errors", async () => {
+      const redis = createMockRedis();
+      const handler = () => {};
+      const queue = new Queue({ name: "test", redis, retries: 3, handler });
+
+      type CircularType = { a: number; self?: CircularType };
+
+      const circular: CircularType = { a: 1 };
+
+      circular.self = circular;
+
+      const promise = queue.enqueue(circular);
+
+      await expect(promise).rejects.toMatchObject({
+        name: "SerializationError",
+        message: "Unable to serialize job data",
+      });
+
+      await queue.stop();
+    });
+
     test.concurrent("rejects visibilityTimeoutMs equal to timeout", () => {
       const redis = createMockRedis();
 
@@ -295,7 +320,7 @@ describe("Queue", () => {
 
       const jobId = await queue.enqueue({ message: "hello" });
 
-      await waitForRetryProcessing();
+      await waitFor(() => errorJobs.length === 1);
 
       expect(attempts).toBe(3);
       expect(errorJobs).toContain(jobId);
@@ -520,13 +545,13 @@ describe("Queue", () => {
         onParseError: async (context) => {
           parseErrors.push(context);
         },
-        pollInterval: 10,
+        pollInterval: 1,
       });
 
       const malformedData = '{"id":"test","incomplete';
       await redis.lpush("queue:test:jobs", malformedData);
 
-      await sleep(100);
+      await waitFor(() => redis.getList("queue:test:dead-letter").length === 1);
       await queue.stop();
 
       const deadLetterQueue = redis.getList("queue:test:dead-letter");
@@ -551,6 +576,65 @@ describe("Queue", () => {
       }
     });
 
+    test.concurrent("should continue processing valid jobs after malformed jobs", async () => {
+      const redis = createMockRedis();
+      const processed: string[] = [];
+      const parseErrors: ParseErrorContext[] = [];
+
+      const queue = new Queue<{ message: string }>({
+        name: "test",
+        redis,
+        retries: 3,
+        handler: async (data) => {
+          processed.push(data.message);
+        },
+        onParseError: async (context) => {
+          parseErrors.push(context);
+        },
+        pollInterval: 1,
+      });
+
+      await redis.lpush("queue:test:jobs", '{"bad": json}');
+      await queue.enqueue({ message: "valid-1" });
+      await redis.lpush("queue:test:jobs", "invalid json");
+      await queue.enqueue({ message: "valid-2" });
+
+      await waitFor(() => processed.length === 2 && parseErrors.length === 2);
+      await queue.stop();
+
+      expect(processed).toEqual(["valid-1", "valid-2"]);
+      expect(redis.getList("queue:test:dead-letter").length).toBe(2);
+    });
+
+    test.concurrent("should ack an exhausted job when no onError is provided", async () => {
+      const redis = createMockRedis();
+      const succeeded: string[] = [];
+
+      const queue = new Queue<{ message: string }>({
+        name: "test",
+        redis,
+        retries: 0,
+        pollInterval: 1,
+        handler: (data) => {
+          if (data.message === "fail") throw new Error("handler failed");
+        },
+        onSuccess: (job) => {
+          succeeded.push(job.data.message);
+        },
+      });
+
+      await queue.enqueue({ message: "fail" });
+      await queue.enqueue({ message: "ok" });
+
+      await waitFor(() => succeeded.length === 1);
+      await queue.stop();
+
+      expect(succeeded).toEqual(["ok"]);
+      expect(redis.getList("queue:test:jobs")).toEqual([]);
+      expect(redis.getZset("queue:test:retry")).toEqual([]);
+      expect(redis.getZset("queue:test:inflight")).toEqual([]);
+    });
+
     test.concurrent("keeps malformed payload in inflight when dead-letter write fails", async () => {
       const redis = createMockRedis();
       redis.setFailDeadLetterLpush(true);
@@ -560,13 +644,13 @@ describe("Queue", () => {
         redis,
         retries: 3,
         handler: () => {},
-        pollInterval: 10,
+        pollInterval: 1,
       });
 
       const malformedData = '{"id":"keep-me","incomplete":';
       await redis.lpush("queue:test:jobs", malformedData);
 
-      await sleep(100);
+      await waitFor(() => redis.getDeadLetterWriteFailures() === 1);
       await queue.stop();
 
       expect(redis.getList("queue:test:dead-letter")).toEqual([]);
@@ -597,13 +681,45 @@ describe("Queue", () => {
 
       await queue.enqueue({ message: "retry-me" });
 
-      await waitForRetryProcessing();
+      await waitFor(() => errors.length === 1);
       await queue.stop();
 
       expect(errors.length).toBe(1);
       expect(errors[0]?.lastError).toContain("Failed to schedule job retry");
       expect(redis.getZset("queue:test:retry")).toEqual([]);
       expect(redis.getList("queue:test:jobs")).toEqual([]);
+      expect(redis.getZset("queue:test:inflight")).toEqual([]);
+    });
+
+    test.concurrent("acks claim when retry serialization fails", async () => {
+      const redis = createMockRedis();
+      type MutableJob = { message: string; self?: MutableJob };
+      const errors: ErrorContext<MutableJob>[] = [];
+
+      const queue = new Queue<MutableJob>({
+        name: "test",
+        redis,
+        retries: 3,
+        ...fastRetryQueueOptions,
+        handler: (data) => {
+          data.self = data;
+          throw new Error("handler failed");
+        },
+        onError: (context) => {
+          errors.push(context);
+        },
+      });
+
+      await queue.enqueue({ message: "circular" });
+
+      await waitFor(() => errors.length === 1);
+      await queue.stop();
+
+      expect(errors[0]?.lastError).toContain(
+        "Failed to serialize job for retry",
+      );
+      expect(redis.getList("queue:test:jobs")).toEqual([]);
+      expect(redis.getZset("queue:test:retry")).toEqual([]);
       expect(redis.getZset("queue:test:inflight")).toEqual([]);
     });
   });
