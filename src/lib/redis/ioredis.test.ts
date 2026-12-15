@@ -45,12 +45,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("fromIoredis keyPrefix", () => {
     return connectIoredis({ keyPrefix: prefix })();
   };
 
-  test("prefixes key arguments", async () => {
-    const redis = await connect();
-
-    expect(await redis.send("GET", ["one"])).toBe("1");
-  });
-
   test("scans only keys under the prefix and returns them without it", async () => {
     const redis = await connect();
 

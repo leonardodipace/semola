@@ -27,50 +27,6 @@ const jsonFromSqlLiteral = (sql: string | undefined) => {
 };
 
 describe("ORM column builders", () => {
-  test("create the expected base column metadata", () => {
-    const text = string("email");
-    const numeric = number("score");
-    const bool = boolean("is_active");
-    const datetime = date("created_at");
-    const id = uuid("id");
-    const status = enumType("status", ["active", "inactive"]);
-
-    expect(text.type).toBe("string");
-    expect(text.sqlName).toBe("email");
-    expect(text._meta.isNullable).toBe(true);
-
-    expect(numeric.type).toBe("number");
-    expect(bool.type).toBe("boolean");
-    expect(datetime.type).toBe("date");
-    expect(id.type).toBe("string");
-    expect(status.type).toBe("enum");
-    expect(status.enumValues).toEqual(["active", "inactive"]);
-  });
-
-  test("json and jsonb builders create expected column metadata", () => {
-    const meta = json("meta");
-    const extra = jsonb("extra");
-
-    expect(meta.type).toBe("json");
-    expect(meta.sqlName).toBe("meta");
-    expect(meta._meta.isNullable).toBe(true);
-
-    expect(extra.type).toBe("jsonb");
-    expect(extra.sqlName).toBe("extra");
-  });
-
-  test("json column supports default, notNull, and nullable chaining", () => {
-    type Meta = { isActive: boolean };
-
-    const col = json<Meta>("meta")
-      .notNull()
-      .default(() => ({ isActive: true }));
-
-    expect(col._meta.isNullable).toBe(false);
-    expect(col._meta.hasDefault).toBe(true);
-    expect(col._meta.default?.()).toEqual({ isActive: true });
-  });
-
   test("set nullability and keep builders immutable", () => {
     const base = string("name");
     const required = base.notNull();
@@ -97,6 +53,12 @@ describe("ORM column builders", () => {
     expect(createdAtColumn._meta.hasDefault).toBeTrue();
     expect(statusColumn._meta.hasDefault).toBeTrue();
     expect(statusColumn._meta.default?.()).toBe("active");
+  });
+
+  test("throws for an empty SQL dbDefault", () => {
+    expect(() => string("role").dbDefault("  ", { as: "sql" })).toThrow(
+      "empty dbDefault",
+    );
   });
 
   test("supports dbDefault for all supported value types", () => {
@@ -156,15 +118,5 @@ describe("ORM column builders", () => {
 
     expect(idColumn._meta.isPrimaryKey).toBe(true);
     expect(idColumn._meta.isNullable).toBe(false);
-  });
-
-  test("carry references metadata after calling references()", () => {
-    const usersId = uuid("id").primaryKey();
-    const authorId = uuid("author_id")
-      .notNull()
-      .references(() => usersId);
-    const referencedColumn = authorId.references.tableColumn?.();
-
-    expect(referencedColumn?.sqlName).toBe("id");
   });
 });

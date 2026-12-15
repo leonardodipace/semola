@@ -1,6 +1,5 @@
-import { boolean, date, json, jsonb, string, uuid } from "../column/index.js";
+import { boolean, date, string, uuid } from "../column/index.js";
 import { defineTable } from "../table/index.js";
-import type { ReturningQuery } from "./types.js";
 
 export const usersTable = defineTable({
   sqlName: "users",
@@ -24,40 +23,3 @@ export const postsTable = defineTable({
       .references(() => usersTable.columns.id),
   },
 });
-
-export const eventsTable = defineTable({
-  sqlName: "events",
-  columns: {
-    id: uuid("id").primaryKey().notNull(),
-    payload: json("payload").notNull(),
-    meta: jsonb("meta").notNull(),
-  },
-});
-
-type UserPostMutationBuilder = {
-  buildUpdate: (options: {
-    where: { id: string };
-    data: { firstName: string };
-    include: { posts: { where: { title: string } } };
-  }) => ReturningQuery;
-  buildDelete: (options: {
-    where: { id: string };
-    include: { posts: { where: { title: string } } };
-  }) => ReturningQuery;
-};
-
-export const buildUserPostMutationQueries = (
-  builder: UserPostMutationBuilder,
-) => {
-  return {
-    update: builder.buildUpdate({
-      where: { id: "u-1" },
-      data: { firstName: "Grace" },
-      include: { posts: { where: { title: "Hello" } } },
-    }),
-    remove: builder.buildDelete({
-      where: { id: "u-1" },
-      include: { posts: { where: { title: "Hello" } } },
-    }),
-  };
-};

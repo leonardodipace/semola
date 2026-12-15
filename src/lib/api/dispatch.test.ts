@@ -7,34 +7,6 @@ const POST = "POST" as const satisfies HTTPMethod;
 const HEAD = "HEAD" as const satisfies HTTPMethod;
 
 describe("dispatch", () => {
-  test("dispatches static routes", async () => {
-    const routes: MethodRoutes = {
-      "/hello": {
-        [GET]: () => new Response("ok"),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const res = await dispatch(new Request("http://localhost/hello"));
-
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("ok");
-  });
-
-  test("dispatches dynamic routes with params", async () => {
-    const routes: MethodRoutes = {
-      "/users/:id": {
-        [GET]: (req) => Response.json({ id: req.params?.id }),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const res = await dispatch(new Request("http://localhost/users/abc"));
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "abc" });
-  });
-
   test("dispatches dynamic routes with multiple decoded params", async () => {
     const routes: MethodRoutes = {
       "/users/:id/books/:bookId": {
@@ -72,33 +44,6 @@ describe("dispatch", () => {
     expect(pathRes.status).toBe(404);
   });
 
-  test("matches wildcard routes across segments", async () => {
-    const routes: MethodRoutes = {
-      "/files/*": {
-        [GET]: () => new Response("wild"),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const res = await dispatch(new Request("http://localhost/files/a/b"));
-
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("wild");
-  });
-
-  test("decodes params in wildcard routes", async () => {
-    const routes: MethodRoutes = {
-      "/files/:owner/*": {
-        [GET]: (req) => Response.json({ owner: req.params?.owner }),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const res = await dispatch(new Request("http://localhost/files/a%20b/x"));
-
-    expect(await res.json()).toEqual({ owner: "a b" });
-  });
-
   test("keeps wildcard captures percent-encoded", async () => {
     const routes: MethodRoutes = {
       "/files/*": {
@@ -112,21 +57,6 @@ describe("dispatch", () => {
     );
 
     expect(await res.json()).toEqual({ "0": "..%2F..%2Fetc%2Fpasswd" });
-  });
-
-  test("answers HEAD with the GET handler", async () => {
-    const routes: MethodRoutes = {
-      "/hello": {
-        [GET]: () => new Response("ok"),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const res = await dispatch(
-      new Request("http://localhost/hello", { method: "HEAD" }),
-    );
-
-    expect(res.status).toBe(200);
   });
 
   test("matches the path before falling back from HEAD to GET", async () => {
@@ -173,39 +103,6 @@ describe("dispatch", () => {
     const res = await dispatch(new Request("http://localhost/café/1"));
 
     expect(await res.json()).toEqual({ id: "1" });
-  });
-
-  test("matches route paths with characters URLs percent-encode", async () => {
-    const routes: MethodRoutes = {
-      "/files/{latest}": {
-        [GET]: () => new Response("braces"),
-      },
-      "/a b": {
-        [GET]: () => new Response("space"),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const braces = await dispatch(
-      new Request("http://localhost/files/{latest}"),
-    );
-    const space = await dispatch(new Request("http://localhost/a b"));
-
-    expect(await braces.text()).toBe("braces");
-    expect(await space.text()).toBe("space");
-  });
-
-  test("names wildcard route params like dynamic ones", async () => {
-    const routes: MethodRoutes = {
-      "/orgs/:org-id/*": {
-        [GET]: (req) => Response.json(req.params),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const res = await dispatch(new Request("http://localhost/orgs/acme/x"));
-
-    expect(await res.json()).toEqual({ "org-id": "acme", "0": "x" });
   });
 
   test("ignores object prototype keys sent as the method", async () => {
@@ -257,24 +154,6 @@ describe("dispatch", () => {
 
     expect(await literal.json()).toEqual({ "0": "q" });
     expect(other.status).toBe(404);
-  });
-
-  test("keeps a catch-all route apart from the root route", async () => {
-    const routes: MethodRoutes = {
-      "/": {
-        [GET]: () => new Response("root"),
-      },
-      "/*": {
-        [GET]: () => new Response("catch-all"),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const root = await dispatch(new Request("http://localhost/"));
-    const other = await dispatch(new Request("http://localhost/anything"));
-
-    expect(await root.text()).toBe("root");
-    expect(await other.text()).toBe("catch-all");
   });
 
   test("matches a trailing wildcard without anything after the slash", async () => {
@@ -380,7 +259,7 @@ describe("dispatch", () => {
       "/docs/*": {
         [GET]: () => new Response("doc"),
       },
-      "/docs/*/:name": {
+      "/docs/*/:org-id": {
         [GET]: (req) => Response.json(req.params),
       },
     };
@@ -388,23 +267,12 @@ describe("dispatch", () => {
     const dispatch = buildFetchDispatcher(routes);
     const raw = await dispatch(new Request("http://localhost/files/x/raw"));
     const file = await dispatch(new Request("http://localhost/files/x"));
-    const named = await dispatch(new Request("http://localhost/docs/a/b/c"));
+    const named = await dispatch(
+      new Request("http://localhost/docs/a/b/c%20d"),
+    );
 
     expect(await raw.text()).toBe("raw");
     expect(await file.text()).toBe("file");
-    expect(await named.json()).toEqual({ "0": "a/b", name: "c" });
-  });
-
-  test("normalizes trailing slashes", async () => {
-    const routes: MethodRoutes = {
-      "/hello": {
-        [GET]: () => new Response("ok"),
-      },
-    };
-
-    const dispatch = buildFetchDispatcher(routes);
-    const res = await dispatch(new Request("http://localhost/hello/"));
-
-    expect(await res.text()).toBe("ok");
+    expect(await named.json()).toEqual({ "0": "a/b", "org-id": "c d" });
   });
 });

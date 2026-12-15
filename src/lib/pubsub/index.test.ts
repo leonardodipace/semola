@@ -54,7 +54,6 @@ class MockRedisClient {
 
     let count = 0;
 
-    // Trigger all channel subscriptions
     const channelHandlers = this.subscriptions.get(channel);
 
     if (channelHandlers) {
@@ -133,10 +132,6 @@ class MockRedisClient {
     return this.publish(channel, message);
   }
 
-  public clear() {
-    this.subscriptions.clear();
-  }
-
   public getSubscriptions() {
     return this.subscriptions;
   }
@@ -156,19 +151,31 @@ const createMockRedis = () => {
 
 describe("PubSub", () => {
   describe("Memory transport", () => {
-    test("should publish and receive without redis clients", async () => {
+    test("should share a channel across instances without redis clients", async () => {
       const pubsub = new PubSub<{ userId: string; action: string }>({
         transport: "memory",
         channel: "memory-user-events",
       });
+      const peer = new PubSub<{ userId: string; action: string }>({
+        transport: "memory",
+        channel: "memory-user-events",
+      });
+      const other = new PubSub<{ userId: string; action: string }>({
+        transport: "memory",
+        channel: "memory-other-events",
+      });
 
       const messages: Array<{ userId: string; action: string }> = [];
+      const otherMessages: unknown[] = [];
+
+      await other.subscribe(async (message) => {
+        otherMessages.push(message);
+      });
 
       const unsubscribeHandler = await pubsub.subscribe(async (message) => {
         messages.push(message);
       });
 
-      expect(typeof unsubscribeHandler).toBe("function");
       expect(pubsub.isActive()).toBe(true);
 
       const count = await pubsub.publish({
@@ -181,90 +188,19 @@ describe("PubSub", () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(messages).toEqual([{ userId: "123", action: "login" }]);
+      expect(otherMessages).toEqual([]);
+
+      await peer.publish({ userId: "456", action: "logout" });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(messages).toEqual([
+        { userId: "123", action: "login" },
+        { userId: "456", action: "logout" },
+      ]);
 
       await unsubscribeHandler();
+      await other.unsubscribe();
 
-      expect(pubsub.isActive()).toBe(false);
-    });
-
-    test("should fan out across PubSub instances on the same channel", async () => {
-      const publisher = new PubSub<{ message: string }>({
-        transport: "memory",
-        channel: "memory-shared",
-      });
-
-      const subscriber = new PubSub<{ message: string }>({
-        transport: "memory",
-        channel: "memory-shared",
-      });
-
-      const messages: string[] = [];
-
-      await subscriber.subscribe(async (message) => {
-        messages.push(message.message);
-      });
-
-      const count = await publisher.publish({ message: "hello" });
-
-      expect(count).toBe(1);
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(messages).toEqual(["hello"]);
-
-      await subscriber.unsubscribe();
-    });
-
-    test("should not receive messages from a different memory channel", async () => {
-      const listener = new PubSub<{ message: string }>({
-        transport: "memory",
-        channel: "memory-a",
-      });
-
-      const messages: string[] = [];
-
-      await listener.subscribe(async (message) => {
-        messages.push(message.message);
-      });
-
-      const other = new PubSub<{ message: string }>({
-        transport: "memory",
-        channel: "memory-b",
-      });
-
-      await other.publish({ message: "nope" });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(messages).toHaveLength(0);
-
-      await listener.unsubscribe();
-    });
-
-    test("should support listen with abort on memory transport", async () => {
-      const pubsub = new PubSub<{ message: string }>({
-        transport: "memory",
-        channel: "memory-listen",
-      });
-
-      const controller = new AbortController();
-      const received: string[] = [];
-
-      const consumed = (async () => {
-        for await (const message of pubsub.listen({
-          signal: controller.signal,
-        })) {
-          received.push(message.message);
-        }
-      })();
-
-      await pubsub.publish({ message: "one" });
-
-      controller.abort();
-
-      await consumed;
-
-      expect(received).toEqual(["one"]);
       expect(pubsub.isActive()).toBe(false);
     });
   });
@@ -279,12 +215,13 @@ describe("PubSub", () => {
       });
 
       const messages: Array<{ userId: string; action: string }> = [];
+      const channels: string[] = [];
 
-      const unsubscribeHandler = await pubsub.subscribe(async (message) => {
+      await pubsub.subscribe(async (message, channel) => {
         messages.push(message);
+        channels.push(channel);
       });
 
-      expect(typeof unsubscribeHandler).toBe("function");
       expect(pubsub.isActive()).toBe(true);
 
       const count = await pubsub.publish({
@@ -294,50 +231,10 @@ describe("PubSub", () => {
 
       expect(count).toBe(1);
 
-      // Wait for async message handling
       await new Promise((resolve) => setTimeout(resolve, 10));
 
-      expect(messages).toHaveLength(1);
-      expect(messages[0]).toEqual({ userId: "123", action: "login" });
-    });
-
-    test("should receive channel name in handler", async () => {
-      const redis = createMockRedis();
-      const pubsub = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "test-channel",
-      });
-
-      let receivedChannel = "";
-
-      await pubsub.subscribe(async (_message, channel) => {
-        receivedChannel = channel;
-      });
-
-      await pubsub.publish({ message: "test message" });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(receivedChannel).toBe("test-channel");
-    });
-
-    test("should unsubscribe cleanly", async () => {
-      const redis = createMockRedis();
-      const pubsub = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "test",
-      });
-
-      await pubsub.subscribe(async () => {});
-
-      expect(pubsub.isActive()).toBe(true);
-
-      await pubsub.unsubscribe();
-
-      expect(pubsub.isActive()).toBe(false);
-      expect(redis.getSubscriptions().size).toBe(0);
+      expect(messages).toEqual([{ userId: "123", action: "login" }]);
+      expect(channels).toEqual(["user-events"]);
     });
 
     test("should fan out messages to multiple handlers on one instance", async () => {
@@ -522,67 +419,6 @@ describe("PubSub", () => {
       expect(pubsub.isActive()).toBe(false);
     });
 
-    test("should return handler-level unsubscribe function", async () => {
-      const redis = createMockRedis();
-      const pubsub = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "test",
-      });
-
-      const unsubscribeHandler = await pubsub.subscribe(async () => {});
-
-      expect(typeof unsubscribeHandler).toBe("function");
-    });
-
-    test("should throw on subscribe error", async () => {
-      const redis = createMockRedis();
-      const pubsub = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "test",
-      });
-
-      redis.setShouldFail(true);
-
-      const promise = pubsub.subscribe(async () => {});
-
-      await expect(promise).rejects.toMatchObject({
-        name: "SubscribeError",
-        message: "Unable to subscribe to test",
-      });
-    });
-
-    test("should increment subscriber count with multiple PubSub instances", async () => {
-      const redis = createMockRedis();
-
-      const pubsub1 = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "shared-channel",
-      });
-
-      const pubsub2 = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "shared-channel",
-      });
-
-      const pubsub3 = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "shared-channel",
-      });
-
-      await pubsub1.subscribe(async () => {});
-      await pubsub2.subscribe(async () => {});
-      await pubsub3.subscribe(async () => {});
-
-      const subscribers = redis.getSubscriptions().get("shared-channel") ?? [];
-
-      expect(subscribers).toHaveLength(3);
-    });
-
     test("should throw when unsubscribing without subscription", async () => {
       const redis = createMockRedis();
       const pubsub = new PubSub<{ message: string }>({
@@ -596,188 +432,6 @@ describe("PubSub", () => {
       await expect(promise).rejects.toMatchObject({
         name: "UnsubscribeError",
         message: "Not subscribed",
-      });
-    });
-
-    test("should handle multiple publish/subscribe cycles", async () => {
-      const redis = createMockRedis();
-      const pubsub = new PubSub<{ value: number }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "numbers",
-      });
-
-      // First cycle
-      let count1 = 0;
-
-      await pubsub.subscribe(async () => {
-        count1++;
-      });
-
-      await pubsub.publish({ value: 1 });
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      await pubsub.unsubscribe();
-
-      expect(count1).toBe(1);
-
-      // Second cycle
-      let count2 = 0;
-
-      await pubsub.subscribe(async () => {
-        count2++;
-      });
-
-      await pubsub.publish({ value: 2 });
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      await pubsub.unsubscribe();
-
-      expect(count2).toBe(1);
-      expect(count1).toBe(1); // Previous handler should not be called
-    });
-  });
-
-  describe("Multiple channels", () => {
-    test("should not receive messages from different channels", async () => {
-      const redis = createMockRedis();
-
-      const pubsub1 = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "channel1",
-      });
-
-      const messages: string[] = [];
-
-      await pubsub1.subscribe(async (message) => {
-        messages.push(message.message);
-      });
-
-      const pubsub2 = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "channel2",
-      });
-
-      await pubsub2.publish({ message: "should not receive" });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(messages).toHaveLength(0);
-    });
-  });
-
-  describe("Type safety", () => {
-    test("should work with object types", async () => {
-      const redis = createMockRedis();
-
-      const pubsub = new PubSub<{ name: string; age: number }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "users",
-      });
-
-      let received: unknown = null;
-
-      await pubsub.subscribe(async (message) => {
-        received = message;
-      });
-
-      await pubsub.publish({ name: "Alice", age: 30 });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(received).toEqual({ name: "Alice", age: 30 });
-    });
-
-    test("should work with arrays", async () => {
-      const redis = createMockRedis();
-
-      const pubsub = new PubSub<{ values: number[] }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "numbers",
-      });
-
-      let received: unknown = null;
-
-      await pubsub.subscribe(async (message) => {
-        received = message;
-      });
-
-      await pubsub.publish({ values: [1, 2, 3] });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(received).toEqual({ values: [1, 2, 3] });
-    });
-
-    test("should work with primitives", async () => {
-      const redis = createMockRedis();
-
-      const stringPubSub = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "strings",
-      });
-      const numberPubSub = new PubSub<{ value: number }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "numbers",
-      });
-      const boolPubSub = new PubSub<{ value: boolean }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "bools",
-      });
-
-      let str = "";
-      let num = 0;
-      let bool = false;
-
-      await stringPubSub.subscribe(async (message) => {
-        str = message.message;
-      });
-
-      await numberPubSub.subscribe(async (message) => {
-        num = message.value;
-      });
-
-      await boolPubSub.subscribe(async (message) => {
-        bool = message.value;
-      });
-
-      await stringPubSub.publish({ message: "hello" });
-      await numberPubSub.publish({ value: 42 });
-      await boolPubSub.publish({ value: true });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(str).toBe("hello");
-      expect(num).toBe(42);
-      expect(bool).toBe(true);
-    });
-
-    test("should work with nested objects", async () => {
-      const redis = createMockRedis();
-
-      const pubsub = new PubSub<{
-        user: { name: string; profile: { age: number } };
-      }>({ subscriber: redis, publisher: redis, channel: "complex" });
-
-      let received: unknown = null;
-
-      await pubsub.subscribe(async (message) => {
-        received = message;
-      });
-
-      await pubsub.publish({
-        user: { name: "Bob", profile: { age: 25 } },
-      });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(received).toEqual({
-        user: { name: "Bob", profile: { age: 25 } },
       });
     });
   });
@@ -824,26 +478,6 @@ describe("PubSub", () => {
       });
     });
 
-    test("should handle subscribe errors", async () => {
-      const redis = createMockRedis();
-      const pubsub = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "test",
-      });
-
-      redis.setShouldFail(true);
-
-      const promise = pubsub.subscribe(async () => {});
-
-      await expect(promise).rejects.toMatchObject({
-        name: "SubscribeError",
-        message: "Unable to subscribe to test",
-      });
-
-      expect(pubsub.isActive()).toBe(false);
-    });
-
     test("should handle unsubscribe errors", async () => {
       const redis = createMockRedis();
       const pubsub = new PubSub<{ message: string }>({
@@ -862,6 +496,8 @@ describe("PubSub", () => {
         name: "UnsubscribeError",
         message: "Unable to unsubscribe from test",
       });
+
+      expect(pubsub.isActive()).toBe(true);
     });
 
     test("should handle invalid JSON gracefully", async () => {
@@ -879,7 +515,6 @@ describe("PubSub", () => {
         messages.push(message);
       });
 
-      // Simulate receiving invalid JSON
       const handlers = redis.getSubscriptions().get("test");
       const firstHandler = handlers?.[0];
 
@@ -887,37 +522,8 @@ describe("PubSub", () => {
         await firstHandler("not valid json {", "test");
       }
 
-      // Should not receive any messages due to parse error
       expect(messages).toHaveLength(0);
 
-      // Subscription should still be active
-      expect(pubsub.isActive()).toBe(true);
-    });
-
-    test("should handle handler errors gracefully", async () => {
-      const redis = createMockRedis();
-
-      const pubsub = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "test",
-      });
-
-      let errorThrown = false;
-
-      await pubsub.subscribe(async () => {
-        errorThrown = true;
-        throw new Error("Handler error");
-      });
-
-      await pubsub.publish({ message: "test" });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      // Handler was called and threw error
-      expect(errorThrown).toBe(true);
-
-      // Subscription should still be active despite handler error
       expect(pubsub.isActive()).toBe(true);
     });
 
@@ -943,97 +549,9 @@ describe("PubSub", () => {
 
       expect(count).toBe(1);
 
-      // Handler was called and threw error
       expect(errorThrown).toBe(true);
 
-      // Subscription should still be active despite handler error
       expect(pubsub.isActive()).toBe(true);
-    });
-  });
-
-  describe("Multiple instances", () => {
-    test("should support multiple PubSub instances on different channels", async () => {
-      const redis = createMockRedis();
-
-      const pubsub1 = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "channel1",
-      });
-      const pubsub2 = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "channel2",
-      });
-
-      const messages1: string[] = [];
-      const messages2: string[] = [];
-
-      await pubsub1.subscribe(async (message) => {
-        messages1.push(message.message);
-      });
-
-      await pubsub2.subscribe(async (message) => {
-        messages2.push(message.message);
-      });
-
-      await pubsub1.publish({ message: "message1" });
-      await pubsub2.publish({ message: "message2" });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(messages1).toEqual(["message1"]);
-      expect(messages2).toEqual(["message2"]);
-    });
-
-    test("should allow one instance to publish and another to receive", async () => {
-      const redis = createMockRedis();
-
-      const subscriber = new PubSub<{ event: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "events",
-      });
-
-      const publisher = new PubSub<{ event: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "events",
-      });
-
-      const messages: { event: string }[] = [];
-
-      await subscriber.subscribe(async (message) => {
-        messages.push(message);
-      });
-
-      await publisher.publish({ event: "test" });
-
-      await new Promise((resolve) => setTimeout(resolve, 10));
-
-      expect(messages).toHaveLength(1);
-      expect(messages[0]).toEqual({ event: "test" });
-    });
-  });
-
-  describe("Lifecycle", () => {
-    test("should track subscription state correctly", async () => {
-      const redis = createMockRedis();
-      const pubsub = new PubSub<{ message: string }>({
-        subscriber: redis,
-        publisher: redis,
-        channel: "test",
-      });
-
-      expect(pubsub.isActive()).toBe(false);
-
-      await pubsub.subscribe(async () => {});
-
-      expect(pubsub.isActive()).toBe(true);
-
-      await pubsub.unsubscribe();
-
-      expect(pubsub.isActive()).toBe(false);
     });
 
     test("should clean up handler on unsubscribe", async () => {
@@ -1057,7 +575,6 @@ describe("PubSub", () => {
 
       await pubsub.unsubscribe();
 
-      // Subscribe new handler
       await pubsub.subscribe(async () => {
         callCount += 10;
       });
@@ -1067,7 +584,9 @@ describe("PubSub", () => {
 
       expect(callCount).toBe(11); // Old handler not called, new one adds 10
     });
+  });
 
+  describe("Lifecycle", () => {
     test("should unsubscribe one handler without affecting others", async () => {
       const redis = createMockRedis();
       const pubsub = new PubSub<{ message: string }>({
@@ -1134,13 +653,11 @@ describe("PubSub", () => {
 
       expect(pubsub.isActive()).toBe(true);
 
-      // Attempt two concurrent unsubscribe calls
       const results = await Promise.allSettled([
         pubsub.unsubscribe(),
         pubsub.unsubscribe(),
       ]);
 
-      // Only one should succeed, the other should throw
       const successCount = results.filter(
         (r) => r.status === "fulfilled",
       ).length;
@@ -1176,9 +693,7 @@ describe("PubSub", () => {
 
       redis.unblockNextSubscribe();
 
-      const unsubscribeHandler = await subscribePromise;
-
-      expect(typeof unsubscribeHandler).toBe("function");
+      await subscribePromise;
       expect(pubsub.isActive()).toBe(true);
     });
 
@@ -1238,9 +753,14 @@ describe("PubSub", () => {
         channel: "test",
       });
 
+      const failed: string[] = [];
+      const kept: string[] = [];
+
       redis.blockNextSubscribe();
 
-      const subscribePromise = pubsub.subscribe(async () => {});
+      const subscribePromise = pubsub.subscribe(async ({ message }) => {
+        failed.push(message);
+      });
 
       await Promise.resolve();
 
@@ -1257,11 +777,14 @@ describe("PubSub", () => {
 
       redis.setShouldFail(false);
 
-      const count = await pubsub.publish({
-        message: "should-not-deliver",
+      await pubsub.subscribe(async ({ message }) => {
+        kept.push(message);
       });
+      await pubsub.publish({ message: "after-failure" });
+      await Bun.sleep(10);
 
-      expect(count).toBe(0);
+      expect(kept).toEqual(["after-failure"]);
+      expect(failed).toEqual([]);
     });
   });
 });

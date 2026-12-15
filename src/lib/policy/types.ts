@@ -27,8 +27,3 @@ type PolicyRuleParams<T = Record<string, unknown>> = {
 export type AllowParams<T = Record<string, unknown>> = PolicyRuleParams<T>;
 
 export type ForbidParams<T = Record<string, unknown>> = PolicyRuleParams<T>;
-
-export type CanResult = {
-  allowed: boolean;
-  reason?: string;
-};

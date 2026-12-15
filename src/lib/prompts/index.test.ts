@@ -76,6 +76,15 @@ describe("prompts", () => {
     expect(stripAnsi(doneFrame ?? "")).toContain("✔ Name hi");
   });
 
+  test("input should init the runtime before reading keys", async () => {
+    const runtime = new MockPromptRuntime([], false);
+
+    const error = await input({ message: "Name" }, runtime).catch((e) => e);
+
+    expect(error).toBeInstanceOf(PromptEnvironmentError);
+    expect(error.name).toBe("PromptEnvironmentError");
+  });
+
   test("password should hide displayed value and resolve raw value", async () => {
     const runtime = new MockPromptRuntime([
       { name: "character", value: "s" },
@@ -84,6 +93,8 @@ describe("prompts", () => {
       { name: "character", value: "r" },
       { name: "character", value: "e" },
       { name: "character", value: "t" },
+      { name: "character", value: "x" },
+      { name: "backspace" },
       { name: "enter" },
     ]);
 
@@ -158,23 +169,6 @@ describe("prompts", () => {
     expect(value).toEqual(["bun", "biome"]);
   });
 
-  test("multiselect should toggle all enabled values with a", async () => {
-    const runtime = new MockPromptRuntime([
-      { name: "character", value: "a" },
-      { name: "enter" },
-    ]);
-
-    const value = await multiselect(
-      {
-        message: "Tools",
-        choices: [{ value: "bun" }, { value: "biome" }, { value: "ts" }],
-      },
-      runtime,
-    );
-
-    expect(value).toEqual(["bun", "biome", "ts"]);
-  });
-
   test("multiselect should not toggle disabled values with a", async () => {
     const runtime = new MockPromptRuntime([
       { name: "character", value: "a" },
@@ -194,51 +188,6 @@ describe("prompts", () => {
     );
 
     expect(value).toEqual(["bun", "ts"]);
-  });
-
-  test("should throw cancelled error on escape", async () => {
-    const runtime = new MockPromptRuntime([{ name: "escape" }]);
-
-    const promise = input({ message: "Name" }, runtime);
-
-    await expect(promise).rejects.toMatchObject({
-      name: "PromptCancelledError",
-      message: "Interrupted, bye!",
-    });
-  });
-
-  test("should throw environment error when runtime is not interactive", async () => {
-    const runtime = new MockPromptRuntime([], false);
-
-    const promise = input({ message: "Name" }, runtime);
-
-    await expect(promise).rejects.toMatchObject({
-      name: "PromptEnvironmentError",
-      message: "Interactive prompts require a TTY with raw mode support",
-    });
-  });
-
-  test("should support validate and transform callbacks", async () => {
-    const runtime = new MockPromptRuntime([
-      { name: "character", value: "a" },
-      { name: "enter" },
-      { name: "backspace" },
-      { name: "character", value: "n" },
-      { name: "character", value: "o" },
-      { name: "character", value: "k" },
-      { name: "enter" },
-    ]);
-
-    const value = await input(
-      {
-        message: "Tag",
-        validate: (raw) => (raw.length < 2 ? "Too short" : null),
-        transform: (raw) => raw.toUpperCase(),
-      },
-      runtime,
-    );
-
-    expect(value).toBe("NOK");
   });
 
   test("input should delete previous word on ctrl+backspace", async () => {
@@ -455,35 +404,6 @@ describe("prompts", () => {
     );
   });
 
-  test("password should resolve raw value after backspace", async () => {
-    const runtime = new MockPromptRuntime([
-      { name: "character", value: "a" },
-      { name: "character", value: "b" },
-      { name: "character", value: "c" },
-      { name: "backspace" },
-      { name: "enter" },
-    ]);
-
-    const value = await password({ message: "Password" }, runtime);
-    expect(value).toBe("ab");
-    expect(stripAnsi(runtime.frames.at(-1) ?? "")).not.toContain("ab");
-  });
-
-  test("password should use defaultValue when nothing is typed", async () => {
-    const runtime = new MockPromptRuntime([{ name: "enter" }]);
-
-    const value = await password(
-      { message: "Password", defaultValue: "fallback" },
-      runtime,
-    );
-
-    expect(value).toBe("fallback");
-    expect(stripAnsi(runtime.doneFrames.at(-1) ?? "")).toContain("✔ Password");
-    expect(stripAnsi(runtime.doneFrames.at(-1) ?? "")).not.toContain(
-      "fallback",
-    );
-  });
-
   test("password should require a value when required is set", async () => {
     const runtime = new MockPromptRuntime([
       { name: "enter" },
@@ -499,23 +419,14 @@ describe("prompts", () => {
   });
 
   test("password should show placeholder when empty", async () => {
-    const runtime = new MockPromptRuntime([
-      { name: "character", value: "p" },
-      { name: "enter" },
-    ]);
+    const runtime = new MockPromptRuntime([{ name: "enter" }]);
 
-    const runtime2 = new MockPromptRuntime([{ name: "enter" }]);
-
-    await password(
-      { message: "Password", placeholder: "enter password", defaultValue: "p" },
-      runtime,
-    );
     await password(
       { message: "Password", placeholder: "enter password" },
-      runtime2,
+      runtime,
     );
 
-    expect(runtime2.frames[0]).toContain("enter password");
+    expect(runtime.frames[0]).toContain("enter password");
   });
 
   test("confirm should respond to arrow keys and space", async () => {

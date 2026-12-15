@@ -725,26 +725,6 @@ type BeforeDeleteManyHookResult<
   where?: DeleteManyOptions<TTable, TRelations>["where"];
 };
 
-export type OrmHookName =
-  | "beforeFindMany"
-  | "afterFindMany"
-  | "beforeFindFirst"
-  | "afterFindFirst"
-  | "beforeFindUnique"
-  | "afterFindUnique"
-  | "beforeCreate"
-  | "afterCreate"
-  | "beforeCreateMany"
-  | "afterCreateMany"
-  | "beforeUpdate"
-  | "afterUpdate"
-  | "beforeUpdateMany"
-  | "afterUpdateMany"
-  | "beforeDelete"
-  | "afterDelete"
-  | "beforeDeleteMany"
-  | "afterDeleteMany";
-
 export type GlobalOrmHooks = {
   beforeFindMany?: <T extends Table>(
     ctx: OrmReadHookContext<FindManyOptions<T> | undefined>,

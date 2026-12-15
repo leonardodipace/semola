@@ -120,7 +120,6 @@ export class Retry<TRetryResult> {
   private checkIgnoreErrors(error: Error) {
     const { ignoreErrors } = this.options;
     if (!ignoreErrors) return false;
-    if (ignoreErrors.length === 0) return false;
 
     return ignoreErrors.some((e) => error.constructor === e);
   }

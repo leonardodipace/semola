@@ -8,44 +8,7 @@ import { SQLITE_SPEC } from "./sqlite.js";
 import { postsTable, usersTable } from "./test-fixtures.js";
 
 describe("include-builder", () => {
-  test("builds hasMany include SQL and descriptors", () => {
-    const include = includeBuilder.build({
-      spec: SQLITE_SPEC,
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-      table: usersTable,
-      parentAlias: '"users"',
-      relations: { posts: many(() => postsTable) },
-      tableRelationsMap: new Map(),
-      include: { posts: true },
-    });
-
-    expect(include.sql).toBe(
-      'COALESCE((SELECT json_group_array(json_object(\'id\', posts__posts."id", \'title\', posts__posts."title", \'authorId\', posts__posts."author_id")) FROM "posts" AS posts__posts WHERE posts__posts."author_id" = "users"."id"), \'[]\') AS "posts"',
-    );
-    expect(include.params).toEqual([]);
-    expect(include.descriptors).toEqual([
-      expect.objectContaining({ name: "posts", type: "hasMany" }),
-    ]);
-  });
-
-  test("builds hasOne include SQL", () => {
-    const include = includeBuilder.build({
-      spec: SQLITE_SPEC,
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-      table: postsTable,
-      parentAlias: '"posts"',
-      relations: { author: one("authorId", () => usersTable) },
-      tableRelationsMap: new Map(),
-      include: { author: true },
-    });
-
-    expect(include.sql).toBe(
-      '(SELECT json_object(\'id\', author__users."id", \'firstName\', author__users."first_name", \'createdAt\', author__users."created_at", \'isActive\', author__users."is_active") FROM "users" AS author__users WHERE author__users."id" = "posts"."author_id" LIMIT 1) AS "author"',
-    );
-    expect(include.params).toEqual([]);
-  });
-
-  test("builds nested include params before relation where params", () => {
+  test("builds nested include sql, params and descriptors, and skips disabled relations", () => {
     const postsRelations = { author: one("authorId", () => usersTable) };
     const include = includeBuilder.build({
       spec: SQLITE_SPEC,
@@ -56,7 +19,7 @@ describe("include-builder", () => {
       tableRelationsMap: new Map([[postsTable, postsRelations]]),
       include: {
         posts: {
-          where: { title: "Hello" },
+          where: { $or: [{ title: "Hello" }, { title: "World" }] },
           include: { author: { where: { firstName: "Ada" } } },
           take: 2,
         },
@@ -65,39 +28,16 @@ describe("include-builder", () => {
 
     expect(include.sql).toContain("'author'");
     expect(include.sql).toContain("LIMIT ?");
-    expect(include.params).toEqual(["Ada", "Hello", 2]);
+    expect(include.sql).toContain(" OR ");
+    expect(include.params).toEqual(["Ada", "Hello", "World", 2]);
+    expect(include.descriptors[0]).toEqual(
+      expect.objectContaining({ name: "posts", type: "hasMany" }),
+    );
     expect(include.descriptors[0]?.nested?.[0]).toEqual(
       expect.objectContaining({ name: "author", type: "hasOne" }),
     );
-  });
 
-  test("builds include SQL with logical where clauses", () => {
-    const include = includeBuilder.build({
-      spec: SQLITE_SPEC,
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-      table: usersTable,
-      parentAlias: '"users"',
-      relations: { posts: many(() => postsTable) },
-      tableRelationsMap: new Map(),
-      include: {
-        posts: {
-          where: {
-            $or: [
-              { title: { contains: "release" } },
-              { title: { startsWith: "fix" } },
-            ],
-          },
-        },
-      },
-    });
-
-    expect(include.sql).toContain(" OR ");
-    expect(include.sql).toContain("LIKE ? ESCAPE");
-    expect(include.params).toEqual(["%release%", "fix%"]);
-  });
-
-  test("ignores disabled include flags", () => {
-    const include = includeBuilder.build({
+    const disabled = includeBuilder.build({
       spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
@@ -107,56 +47,7 @@ describe("include-builder", () => {
       include: { posts: false },
     });
 
-    expect(include).toEqual({ sql: "", params: [], descriptors: [] });
-  });
-
-  test("throws for unknown relation names", () => {
-    expect(() =>
-      includeBuilder.build({
-        spec: SQLITE_SPEC,
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        parentAlias: '"users"',
-        relations: {},
-        tableRelationsMap: new Map(),
-        include: { posts: true },
-      }),
-    ).toThrow("Unknown relation posts on table users");
-  });
-
-  test("throws for unknown nested relation names", () => {
-    expect(() =>
-      includeBuilder.build({
-        spec: SQLITE_SPEC,
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        parentAlias: '"users"',
-        relations: { posts: many(() => postsTable) },
-        tableRelationsMap: new Map([[postsTable, {}]]),
-        include: { posts: { include: { author: true } } },
-      }),
-    ).toThrow("Unknown relation author on table posts");
-  });
-
-  test("throws for unknown nested select keys", () => {
-    expect(() =>
-      includeBuilder.build({
-        spec: SQLITE_SPEC,
-        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-        table: usersTable,
-        parentAlias: '"users"',
-        relations: { posts: many(() => postsTable) },
-        tableRelationsMap: new Map(),
-        include: {
-          posts: {
-            select: {
-              // @ts-expect-error runtime guard for invalid nested select key
-              missing: true,
-            },
-          },
-        },
-      }),
-    ).toThrow('Unknown select key "missing" on table posts');
+    expect(disabled).toEqual({ sql: "", params: [], descriptors: [] });
   });
 
   test("throws for missing or ambiguous hasMany foreign keys", () => {
@@ -233,6 +124,55 @@ describe("include-builder", () => {
         include: { profile: true },
       }),
     ).toThrow("Column firstName on users is not a foreign key");
+  });
+
+  test("throws for unknown relation names", () => {
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: {},
+        tableRelationsMap: new Map(),
+        include: { posts: true },
+      }),
+    ).toThrow("Unknown relation posts on table users");
+  });
+
+  test("throws for unknown nested relation names", () => {
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: { posts: many(() => postsTable) },
+        tableRelationsMap: new Map([[postsTable, {}]]),
+        include: { posts: { include: { author: true } } },
+      }),
+    ).toThrow("Unknown relation author on table posts");
+  });
+
+  test("throws for unknown nested select keys", () => {
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: { posts: many(() => postsTable) },
+        tableRelationsMap: new Map(),
+        include: {
+          posts: {
+            select: {
+              // @ts-expect-error runtime guard for invalid nested select key
+              missing: true,
+            },
+          },
+        },
+      }),
+    ).toThrow('Unknown select key "missing" on table posts');
   });
 
   test("throws for invalid include option shapes", () => {

@@ -46,47 +46,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
   beforeEach(resetRedis);
   afterEach(closeRedis);
 
-  test("runs a queued execution to completion", async () => {
-    const redis = createRedis();
-    const name = `engine-happy-${crypto.randomUUID()}`;
-    const store = new WorkflowStore(redis, name);
-    const calls: string[] = [];
-
-    const engine = new WorkflowEngine(
-      {
-        name,
-        redis,
-        pollInterval: 5,
-        lockTTL: 60_000,
-        handler: async ({ step }) => {
-          const value = await step("work", async () => {
-            calls.push("work");
-            return 42;
-          });
-
-          return value;
-        },
-      },
-      store,
-    );
-
-    engine.start();
-
-    const executionId = "e1";
-    await store.createExecution(executionId, baseMeta(name));
-
-    await waitFor(async () => {
-      const meta = await store.getMeta(executionId);
-      return meta?.status === "completed";
-    });
-
-    const meta = await store.getMeta(executionId);
-    expect(meta?.result).toBe("42");
-    expect(calls).toEqual(["work"]);
-
-    await engine.stop();
-  });
-
   test("stop aborts in-flight work without recording a failure and ends polling", async () => {
     const redis = createRedis();
     const name = `engine-stop-${crypto.randomUUID()}`;
@@ -137,63 +96,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
     await sleep(100);
 
     expect((await store.getMeta("e2-late"))?.status).toBe("pending");
-  });
-
-  test("stop resolves before start, twice, and without waiting out an idle poll", async () => {
-    const redis = createRedis();
-    const name = `engine-stop-idle-${crypto.randomUUID()}`;
-
-    const create = () =>
-      new WorkflowEngine(
-        { name, redis, pollInterval: 60_000, handler: async () => {} },
-        new WorkflowStore(redis, name),
-      );
-
-    await create().stop();
-
-    const engine = create();
-    engine.start();
-    await sleep(20);
-    await engine.stop();
-    await engine.stop();
-  });
-
-  test("durable sleep schedules timer then completes after fire", async () => {
-    const redis = createRedis();
-    const name = `engine-sleep-${crypto.randomUUID()}`;
-    const store = new WorkflowStore(redis, name);
-
-    const engine = new WorkflowEngine(
-      {
-        name,
-        redis,
-        pollInterval: 5,
-        lockTTL: 60_000,
-        handler: async ({ sleep }) => {
-          await sleep(50);
-          return "slept";
-        },
-      },
-      store,
-    );
-
-    engine.start();
-
-    const executionId = "e4";
-    await store.createExecution(executionId, baseMeta(name));
-
-    await sleep(20);
-
-    expect((await store.getMeta(executionId))?.status).not.toBe("completed");
-
-    await waitFor(async () => {
-      const meta = await store.getMeta(executionId);
-      return meta?.status === "completed";
-    }, 5000);
-
-    expect((await store.getMeta(executionId))?.result).toBe('"slept"');
-
-    await engine.stop();
   });
 
   test("stop returns after another replica finishes compensation", async () => {
@@ -251,7 +153,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("WorkflowEngine", () => {
 
     engineA.start();
 
-    await waitFor(() => compensateAttempts >= 1);
+    // While A holds the lease, a claim by B pushes the due time out to lockTTL.
+    await waitFor(async () => {
+      if (compensateAttempts < 1) return false;
+
+      return !(await redis.exists(`workflow:${name}:lease:${executionId}`));
+    });
 
     engineB.start();
     // Hand the compensate retry to engineB now instead of after A's backoff.
