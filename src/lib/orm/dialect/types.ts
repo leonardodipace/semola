@@ -214,13 +214,6 @@ export type BuildIncludeClauseInput<
   include?: TableInclude<R>;
 };
 
-export type BuildPaginationClauseInput = {
-  spec: DialectSpec;
-  nextPlaceholder: NextPlaceholder;
-  take?: number;
-  skip?: number;
-};
-
 export type BuildSelectStatementInput = {
   tableName: string;
   columns: string;

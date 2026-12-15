@@ -573,7 +573,7 @@ const sessionHover: CodeHover = {
 const canResultHover: CodeHover = {
   token: "result",
   within: "const result",
-  type: "result: CanResult",
+  type: "result: { allowed: boolean; reason?: string }",
   doc: "Forbid rules win first. No matching rule means denied - no accidental open door.",
 };
 

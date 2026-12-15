@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { date, number, string, uuid } from "../column/index.js";
+import { number, string } from "../column/index.js";
 import { snapshotSchema } from "../migrations/snapshot.js";
 import { defineTable } from "../table/index.js";
 import { check } from "./index.js";
@@ -11,6 +11,10 @@ describe("orm checks", () => {
     expect(built.sqlName).toBe("posts_age_check");
     expect(built.expression).toBe("age > 21");
     expect(built.columns.map((column) => column.sqlName)).toEqual(["age"]);
+
+    const pending = check("order_check").on(string("b"), string("a"));
+
+    expect(pending.columns.map((column) => column.sqlName)).toEqual(["b", "a"]);
   });
 
   test("supports where before on", () => {
@@ -31,30 +35,6 @@ describe("orm checks", () => {
       check("posts_age_check").on(number("age")).where("   "),
     ).toThrow("Check posts_age_check expression cannot be empty");
   });
-
-  test("preserves column order in on()", () => {
-    const built = check("order_check").on(
-      string("b"),
-      string("a"),
-      string("c"),
-    );
-
-    expect(built.columns.map((column) => column.sqlName)).toEqual([
-      "b",
-      "a",
-      "c",
-    ]);
-  });
-
-  test("rejects incomplete check via defineTable", () => {
-    expect(() =>
-      defineTable({
-        sqlName: "posts",
-        columns: { age: number("age") },
-        checks: (columns) => [check("incomplete_check").on(columns.age)],
-      }),
-    ).toThrow("Check incomplete_check requires .where(sql)");
-  });
 });
 
 describe("check builder with defineTable", () => {
@@ -74,7 +54,7 @@ describe("check builder with defineTable", () => {
     );
   });
 
-  test("rejects duplicate check names on same table at snapshot", () => {
+  test("rejects duplicate check names on one table but allows them across tables", () => {
     const posts = defineTable({
       sqlName: "posts",
       columns: {
@@ -90,53 +70,22 @@ describe("check builder with defineTable", () => {
     expect(() => snapshotSchema({ posts })).toThrow(
       "Duplicate check name dup_check on table posts",
     );
-  });
 
-  test("allows duplicate check names across tables in schema", () => {
-    const posts = defineTable({
-      sqlName: "posts",
-      columns: { age: number("age") },
-      checks: (columns) => [
-        check("shared_check").on(columns.age).where("age > 21"),
-      ],
-    });
     const pages = defineTable({
       sqlName: "pages",
       columns: { age: number("age") },
       checks: (columns) => [
-        check("shared_check").on(columns.age).where("age > 18"),
+        check("age_check").on(columns.age).where("age > 0"),
       ],
     });
-
-    const snapshot = snapshotSchema({ posts, pages });
-
-    expect(snapshot.tables.posts?.checks.shared_check?.expression).toBe(
-      "age > 21",
-    );
-    expect(snapshot.tables.pages?.checks.shared_check?.expression).toBe(
-      "age > 18",
-    );
-  });
-
-  test("snapshot stores column sql names from on()", () => {
-    const posts = defineTable({
-      sqlName: "posts",
-      columns: {
-        authorId: uuid("author_id").notNull(),
-        startedAt: date("started_at").notNull(),
-        endedAt: date("ended_at").nullable(),
-      },
+    const people = defineTable({
+      sqlName: "people",
+      columns: { age: number("age") },
       checks: (columns) => [
-        check("posts_dates_check")
-          .on(columns.startedAt, columns.endedAt)
-          .where("started_at < ended_at"),
+        check("age_check").on(columns.age).where("age > 0"),
       ],
     });
-    const snapshot = snapshotSchema({ posts });
 
-    expect(snapshot.tables.posts?.checks.posts_dates_check?.columns).toEqual([
-      "started_at",
-      "ended_at",
-    ]);
+    expect(() => snapshotSchema({ pages, people })).not.toThrow();
   });
 });

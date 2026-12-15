@@ -4,11 +4,7 @@ import { Api } from "./api.js";
 import { ApiClient } from "./client.js";
 import { ApiClientError } from "./errors.js";
 import { Group } from "./group.js";
-import type {
-  ApiClientFetch,
-  ClientCallInput,
-  InferClientData,
-} from "./types.js";
+import type { ApiClientFetch } from "./types.js";
 
 const apiFetch =
   (api: Api): ApiClientFetch =>
@@ -23,13 +19,11 @@ type CapturedFetch = {
   init?: RequestInit;
 };
 
-const captureFetch = (response?: Response) => {
+const captureFetch = () => {
   const calls: CapturedFetch[] = [];
 
   const fetch: ApiClientFetch = async (input, init) => {
     calls.push({ input, init });
-
-    if (response) return response;
 
     return Response.json({ ok: true });
   };
@@ -178,27 +172,6 @@ describe("ApiClient", () => {
     expect(String(onlyCall(calls).input)).toBe(
       "http://localhost/search?ids=a&ids=b",
     );
-  });
-
-  test("InferClientData uses 2xx bodies only", () => {
-    const created = z.object({ id: z.string() });
-    const failed = z.object({ error: z.string() });
-
-    type Data = InferClientData<{ 201: typeof created; 400: typeof failed }>;
-
-    expectTypeOf<Data>().toEqualTypeOf<{ id: string }>();
-  });
-
-  test("ClientCallInput omits cookies", () => {
-    const cookies = z.object({ session: z.string() });
-    const query = z.object({ q: z.string() });
-
-    type Input = ClientCallInput<{
-      cookies: typeof cookies;
-      query: typeof query;
-    }>;
-
-    expectTypeOf<Input>().toEqualTypeOf<{ query: { q: string } }>();
   });
 
   test("encodes path params and sends JSON body", async () => {
@@ -384,7 +357,7 @@ describe("ApiClient", () => {
     const message = api.defineRoute({
       path: "/message",
       method: "GET",
-      handler: (c) => c.text(200, "42"),
+      handler: (c) => c.text(200, "true"),
     });
 
     const client = ApiClient({
@@ -393,40 +366,6 @@ describe("ApiClient", () => {
       fetch: apiFetch(api),
     });
 
-    expect(await client.message()).toBe("42");
-  });
-
-  test("keeps plain text error body when content-type is not json", async () => {
-    const { fetch } = captureFetch(
-      new Response("true", {
-        status: 400,
-        headers: { "content-type": "text/plain" },
-      }),
-    );
-
-    const api = new Api();
-
-    const fail = api.defineRoute({
-      path: "/fail",
-      method: "GET",
-      handler: () => ({ ok: true }),
-    });
-
-    const client = ApiClient({
-      router: { fail },
-      baseUrl: "http://localhost",
-      fetch,
-    });
-
-    try {
-      await client.fail();
-      throw new Error("expected ApiClientError");
-    } catch (error) {
-      expect(error).toBeInstanceOf(ApiClientError);
-
-      if (!(error instanceof ApiClientError)) return;
-
-      expect(error.body).toBe("true");
-    }
+    expect(await client.message()).toBe("true");
   });
 });

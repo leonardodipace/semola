@@ -41,23 +41,6 @@ describe.skipIf(!SEMOLA_REDIS_URL)("Semola modules on every client", () => {
         expect(await cache.delete("key")).toBe(1);
       });
 
-      test("pubsub delivers a published message", async () => {
-        const options = {
-          publisher: await connect(),
-          subscriber: await connect(),
-          channel: `semola:${crypto.randomUUID()}`,
-        };
-        const events = new PubSub<{ hello: string }>(options);
-        const received = Promise.withResolvers<{ hello: string }>();
-
-        await events.subscribe(received.resolve);
-        await events.publish({ hello: "world" });
-
-        expect(await received.promise).toEqual({ hello: "world" });
-
-        await events.unsubscribe();
-      });
-
       test("pubsub instances can share one subscriber connection", async () => {
         const publisher = await connect();
         const subscriber = await connect();

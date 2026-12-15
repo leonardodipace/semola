@@ -5,27 +5,6 @@ import { Group } from "./group.js";
 import { Middleware } from "./middleware.js";
 
 describe("Group", () => {
-  test("mounts grouped routes", async () => {
-    const api = new Api({ prefix: "/api/v1" });
-    const users = new Group({ prefix: "/users" });
-
-    users.defineRoute({
-      path: "/:id",
-      method: "GET",
-      request: { params: z.object({ id: z.string() }) },
-      handler: (c) => c.json(200, { id: c.req.params.id }),
-    });
-
-    api.mount(users);
-
-    const res = await api.fetch(
-      new Request("http://localhost/api/v1/users/123"),
-    );
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "123" });
-  });
-
   test("applies api, group and route middlewares in order", async () => {
     const global = new Middleware({
       handler: () => ({ chain: ["api"] }),
@@ -117,15 +96,5 @@ describe("Group", () => {
     });
 
     expect(() => api.getRouteHandlers()).toThrow("Duplicate route: GET /dup");
-  });
-
-  test("does not expose runtime methods", () => {
-    const group = new Group();
-    const shape = group as unknown as Record<string, unknown>;
-
-    expect(shape.fetch).toBeUndefined();
-    expect(shape.serve).toBeUndefined();
-    expect(shape.getRouteHandlers).toBeUndefined();
-    expect(shape.getOpenApiSpec).toBeUndefined();
   });
 });

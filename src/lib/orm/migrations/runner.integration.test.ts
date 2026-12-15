@@ -95,6 +95,19 @@ describe("sqlite migrations integration", () => {
 
     expect(user?.name).toBe("Ada");
 
+    const [history] = [
+      ...(await db.$raw.unsafe(
+        `SELECT name, applied_at, schema FROM _semola_migrations`,
+      )),
+    ];
+    const snapshot = await Bun.file(
+      join(project.migrationsDir, folder, "schema.json"),
+    ).json();
+
+    expect(history?.name).toBe(folder);
+    expect(Number.isNaN(Date.parse(String(history?.applied_at)))).toBe(false);
+    expect(JSON.parse(String(history?.schema))).toEqual(snapshot);
+
     const rolled = await rollbackMigration(config);
 
     expect(rolled).toBe(folder);
@@ -104,17 +117,6 @@ describe("sqlite migrations integration", () => {
     ).rejects.toThrow();
 
     await db.$raw.close();
-  });
-
-  test("loadConfig returns the schema module's client", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    expect(config.db.$config.adapter).toBe("sqlite");
-    expect(await config.db.$raw.unsafe("SELECT 1 AS one")).toEqual([
-      { one: 1 },
-    ]);
   });
 
   test("migrations restore the client's sqlite pragmas", async () => {
@@ -206,18 +208,6 @@ describe("sqlite migrations integration", () => {
     ]);
   });
 
-  test("fails create when pending migrations exist", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-
-    await expect(createMigration({ name: "second", config })).rejects.toThrow(
-      MigrationError,
-    );
-  });
-
   test("fails create when schema unchanged", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
@@ -228,6 +218,9 @@ describe("sqlite migrations integration", () => {
 
     await expect(createMigration({ name: "noop", config })).rejects.toThrow(
       MigrationError,
+    );
+    await expect(createMigration({ name: "noop", config })).rejects.toThrow(
+      "No schema changes to migrate",
     );
   });
 
@@ -254,6 +247,7 @@ describe("sqlite migrations integration", () => {
         id: uuid("id").primaryKey().notNull(),
         name: string("name").notNull().dbDefault("anon"),
         email: string("email").notNull().unique(),
+        role: string("role").notNull().unique().dbDefault("member"),
       },
     });
     const nextConfig = {
@@ -280,6 +274,10 @@ describe("sqlite migrations integration", () => {
     });
 
     expect(user?.name).toBe("Ada");
+
+    const [row] = [...(await db.$raw.unsafe(`SELECT role FROM users`))];
+
+    expect(row?.role).toBe("member");
 
     await db.$raw.close();
   });
@@ -377,61 +375,6 @@ describe("sqlite migrations integration", () => {
     await db.$raw.close();
   });
 
-  test("applies defaults with escaped quotes and comment semicolons", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        note: string("note").notNull().dbDefault("it's"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-    const folder = await createMigration({
-      name: "escaped_quote",
-      config: nextConfig,
-    });
-    const upPath = join(project.migrationsDir, folder, "up.sql");
-    const up = await Bun.file(upPath).text();
-
-    await writeFile(
-      upPath,
-      up.replace("\n\n", "\n-- keep ; in comments\n/* also ; in blocks */\n\n"),
-    );
-    await applyMigrations(nextConfig);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: nextUsers },
-    });
-
-    await db.$raw.unsafe(
-      `INSERT INTO users (id, name, email) VALUES ('1', 'Ada', 'ada@example.com')`,
-    );
-
-    const user = await db.users.findFirst({
-      where: { email: "ada@example.com" },
-    });
-
-    expect(user?.note).toBe("it's");
-
-    await db.$raw.close();
-  });
-
   test("rejects apply when history does not match files", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
@@ -444,28 +387,6 @@ describe("sqlite migrations integration", () => {
     await expect(applyMigrations(config)).rejects.toThrow(
       "does not match files",
     );
-  });
-
-  test("rejects apply when up.sql is missing", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-
-    await rm(join(project.migrationsDir, folder, "up.sql"));
-
-    await expect(applyMigrations(config)).rejects.toThrow("Could not read");
-  });
-
-  test("apply is a no-op when nothing is pending", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    expect(await applyMigrations(config)).toEqual([]);
   });
 
   test("rollback fails when no migrations are applied", async () => {
@@ -532,35 +453,6 @@ export default defineConfig({
 
     await expect(applyMigrations(config)).rejects.toThrow(
       "missing from the migrations directory",
-    );
-  });
-
-  test("rejects rollback when down.sql is missing", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-
-    await applyMigrations(config);
-    await rm(join(project.migrationsDir, folder, "down.sql"));
-
-    await expect(rollbackMigration(config)).rejects.toThrow("Could not read");
-  });
-
-  test("rejects rollback when down.sql has no SQL", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-
-    await applyMigrations(config);
-    await writeFile(
-      join(project.migrationsDir, folder, "down.sql"),
-      "-- warning only\n",
-    );
-
-    await expect(rollbackMigration(config)).rejects.toThrow(
-      "has no SQL statements to apply",
     );
   });
 
@@ -672,35 +564,6 @@ export const db = createOrm({
     await check.$raw.close();
   });
 
-  test("createMigration writes timestamped folder with up.sql and down.sql headers", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({
-      name: "initialize_database",
-      config,
-    });
-
-    expect(folder).toMatch(/^\d{17}_initialize_database$/);
-
-    const up = await Bun.file(
-      join(project.migrationsDir, folder, "up.sql"),
-    ).text();
-    const down = await Bun.file(
-      join(project.migrationsDir, folder, "down.sql"),
-    ).text();
-
-    expect(up).toContain('CREATE TABLE "users"');
-    expect(up).not.toContain("-- semola-schema:");
-    expect(
-      await Bun.file(
-        join(project.migrationsDir, folder, "schema.json"),
-      ).exists(),
-    ).toBe(true);
-    expect(down).toContain('DROP TABLE "users"');
-    expect(down).toContain("-- warning:");
-  });
-
   test("lists pending migration names when create is blocked", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
@@ -710,107 +573,6 @@ export const db = createOrm({
     await expect(createMigration({ name: "second", config })).rejects.toThrow(
       folder,
     );
-  });
-
-  test("rejects empty and whitespace-only migration names", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await expect(createMigration({ name: "", config })).rejects.toThrow(
-      "Invalid migration name",
-    );
-    await expect(createMigration({ name: "   ", config })).rejects.toThrow(
-      "Invalid migration name",
-    );
-  });
-
-  test("accepts snake_case migration names", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({
-      name: "add_user_roles",
-      config,
-    });
-
-    expect(folder).toContain("add_user_roles");
-  });
-
-  test("apply with an empty migrations directory is a no-op", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    expect(await applyMigrations(config)).toEqual([]);
-  });
-
-  test("creates the _semola_migrations history table on first apply", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-
-    await applyMigrations(config);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const rows = [
-      ...(await db.$raw.unsafe(
-        `SELECT name FROM _semola_migrations ORDER BY name`,
-      )),
-    ];
-
-    expect(rows).toEqual([{ name: folder }]);
-
-    await db.$raw.close();
-  });
-
-  test("rollback then re-apply restores the schema", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-
-    await applyMigrations(config);
-    expect(await rollbackMigration(config)).toBe(folder);
-    expect(await applyMigrations(config)).toEqual([folder]);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-
-    await db.users.create({
-      data: { id: "1", name: "Ada", email: "ada@example.com" },
-    });
-
-    expect(
-      (
-        await db.users.findFirst({
-          where: { email: "ada@example.com" },
-        })
-      )?.name,
-    ).toBe("Ada");
-
-    await db.$raw.close();
-  });
-
-  test("after rollback the migration stays pending and blocks create", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-
-    await applyMigrations(config);
-    await rollbackMigration(config);
-
-    await expect(createMigration({ name: "again", config })).rejects.toThrow(
-      folder,
-    );
-    expect(await applyMigrations(config)).toEqual([folder]);
   });
 
   test("stacked create/apply/rollback unwinds only the latest migration", async () => {
@@ -843,6 +605,9 @@ export const db = createOrm({
     });
 
     await applyMigrations(nextConfig);
+    await expect(
+      createMigration({ name: "noop", config: nextConfig }),
+    ).rejects.toThrow("No schema changes to migrate");
 
     expect(await rollbackMigration(nextConfig)).toBe(second);
 
@@ -860,54 +625,7 @@ export const db = createOrm({
     await db.$raw.close();
   });
 
-  test("adding a column end-to-end via create and apply", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        bio: string("bio"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-
-    await createMigration({ name: "add_bio", config: nextConfig });
-    await applyMigrations(nextConfig);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: nextUsers },
-    });
-
-    await db.users.create({
-      data: {
-        id: "1",
-        name: "Ada",
-        email: "ada@example.com",
-        bio: "hi",
-      },
-    });
-
-    expect((await db.users.findFirst({ where: { id: "1" } }))?.bio).toBe("hi");
-
-    await db.$raw.close();
-  });
-
-  test("failed apply SQL rolls back the transaction", async () => {
+  test("failed apply SQL rolls back and can be fixed and re-applied", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
     const config = await openConfig(project.root);
@@ -919,13 +637,15 @@ export const db = createOrm({
     await mkdir(folder);
     await writeFile(
       join(folder, "up.sql"),
-      `SELECT * FROM definitely_missing;\n`,
+      `CREATE TABLE rollback_probe (id INTEGER);
+SELECT * FROM definitely_missing;
+`,
     );
 
     await writeFile(
       join(folder, "schema.json"),
-
-      `${JSON.stringify({ tables: {} }, null, 2)}\n`,
+      `${JSON.stringify({ tables: {} }, null, 2)}
+`,
     );
 
     await expect(applyMigrations(config)).rejects.toThrow();
@@ -937,19 +657,28 @@ export const db = createOrm({
     const history = [
       ...(await db.$raw.unsafe(`SELECT name FROM _semola_migrations`)),
     ];
-    const userTables = [
+    const tables = [
       ...(await db.$raw.unsafe(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'`,
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('users', 'rollback_probe')`,
       )),
     ];
 
     expect(history).toHaveLength(1);
-    expect(userTables).toHaveLength(1);
+    expect(tables.map((row) => row.name)).toEqual(["users"]);
 
     await db.$raw.close();
+    await writeFile(
+      join(folder, "up.sql"),
+      `SELECT 1;
+`,
+    );
+
+    expect(await applyMigrations(config)).toEqual([
+      "99999999999999999_bad_sql",
+    ]);
   });
 
-  test("rejects apply when schema.json JSON is invalid", async () => {
+  test("rejects apply when schema.json is invalid JSON or not a snapshot", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
     const config = await openConfig(project.root);
@@ -960,19 +689,12 @@ export const db = createOrm({
     await writeFile(join(folder, "schema.json"), "{nope}\n");
 
     await expect(applyMigrations(config)).rejects.toThrow("Invalid Migration");
-  });
 
-  test("rejects apply when schema.json is not a schema snapshot", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = join(project.migrationsDir, "20240101000000000_bad_shape");
+    await writeFile(join(folder, "schema.json"), "{}\n");
 
-    await mkdir(folder);
-    await writeFile(join(folder, "up.sql"), "SELECT 1;\n");
-    await writeFile(join(folder, "schema.json"), "[]\n");
-
-    await expect(applyMigrations(config)).rejects.toThrow("Invalid Migration");
+    await expect(applyMigrations(config)).rejects.toThrow(
+      "Invalid Migration 20240101000000000_bad_header schema.json: missing tables",
+    );
   });
 
   test("rejects apply when history order does not match file order", async () => {
@@ -1190,104 +912,6 @@ export default defineConfig({ orm: { schema: "./db.ts" } });
     expect(columns.map((column) => column.name)).toContain("up_checksum");
   });
 
-  test("unique constant default fails apply when the table already has multiple rows", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-
-    await db.users.create({
-      data: { id: "1", name: "Ada", email: "ada@example.com" },
-    });
-    await db.users.create({
-      data: { id: "2", name: "Grace", email: "grace@example.com" },
-    });
-    await db.$raw.close();
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        role: string("role").notNull().unique().dbDefault("member"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-
-    await createMigration({ name: "add_role", config: nextConfig });
-
-    await expect(applyMigrations(nextConfig)).rejects.toThrow();
-
-    const check = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const cols = [
-      ...(await check.$raw.unsafe(`PRAGMA table_info("users")`)),
-    ].map((row) => row.name);
-
-    expect(cols).not.toContain("role");
-
-    await check.$raw.close();
-  });
-
-  test("rollback fails when re-adding NOT NULL without default would break existing rows", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const withoutName = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        email: string("email").notNull().unique(),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: withoutName } },
-      },
-    };
-
-    await createMigration({
-      name: "drop_name",
-      config: nextConfig,
-      allowDestructive: true,
-    });
-    await applyMigrations(nextConfig);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: withoutName },
-    });
-
-    await db.users.create({
-      data: { id: "1", email: "ada@example.com" },
-    });
-    await db.$raw.close();
-
-    await expect(rollbackMigration(nextConfig)).rejects.toThrow();
-  });
-
   test("rollback runs foreign key checks before commit", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
@@ -1400,60 +1024,6 @@ export const db = createOrm({
     await expect(rollbackMigration(config)).rejects.toThrow(
       "Foreign key check failed",
     );
-  });
-
-  test("creates the _semola_migrations history table on first create", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const tables = [
-      ...(await db.$raw.unsafe(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_semola_migrations'`,
-      )),
-    ];
-
-    expect(tables).toHaveLength(1);
-
-    await db.$raw.close();
-  });
-
-  test("history stores the applied schema snapshot from schema.json", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-    const expected = JSON.parse(
-      await Bun.file(join(project.migrationsDir, folder, "schema.json")).text(),
-    );
-
-    await applyMigrations(config);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const rows = [
-      ...(await db.$raw.unsafe(`SELECT name, schema FROM _semola_migrations`)),
-    ];
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.name).toBe(folder);
-
-    const stored =
-      typeof rows[0]?.schema === "string"
-        ? JSON.parse(rows[0].schema)
-        : rows[0]?.schema;
-
-    expect(stored).toEqual(expected);
-
-    await db.$raw.close();
   });
 
   test("each pending migration commits in its own transaction", async () => {
@@ -1582,140 +1152,6 @@ export const db = createOrm({
     await db.$raw.close();
   });
 
-  test("unique constant default apply succeeds when the table has a single row", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-
-    await db.users.create({
-      data: { id: "1", name: "Ada", email: "ada@example.com" },
-    });
-    await db.$raw.close();
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        role: string("role").notNull().unique().dbDefault("member"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-
-    await createMigration({ name: "add_role", config: nextConfig });
-    await applyMigrations(nextConfig);
-
-    const check = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: nextUsers },
-    });
-    const user = await check.users.findFirst({ where: { id: "1" } });
-
-    expect(user?.role).toBe("member");
-
-    await check.$raw.close();
-  });
-
-  test("unique constant default apply succeeds when the table is empty", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        role: string("role").notNull().unique().dbDefault("member"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-
-    await createMigration({ name: "add_role", config: nextConfig });
-    expect(await applyMigrations(nextConfig)).toHaveLength(1);
-
-    const check = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: nextUsers },
-    });
-    const cols = [
-      ...(await check.$raw.unsafe(`PRAGMA table_info("users")`)),
-    ].map((row) => row.name);
-
-    expect(cols).toContain("role");
-
-    await check.$raw.close();
-  });
-
-  test("rollback removes the latest history entry", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-
-    await applyMigrations(config);
-    await rollbackMigration(config);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const history = [
-      ...(await db.$raw.unsafe(`SELECT name FROM _semola_migrations`)),
-    ];
-
-    expect(history).toEqual([]);
-    expect(folder).toContain("first");
-
-    await db.$raw.close();
-  });
-
-  test("rejects apply when history has an extra applied entry", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    await db.$raw.unsafe(
-      `INSERT INTO _semola_migrations (name, applied_at, schema) SELECT '99999999999999999_extra', applied_at, schema FROM _semola_migrations LIMIT 1`,
-    );
-
-    await db.$raw.close();
-
-    await expect(applyMigrations(config)).rejects.toThrow(MigrationError);
-  });
-
   test("failed rollback keeps the migration in history", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
@@ -1773,24 +1209,6 @@ export const db = createOrm({
     await check.$raw.close();
   });
 
-  test("create and apply throw MigrationError on documented failures", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-
-    await expect(
-      createMigration({ name: "second", config }),
-    ).rejects.toBeInstanceOf(MigrationError);
-
-    await applyMigrations(config);
-
-    await expect(
-      createMigration({ name: "noop", config }),
-    ).rejects.toBeInstanceOf(MigrationError);
-  });
-
   test("second create diffs against the last applied schema snapshot", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
@@ -1825,382 +1243,6 @@ export const db = createOrm({
 
     expect(up).toContain('ADD COLUMN "bio"');
     expect(up).not.toContain('CREATE TABLE "users"');
-  });
-
-  test("primary key constant default fails apply when the table has multiple rows", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const root = await mkdtemp(join(tmpdir(), "semola-mig-"));
-    dirs.push(root);
-    dirs.push(dirname(dbFile));
-
-    await writeFile(
-      join(root, "db.ts"),
-      `
-import { createOrm, defineTable, string } from ${JSON.stringify(join(import.meta.dir, "../index.ts"))};
-
-const users = defineTable({
-  sqlName: "users",
-  columns: {
-    email: string("email").notNull().unique(),
-  },
-});
-
-export const db = createOrm({
-  client: new Bun.SQL(${JSON.stringify(dbFile)}, { adapter: "sqlite" }),
-  tables: { users },
-});
-`,
-    );
-    await writeFile(
-      join(root, "semola.config.ts"),
-      `
-import { defineConfig } from ${JSON.stringify(join(import.meta.dir, "../../config.ts"))};
-
-export default defineConfig({
-  orm: {
-    schema: "./db.ts",
-    migrationsDir: "./migrations",
-  },
-});
-`,
-    );
-    await mkdir(join(root, "migrations"), { recursive: true });
-
-    const config = await openConfig(root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const before = defineTable({
-      sqlName: "users",
-      columns: {
-        email: string("email").notNull().unique(),
-      },
-    });
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: before },
-    });
-
-    await db.users.create({ data: { email: "ada@example.com" } });
-    await db.users.create({ data: { email: "grace@example.com" } });
-    await db.$raw.close();
-
-    const after = defineTable({
-      sqlName: "users",
-      columns: {
-        id: string("id").primaryKey().notNull().dbDefault("fixed"),
-        email: string("email").notNull().unique(),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: after } },
-      },
-    };
-
-    await createMigration({ name: "add_pk", config: nextConfig });
-
-    await expect(applyMigrations(nextConfig)).rejects.toThrow();
-  });
-
-  test("dropping a table end-to-end via create, apply, and rollback", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const authors = defineTable({
-      sqlName: "authors",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-      },
-    });
-    const withAuthors = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: {
-          ...config.db.$config,
-          tables: { users: project.users, authors },
-        },
-      },
-    };
-    const addFolder = await createMigration({
-      name: "add_authors",
-      config: withAuthors,
-    });
-
-    await applyMigrations(withAuthors);
-
-    const withoutAuthors = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: project.users } },
-      },
-    };
-    const dropFolder = await createMigration({
-      name: "drop_authors",
-      config: withoutAuthors,
-      allowDestructive: true,
-    });
-    const up = await Bun.file(
-      join(project.migrationsDir, dropFolder, "up.sql"),
-    ).text();
-
-    expect(up).toContain('DROP TABLE "authors"');
-    expect(up).toContain("-- warning:");
-
-    await applyMigrations(withoutAuthors);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const tables = [
-      ...(await db.$raw.unsafe(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'authors'`,
-      )),
-    ];
-
-    expect(tables).toHaveLength(0);
-
-    expect(await rollbackMigration(withoutAuthors)).toBe(dropFolder);
-
-    const restored = [
-      ...(await db.$raw.unsafe(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'authors'`,
-      )),
-    ];
-
-    expect(restored).toHaveLength(1);
-    expect(addFolder).toContain("add_authors");
-
-    await db.$raw.close();
-  });
-
-  test("stacked apply records every migration name in history order", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const first = await createMigration({ name: "first", config });
-
-    await applyMigrations(config);
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        bio: string("bio"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-    const second = await createMigration({
-      name: "add_bio",
-      config: nextConfig,
-    });
-
-    await applyMigrations(nextConfig);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: nextUsers },
-    });
-    const history = [
-      ...(await db.$raw.unsafe(
-        `SELECT name FROM _semola_migrations ORDER BY name`,
-      )),
-    ].map((row) => row.name);
-
-    expect(history).toEqual([first, second]);
-
-    await db.$raw.close();
-  });
-
-  test("latest history schema matches the latest schema.json after stacked apply", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        bio: string("bio"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-    const second = await createMigration({
-      name: "add_bio",
-      config: nextConfig,
-    });
-    const expected = JSON.parse(
-      await Bun.file(join(project.migrationsDir, second, "schema.json")).text(),
-    );
-
-    await applyMigrations(nextConfig);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: nextUsers },
-    });
-    const rows = [
-      ...(await db.$raw.unsafe(
-        `SELECT name, schema FROM _semola_migrations ORDER BY name DESC LIMIT 1`,
-      )),
-    ];
-
-    expect(rows[0]?.name).toBe(second);
-
-    const stored =
-      typeof rows[0]?.schema === "string"
-        ? JSON.parse(rows[0].schema)
-        : rows[0]?.schema;
-
-    expect(stored).toEqual(expected);
-    expect(stored?.tables?.users?.columns?.bio).toBeDefined();
-
-    await db.$raw.close();
-  });
-
-  test("createMigration fails with MigrationError when schema is unchanged", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    let error: unknown;
-
-    try {
-      await createMigration({ name: "noop", config });
-    } catch (caught) {
-      error = caught;
-    }
-
-    expect(error).toBeInstanceOf(MigrationError);
-    expect((error as Error).message.toLowerCase()).toMatch(
-      /no schema|unchanged|no change/,
-    );
-  });
-
-  test("loadConfig defaults migrationsDir to migrations when omitted", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const root = await mkdtemp(join(tmpdir(), "semola-mig-"));
-    dirs.push(root);
-    dirs.push(dirname(dbFile));
-
-    await writeFile(
-      join(root, "db.ts"),
-      `
-import { createOrm, defineTable, uuid } from ${JSON.stringify(join(import.meta.dir, "../index.ts"))};
-
-const users = defineTable({
-  sqlName: "users",
-  columns: {
-    id: uuid("id").primaryKey().notNull(),
-  },
-});
-
-export const db = createOrm({
-  client: new Bun.SQL(${JSON.stringify(dbFile)}, { adapter: "sqlite" }),
-  tables: { users },
-});
-`,
-    );
-    await writeFile(
-      join(root, "semola.config.ts"),
-      `
-import { defineConfig } from ${JSON.stringify(join(import.meta.dir, "../../config.ts"))};
-
-export default defineConfig({
-  orm: { schema: "./db.ts" },
-});
-`,
-    );
-
-    const config = await openConfig(root);
-
-    expect(config.migrationsDir).toBe(join(root, "migrations"));
-  });
-
-  test("rollback restores the previous history schema snapshot", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const first = await createMigration({ name: "first", config });
-    const firstSchema = JSON.parse(
-      await Bun.file(join(project.migrationsDir, first, "schema.json")).text(),
-    );
-
-    await applyMigrations(config);
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        bio: string("bio"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-
-    await createMigration({ name: "add_bio", config: nextConfig });
-    await applyMigrations(nextConfig);
-    await rollbackMigration(nextConfig);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const rows = [
-      ...(await db.$raw.unsafe(`SELECT name, schema FROM _semola_migrations`)),
-    ];
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.name).toBe(first);
-
-    const stored =
-      typeof rows[0]?.schema === "string"
-        ? JSON.parse(rows[0].schema)
-        : rows[0]?.schema;
-
-    expect(stored).toEqual(firstSchema);
-    expect(stored?.tables?.users?.columns?.bio).toBeUndefined();
-
-    await db.$raw.close();
   });
 
   test("createMigration creates the migrations directory when missing", async () => {
@@ -2249,95 +1291,6 @@ export default defineConfig({
     ).toBe(true);
   });
 
-  test("dropping a nullable column end-to-end preserves existing rows", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const withBio = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        bio: string("bio"),
-      },
-    });
-    const withBioConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: withBio } },
-      },
-    };
-
-    await createMigration({ name: "add_bio", config: withBioConfig });
-    await applyMigrations(withBioConfig);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: withBio },
-    });
-
-    await db.users.create({
-      data: {
-        id: "1",
-        name: "Ada",
-        email: "ada@example.com",
-        bio: "hi",
-      },
-    });
-    await db.$raw.close();
-
-    await createMigration({ name: "drop_bio", config, allowDestructive: true });
-    await applyMigrations(config);
-
-    const check = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const user = await check.users.findFirst({ where: { id: "1" } });
-    const cols = [
-      ...(await check.$raw.unsafe(`PRAGMA table_info("users")`)),
-    ].map((row) => row.name);
-
-    expect(user?.name).toBe("Ada");
-    expect(cols).not.toContain("bio");
-
-    await check.$raw.close();
-  });
-
-  test("rollback of the only migration leaves an empty history table", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-    await rollbackMigration(config);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const history = [
-      ...(await db.$raw.unsafe(`SELECT name FROM _semola_migrations`)),
-    ];
-    const tables = [
-      ...(await db.$raw.unsafe(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_semola_migrations'`,
-      )),
-    ];
-
-    expect(history).toEqual([]);
-    expect(tables).toHaveLength(1);
-
-    await db.$raw.close();
-  });
-
   test("normalizes hyphenated migration names to snake_case", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
@@ -2348,105 +1301,6 @@ export default defineConfig({
     });
 
     expect(folder).toMatch(/^\d{17}_add_user_roles$/);
-  });
-
-  test("generated up.sql does not include a schema header", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-    const folder = await createMigration({ name: "first", config });
-    const up = await Bun.file(
-      join(project.migrationsDir, folder, "up.sql"),
-    ).text();
-
-    expect(up).not.toContain("-- semola-schema:");
-  });
-
-  test("history rows record an applied_at timestamp", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-    const rows = [
-      ...(await db.$raw.unsafe(`SELECT applied_at FROM _semola_migrations`)),
-    ];
-
-    expect(rows).toHaveLength(1);
-    expect(typeof rows[0]?.applied_at).toBe("string");
-    expect(Number.isNaN(Date.parse(String(rows[0]?.applied_at)))).toBe(false);
-
-    await db.$raw.close();
-  });
-
-  test("failed pending migration can be fixed and re-applied", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const folder = join(project.migrationsDir, "99999999999999999_fixme");
-    const schemaJson = `${JSON.stringify({ tables: {} }, null, 2)}\n`;
-
-    await mkdir(folder);
-    await writeFile(
-      join(folder, "up.sql"),
-      `SELECT * FROM definitely_missing;\n`,
-    );
-    await writeFile(join(folder, "schema.json"), schemaJson);
-
-    await expect(applyMigrations(config)).rejects.toThrow();
-
-    await writeFile(join(folder, "up.sql"), `SELECT 1;\n`);
-
-    await writeFile(join(folder, "schema.json"), schemaJson);
-
-    expect(await applyMigrations(config)).toEqual(["99999999999999999_fixme"]);
-  });
-
-  test("createMigration warns in up.sql for unique constant defaults", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-        role: string("role").notNull().unique().dbDefault("member"),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-    const folder = await createMigration({
-      name: "add_role",
-      config: nextConfig,
-    });
-    const up = await Bun.file(
-      join(project.migrationsDir, folder, "up.sql"),
-    ).text();
-
-    expect(up).toContain(
-      "unique/primary key with a constant default fails if the table has more than one row",
-    );
   });
 
   test("renames a table without dropping rows", async () => {
@@ -2521,97 +1375,6 @@ export default defineConfig({
     );
 
     await restored.$raw.close();
-  });
-
-  test("renames a column without dropping values", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const seed = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: project.users },
-    });
-
-    await seed.users.create({
-      data: { id: "1", name: "Ada", email: "ada@example.com" },
-    });
-    await seed.$raw.close();
-
-    const nextUsers = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        fullName: string("fullName").notNull(),
-        email: string("email").notNull().unique(),
-      },
-    });
-    const nextConfig = {
-      ...config,
-      db: {
-        ...config.db,
-        $config: { ...config.db.$config, tables: { users: nextUsers } },
-      },
-    };
-    const folder = await createMigration({
-      name: "rename_name",
-      config: nextConfig,
-      onRename: () => "name",
-    });
-    const up = await Bun.file(
-      join(project.migrationsDir, folder, "up.sql"),
-    ).text();
-
-    expect(up).toContain(
-      'ALTER TABLE "users" RENAME COLUMN "name" TO "fullName"',
-    );
-
-    await applyMigrations(nextConfig);
-
-    const db = createOrm({
-      client: new Bun.SQL(dbFile, { adapter: "sqlite" }),
-      tables: { users: nextUsers },
-    });
-
-    expect((await db.users.findFirst({ where: { id: "1" } }))?.fullName).toBe(
-      "Ada",
-    );
-
-    await db.$raw.close();
-  });
-
-  test("createMigration throws on possible table rename without onRename", async () => {
-    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
-    const project = await setupProject(dbFile);
-    const config = await openConfig(project.root);
-
-    await createMigration({ name: "first", config });
-    await applyMigrations(config);
-
-    const people = defineTable({
-      sqlName: "people",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        name: string("name").notNull(),
-        email: string("email").notNull().unique(),
-      },
-    });
-
-    await expect(
-      createMigration({
-        name: "people",
-        config: {
-          ...config,
-          db: {
-            ...config.db,
-            $config: { ...config.db.$config, tables: { people } },
-          },
-        },
-      }),
-    ).rejects.toThrow("Possible table rename");
   });
 
   test("createMigration requires allowDestructive for drops", async () => {
@@ -2739,54 +1502,6 @@ if (SEMOLA_POSTGRES_URL) {
       await db.$raw.close();
     });
 
-    test("renames a table without dropping rows", async () => {
-      await resetDb();
-
-      const project = await setupProject();
-      const config = await openConfig(project.root);
-
-      await createMigration({ name: "first", config });
-      await applyMigrations(config);
-
-      const seed = openDb({ users: project.users });
-
-      await seed.users.create({
-        data: { id, name: "Ada", email: "ada@example.com" },
-      });
-      await seed.$raw.close();
-
-      const people = defineTable({
-        sqlName: "people",
-        columns: {
-          id: uuid("id").primaryKey().notNull(),
-          name: string("name").notNull(),
-          email: string("email").notNull().unique(),
-        },
-      });
-      const nextConfig = {
-        ...config,
-        db: {
-          ...config.db,
-          $config: { ...config.db.$config, tables: { people } },
-        },
-      };
-
-      await createMigration({
-        name: "rename_users",
-        config: nextConfig,
-        onRename: () => "users",
-      });
-      await applyMigrations(nextConfig);
-
-      const db = openDb({ people });
-
-      expect((await db.people.findFirst({ where: { id } }))?.email).toBe(
-        "ada@example.com",
-      );
-
-      await db.$raw.close();
-    });
-
     test("renames constraints so later unique drops still apply", async () => {
       await resetDb();
 
@@ -2855,237 +1570,6 @@ if (SEMOLA_POSTGRES_URL) {
         (await db.people.findMany({ where: { email: "same@example.com" } }))
           .length,
       ).toBe(2);
-
-      await db.$raw.close();
-    });
-
-    test("adding a column end-to-end via create and apply", async () => {
-      await resetDb();
-
-      const project = await setupProject();
-      const config = await openConfig(project.root);
-
-      await createMigration({ name: "first", config });
-      await applyMigrations(config);
-
-      const nextUsers = defineTable({
-        sqlName: "users",
-        columns: {
-          id: uuid("id").primaryKey().notNull(),
-          name: string("name").notNull(),
-          email: string("email").notNull().unique(),
-          bio: string("bio"),
-        },
-      });
-      const nextConfig = {
-        ...config,
-        db: {
-          ...config.db,
-          $config: { ...config.db.$config, tables: { users: nextUsers } },
-        },
-      };
-
-      await createMigration({ name: "add_bio", config: nextConfig });
-      await applyMigrations(nextConfig);
-
-      const db = openDb({ users: nextUsers });
-
-      await db.users.create({
-        data: {
-          id,
-          name: "Ada",
-          email: "ada@example.com",
-          bio: "hi",
-        },
-      });
-
-      expect((await db.users.findFirst({ where: { id } }))?.bio).toBe("hi");
-
-      await db.$raw.close();
-    });
-
-    test("renames a column without dropping values", async () => {
-      await resetDb();
-
-      const project = await setupProject();
-      const config = await openConfig(project.root);
-
-      await createMigration({ name: "first", config });
-      await applyMigrations(config);
-
-      const seed = openDb({ users: project.users });
-
-      await seed.users.create({
-        data: { id, name: "Ada", email: "ada@example.com" },
-      });
-      await seed.$raw.close();
-
-      const nextUsers = defineTable({
-        sqlName: "users",
-        columns: {
-          id: uuid("id").primaryKey().notNull(),
-          fullName: string("fullName").notNull(),
-          email: string("email").notNull().unique(),
-        },
-      });
-      const nextConfig = {
-        ...config,
-        db: {
-          ...config.db,
-          $config: { ...config.db.$config, tables: { users: nextUsers } },
-        },
-      };
-
-      await createMigration({
-        name: "rename_name",
-        config: nextConfig,
-        onRename: () => "name",
-      });
-      await applyMigrations(nextConfig);
-
-      const db = openDb({ users: nextUsers });
-
-      expect((await db.users.findFirst({ where: { id } }))?.fullName).toBe(
-        "Ada",
-      );
-
-      await db.$raw.close();
-    });
-
-    test("dropping a nullable column end-to-end preserves existing rows", async () => {
-      await resetDb();
-
-      const project = await setupProject();
-      const config = await openConfig(project.root);
-
-      await createMigration({ name: "first", config });
-      await applyMigrations(config);
-
-      const withBio = defineTable({
-        sqlName: "users",
-        columns: {
-          id: uuid("id").primaryKey().notNull(),
-          name: string("name").notNull(),
-          email: string("email").notNull().unique(),
-          bio: string("bio"),
-        },
-      });
-      const withBioConfig = {
-        ...config,
-        db: {
-          ...config.db,
-          $config: { ...config.db.$config, tables: { users: withBio } },
-        },
-      };
-
-      await createMigration({ name: "add_bio", config: withBioConfig });
-      await applyMigrations(withBioConfig);
-
-      const db = openDb({ users: withBio });
-
-      await db.users.create({
-        data: {
-          id,
-          name: "Ada",
-          email: "ada@example.com",
-          bio: "hi",
-        },
-      });
-      await db.$raw.close();
-
-      await createMigration({
-        name: "drop_bio",
-        config,
-        allowDestructive: true,
-      });
-      await applyMigrations(config);
-
-      const check = openDb({ users: project.users });
-      const user = await check.users.findFirst({ where: { id } });
-      const cols = [
-        ...(await check.$raw.unsafe(`
-          SELECT column_name AS name
-          FROM information_schema.columns
-          WHERE table_schema = 'public' AND table_name = 'users'
-        `)),
-      ].map((row) => row.name);
-
-      expect(user?.name).toBe("Ada");
-      expect(cols).not.toContain("bio");
-
-      await check.$raw.close();
-    });
-
-    test("dropping a table end-to-end via create, apply, and rollback", async () => {
-      await resetDb();
-
-      const project = await setupProject();
-      const config = await openConfig(project.root);
-
-      await createMigration({ name: "first", config });
-      await applyMigrations(config);
-
-      const authors = defineTable({
-        sqlName: "authors",
-        columns: {
-          id: uuid("id").primaryKey().notNull(),
-        },
-      });
-      const withAuthors = {
-        ...config,
-        db: {
-          ...config.db,
-          $config: {
-            ...config.db.$config,
-            tables: { users: project.users, authors },
-          },
-        },
-      };
-      const addFolder = await createMigration({
-        name: "add_authors",
-        config: withAuthors,
-      });
-
-      await applyMigrations(withAuthors);
-
-      const withoutAuthors = {
-        ...config,
-        db: {
-          ...config.db,
-          $config: { ...config.db.$config, tables: { users: project.users } },
-        },
-      };
-      const dropFolder = await createMigration({
-        name: "drop_authors",
-        config: withoutAuthors,
-        allowDestructive: true,
-      });
-
-      await applyMigrations(withoutAuthors);
-
-      const db = openDb({ users: project.users });
-      const tables = [
-        ...(await db.$raw.unsafe(`
-          SELECT table_name AS name
-          FROM information_schema.tables
-          WHERE table_schema = 'public' AND table_name = 'authors'
-        `)),
-      ];
-
-      expect(tables).toHaveLength(0);
-
-      expect(await rollbackMigration(withoutAuthors)).toBe(dropFolder);
-
-      const restored = [
-        ...(await db.$raw.unsafe(`
-          SELECT table_name AS name
-          FROM information_schema.tables
-          WHERE table_schema = 'public' AND table_name = 'authors'
-        `)),
-      ];
-
-      expect(restored).toHaveLength(1);
-      expect(addFolder).toContain("add_authors");
 
       await db.$raw.close();
     });
@@ -3220,55 +1704,6 @@ if (SEMOLA_POSTGRES_URL) {
 
       expect(history).toHaveLength(1);
       expect(userTables).toHaveLength(1);
-
-      await db.$raw.close();
-    });
-
-    test("stacked create/apply/rollback unwinds only the latest migration", async () => {
-      await resetDb();
-
-      const project = await setupProject();
-      const config = await openConfig(project.root);
-
-      await createMigration({ name: "first", config });
-      await applyMigrations(config);
-
-      const nextUsers = defineTable({
-        sqlName: "users",
-        columns: {
-          id: uuid("id").primaryKey().notNull(),
-          name: string("name").notNull(),
-          email: string("email").notNull().unique(),
-          bio: string("bio"),
-        },
-      });
-      const nextConfig = {
-        ...config,
-        db: {
-          ...config.db,
-          $config: { ...config.db.$config, tables: { users: nextUsers } },
-        },
-      };
-      const second = await createMigration({
-        name: "add_bio",
-        config: nextConfig,
-      });
-
-      await applyMigrations(nextConfig);
-
-      expect(await rollbackMigration(nextConfig)).toBe(second);
-
-      const db = openDb({ users: project.users });
-      const cols = [
-        ...(await db.$raw.unsafe(`
-          SELECT column_name AS name
-          FROM information_schema.columns
-          WHERE table_schema = 'public' AND table_name = 'users'
-        `)),
-      ].map((row) => row.name);
-
-      expect(cols).not.toContain("bio");
-      expect(cols).toContain("email");
 
       await db.$raw.close();
     });

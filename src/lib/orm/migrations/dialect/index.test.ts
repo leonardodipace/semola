@@ -2,16 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { getMigrationDialect } from "./index.js";
 
 describe("getMigrationDialect", () => {
-  test("returns sqlite dialect for sqlite adapter", () => {
-    expect(getMigrationDialect("sqlite").name).toBe("sqlite");
-  });
-
-  test("returns postgres dialect for postgres adapter", () => {
-    expect(getMigrationDialect("postgres").name).toBe("postgres");
-  });
-
-  test("throws for unsupported adapters", () => {
+  test("resolves dialects by adapter and throws for unsupported adapters", () => {
     const adapter = "mysql";
+
+    expect(getMigrationDialect("sqlite").name).toBe("sqlite");
+    expect(getMigrationDialect("postgres").name).toBe("postgres");
 
     expect(() =>
       // @ts-expect-error - testing runtime guard for values outside the Adapter type

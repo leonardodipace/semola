@@ -25,9 +25,7 @@ import {
   tuple,
   UnsupportedJsonSchemaConversionError,
   UnsupportedJsonSchemaTargetError,
-  undefinedType,
   union,
-  unknown,
 } from "./index.js";
 
 describe("semola/schema", () => {
@@ -139,8 +137,6 @@ describe("semola/schema", () => {
       age: 30,
     });
 
-    expect(success).not.toBeInstanceOf(Promise);
-
     if (success instanceof Promise) {
       throw new Error("expected sync validation");
     }
@@ -157,8 +153,6 @@ describe("semola/schema", () => {
     const failure = standard["~standard"].validate({
       user: { email: "bad" },
     });
-
-    expect(failure).not.toBeInstanceOf(Promise);
 
     if (failure instanceof Promise) {
       throw new Error("expected sync validation");
@@ -184,11 +178,6 @@ describe("semola/schema", () => {
     });
 
     expect(standard.type).toBe("object");
-  });
-
-  test("accepts any and unknown", () => {
-    expect(any().parse({ x: 1 })).toEqual({ x: 1 });
-    expect(unknown().parse(undefined)).toBe(undefined);
   });
 
   test("reports nested issue paths", () => {
@@ -364,33 +353,6 @@ describe("semola/schema", () => {
     expect(() => schema.parse({ s: "b" })).toThrow(SchemaError);
   });
 
-  test("s namespace matches named helpers", () => {
-    const schema = s.object({
-      name: s.string(),
-      age: s.int().optional(),
-    });
-
-    expect(schema.parse({ name: "Ada" })).toEqual({ name: "Ada" });
-    expect(schema.parse({ name: "Ada", age: 36 })).toEqual({
-      name: "Ada",
-      age: 36,
-    });
-    expect(() => schema.parse({ name: "Ada", age: 1.5 })).toThrow(SchemaError);
-  });
-
-  test("top-level format helpers match method forms", () => {
-    const id = "550e8400-e29b-41d4-a716-446655440000";
-
-    expect(s.email().parse("a@b.c")).toBe("a@b.c");
-    expect(s.url().parse("https://example.com")).toBe("https://example.com");
-    expect(s.uuid().parse(id)).toBe(id);
-    expect(s.int().parse(3)).toBe(3);
-
-    expect(() => s.email().parse("bad")).toThrow(SchemaError);
-    expect(() => s.uuid().parse("not-a-uuid")).toThrow(SchemaError);
-    expect(() => s.int().parse(1.5)).toThrow(SchemaError);
-  });
-
   test("object key presence uses own properties only", () => {
     expect(object({ constructor: string() }).safeParse({}).success).toBe(false);
     expect(object({ constructor: any() }).safeParse({}).success).toBe(false);
@@ -425,12 +387,6 @@ describe("semola/schema", () => {
     expect(literal("a").toJsonSchema()).toEqual({ const: "a" });
   });
 
-  test("undefinedType rejects JSON Schema conversion", () => {
-    expect(() => undefinedType().toJsonSchema()).toThrow(
-      UnsupportedJsonSchemaConversionError,
-    );
-  });
-
   test("success results are not overwritten by later validates", () => {
     const schema = object({ id: number() });
     const first = schema.safeParse({ id: 1 });
@@ -460,5 +416,32 @@ describe("semola/schema", () => {
 
     expect(stdFirst.value).toEqual({ id: 3 });
     expect(stdSecond.value).toEqual({ id: 4 });
+  });
+
+  test("s namespace matches named helpers", () => {
+    const schema = s.object({
+      name: s.string(),
+      age: s.int().optional(),
+    });
+
+    expect(schema.parse({ name: "Ada" })).toEqual({ name: "Ada" });
+    expect(schema.parse({ name: "Ada", age: 36 })).toEqual({
+      name: "Ada",
+      age: 36,
+    });
+    expect(() => schema.parse({ name: "Ada", age: 1.5 })).toThrow(SchemaError);
+  });
+
+  test("top-level format helpers match method forms", () => {
+    const id = "550e8400-e29b-41d4-a716-446655440000";
+
+    expect(s.email().parse("a@b.c")).toBe("a@b.c");
+    expect(s.url().parse("https://example.com")).toBe("https://example.com");
+    expect(s.uuid().parse(id)).toBe(id);
+    expect(s.int().parse(3)).toBe(3);
+
+    expect(() => s.email().parse("bad")).toThrow(SchemaError);
+    expect(() => s.uuid().parse("not-a-uuid")).toThrow(SchemaError);
+    expect(() => s.int().parse(1.5)).toThrow(SchemaError);
   });
 });

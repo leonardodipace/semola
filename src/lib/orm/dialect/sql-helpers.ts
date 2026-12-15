@@ -18,14 +18,6 @@ export const serializeColumnValue = (column: Column, value: unknown) => {
   return JSON.stringify(value);
 };
 
-export const resolveCreateValue = (column: Column, provided: unknown) => {
-  if (provided !== undefined) return provided;
-
-  if (column._meta.default) return column._meta.default();
-
-  return null;
-};
-
 export const bindCreateValue = (
   column: Column,
   provided: unknown,

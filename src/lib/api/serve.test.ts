@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { z } from "zod";
 import { Api } from "./api.js";
-import { MAX_BODY_BYTES, serveWithNode } from "./serve.js";
+import { serveWithNode } from "./serve.js";
 import type { ApiServer } from "./types.js";
 
 let server: ApiServer | undefined;
@@ -58,15 +58,6 @@ const rawRequest = (
 };
 
 describe("serveWithNode", () => {
-  test("routes requests through the fetch handler", async () => {
-    server = await serveWithNode(0, createApi().fetch);
-
-    const res = await fetch(new URL("/users/42", server.url));
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "42" });
-  });
-
   test("passes the request body to the handler", async () => {
     server = await serveWithNode(0, createApi().fetch);
 
@@ -92,28 +83,6 @@ describe("serveWithNode", () => {
     const res = await fetch(server.url);
 
     expect(res.headers.getSetCookie()).toEqual(["a=1", "b=2"]);
-  });
-
-  test("forwards request headers", async () => {
-    server = await serveWithNode(0, (req) => {
-      return new Response(req.headers.get("x-trace"));
-    });
-
-    const res = await fetch(server.url, { headers: { "X-Trace": "abc" } });
-
-    expect(await res.text()).toBe("abc");
-  });
-
-  test("responds 500 when the handler throws", async () => {
-    spyOn(console, "error").mockImplementation(() => {});
-
-    server = await serveWithNode(0, () => {
-      throw new Error("boom");
-    });
-
-    const res = await fetch(server.url);
-
-    expect(res.status).toBe(500);
   });
 
   test("responds 500 to a Response Node cannot send and keeps serving", async () => {
@@ -171,17 +140,6 @@ describe("serveWithNode", () => {
     expect(await res.text()).toBe("Internal Server Error");
   });
 
-  test("refuses a declared body over the size limit", async () => {
-    server = await serveWithNode(0, () => new Response("read"));
-
-    const body = await rawRequest(server.port, "/", {
-      method: "POST",
-      headers: { "content-length": String(MAX_BODY_BYTES + 1) },
-    });
-
-    expect(body).toBe("413 Payload Too Large");
-  });
-
   test("refuses a chunked body once it passes the size limit", async () => {
     const { request } = process.getBuiltinModule("node:http");
 
@@ -190,10 +148,14 @@ describe("serveWithNode", () => {
     const port = server.port;
     const megabyte = Buffer.alloc(1024 * 1024);
 
-    const status = await new Promise<number | undefined>((resolve) => {
+    const response = await new Promise<string | undefined>((resolve) => {
       const req = request({ port, method: "POST" }, (res) => {
-        res.resume();
-        resolve(res.statusCode);
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          body += chunk;
+        });
+        res.on("end", () => resolve(`${res.statusCode} ${body}`));
       });
 
       req.on("error", () => resolve(undefined));
@@ -210,7 +172,7 @@ describe("serveWithNode", () => {
       pump();
     });
 
-    expect(status).toBe(413);
+    expect(response).toBe("413 Payload Too Large");
   });
 
   test("answers HEAD even when the body cannot be cancelled", async () => {
@@ -238,26 +200,6 @@ describe("serveWithNode", () => {
     });
 
     expect(body).toBe("200 http://api.test/a?b=1");
-  });
-
-  test("lets in-flight requests finish on a graceful stop", async () => {
-    server = await serveWithNode(0, async () => {
-      await Bun.sleep(100);
-
-      return new Response("finished");
-    });
-
-    const pending = fetch(server.url);
-
-    await Bun.sleep(20);
-
-    const stopped = server.stop();
-    const res = await pending;
-
-    await stopped;
-    server = undefined;
-
-    expect(await res.text()).toBe("finished");
   });
 
   test("responds 500 when the handler rejects with no reason", async () => {

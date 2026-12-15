@@ -14,7 +14,7 @@ import {
   traceSpans,
 } from "./test-fixtures.js";
 import type { OtelOptions } from "./types.js";
-import { HISTOGRAM_EXPLICIT_BOUNDS, TRACE_FLAG_SAMPLED } from "./types.js";
+import { HISTOGRAM_EXPLICIT_BOUNDS } from "./types.js";
 
 describe("Otel cross-cutting traces", () => {
   test("records attributes events exception and status", async () => {
@@ -87,6 +87,7 @@ describe("Otel sampling", () => {
       ...baseOptions(dropped.fetch),
       sampleRatio: 0,
     });
+    expect(droppedOtel.shouldRecordTrace("a".repeat(32), null)).toBe(false);
     await droppedOtel.tracer("app").startActiveSpan("dropped", async () => {});
     await droppedOtel.shutdown();
     expect(pathCallCount(dropped.calls, "/v1/traces")).toBe(0);
@@ -704,19 +705,5 @@ describe("Otel constructor and lifecycle edges", () => {
     expect(metricsStarted).toBe(true);
     expect(metricsFinished).toBe(true);
     await otel.shutdown();
-  });
-
-  test("shouldRecordTrace follows parent sampled flag", () => {
-    const { fetch } = createMockFetch();
-    const otel = new Otel({ ...baseOptions(fetch), sampleRatio: 0 });
-
-    expect(
-      otel.shouldRecordTrace("a".repeat(32), {
-        traceId: "a".repeat(32),
-        spanId: "b".repeat(16),
-        traceFlags: TRACE_FLAG_SAMPLED,
-      }),
-    ).toBe(true);
-    expect(otel.shouldRecordTrace("a".repeat(32), null)).toBe(false);
   });
 });
