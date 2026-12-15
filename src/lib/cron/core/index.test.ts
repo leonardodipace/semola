@@ -314,8 +314,12 @@ describe("Cron", () => {
       expect(cron.next(new Date(2026, 2, 1))).toEqual(new Date(2028, 1, 29));
 
       jest.setSystemTime(new Date(2028, 1, 28));
-      expect(cron.next()).toEqual(new Date(2028, 1, 29));
-      jest.setSystemTime();
+
+      try {
+        expect(cron.next()).toEqual(new Date(2028, 1, 29));
+      } finally {
+        jest.setSystemTime();
+      }
     });
   });
 
