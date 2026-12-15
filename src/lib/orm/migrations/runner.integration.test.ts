@@ -96,10 +96,17 @@ describe("sqlite migrations integration", () => {
     expect(user?.name).toBe("Ada");
 
     const [history] = [
-      ...(await db.$raw.unsafe(`SELECT applied_at FROM _semola_migrations`)),
+      ...(await db.$raw.unsafe(
+        `SELECT name, applied_at, schema FROM _semola_migrations`,
+      )),
     ];
+    const snapshot = await Bun.file(
+      join(project.migrationsDir, folder, "schema.json"),
+    ).json();
 
+    expect(history?.name).toBe(folder);
     expect(Number.isNaN(Date.parse(String(history?.applied_at)))).toBe(false);
+    expect(JSON.parse(String(history?.schema))).toEqual(snapshot);
 
     const rolled = await rollbackMigration(config);
 
@@ -240,6 +247,7 @@ describe("sqlite migrations integration", () => {
         id: uuid("id").primaryKey().notNull(),
         name: string("name").notNull().dbDefault("anon"),
         email: string("email").notNull().unique(),
+        role: string("role").notNull().unique().dbDefault("member"),
       },
     });
     const nextConfig = {
@@ -266,6 +274,10 @@ describe("sqlite migrations integration", () => {
     });
 
     expect(user?.name).toBe("Ada");
+
+    const [row] = [...(await db.$raw.unsafe(`SELECT role FROM users`))];
+
+    expect(row?.role).toBe("member");
 
     await db.$raw.close();
   });
@@ -613,7 +625,7 @@ export const db = createOrm({
     await db.$raw.close();
   });
 
-  test("failed apply SQL rolls back the transaction", async () => {
+  test("failed apply SQL rolls back and can be fixed and re-applied", async () => {
     const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
     const project = await setupProject(dbFile);
     const config = await openConfig(project.root);
@@ -625,13 +637,15 @@ export const db = createOrm({
     await mkdir(folder);
     await writeFile(
       join(folder, "up.sql"),
-      `SELECT * FROM definitely_missing;\n`,
+      `CREATE TABLE rollback_probe (id INTEGER);
+SELECT * FROM definitely_missing;
+`,
     );
 
     await writeFile(
       join(folder, "schema.json"),
-
-      `${JSON.stringify({ tables: {} }, null, 2)}\n`,
+      `${JSON.stringify({ tables: {} }, null, 2)}
+`,
     );
 
     await expect(applyMigrations(config)).rejects.toThrow();
@@ -643,16 +657,25 @@ export const db = createOrm({
     const history = [
       ...(await db.$raw.unsafe(`SELECT name FROM _semola_migrations`)),
     ];
-    const userTables = [
+    const tables = [
       ...(await db.$raw.unsafe(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'`,
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('users', 'rollback_probe')`,
       )),
     ];
 
     expect(history).toHaveLength(1);
-    expect(userTables).toHaveLength(1);
+    expect(tables.map((row) => row.name)).toEqual(["users"]);
 
     await db.$raw.close();
+    await writeFile(
+      join(folder, "up.sql"),
+      `SELECT 1;
+`,
+    );
+
+    expect(await applyMigrations(config)).toEqual([
+      "99999999999999999_bad_sql",
+    ]);
   });
 
   test("rejects apply when schema.json is invalid JSON or not a snapshot", async () => {

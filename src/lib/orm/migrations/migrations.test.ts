@@ -1587,8 +1587,10 @@ describe("orm migrations snapshot/diff/sql", () => {
       ),
     );
 
-    expect(sqlite).toContain(`DEFAULT '"anon"'`);
-    expect(postgres).toContain(`DEFAULT '"anon"'`);
+    expect(sqlite).toContain(`"label" TEXT NOT NULL DEFAULT '"anon"'`);
+    expect(sqlite).toContain(`"extra" TEXT NOT NULL DEFAULT '"anon"'`);
+    expect(postgres).toContain(`"label" JSON NOT NULL DEFAULT '"anon"'`);
+    expect(postgres).toContain(`"extra" JSONB NOT NULL DEFAULT '"anon"'`);
 
     const { columns } = snapshotSchema({ events }).tables.events ?? {};
 
@@ -1620,10 +1622,10 @@ describe("orm migrations snapshot/diff/sql", () => {
       ),
     );
 
-    expect(sqlite).toContain("DEFAULT 1");
-    expect(sqlite).toContain("DEFAULT 0");
-    expect(postgres).toContain("DEFAULT true");
-    expect(postgres).toContain("DEFAULT 0");
+    expect(sqlite).toContain('"on" INTEGER NOT NULL DEFAULT 1');
+    expect(sqlite).toContain('"score" REAL NOT NULL DEFAULT 0');
+    expect(postgres).toContain('"on" BOOLEAN NOT NULL DEFAULT true');
+    expect(postgres).toContain('"score" DOUBLE PRECISION NOT NULL DEFAULT 0');
   });
 
   test("changing only a foreign key target emits drop and add foreign key on postgres", () => {
@@ -2098,6 +2100,9 @@ describe("orm migrations indexes", () => {
     expect(sql.indexOf('DROP INDEX "posts_author_idx"')).toBeLessThan(
       sql.indexOf('DROP TABLE "posts"'),
     );
+    expect(sql.indexOf('DROP INDEX "posts_slug_idx"')).toBeLessThan(
+      sql.indexOf('DROP TABLE "posts"'),
+    );
   });
 
   test("sqlite adds multiple indexes to existing table in place", () => {
@@ -2503,6 +2508,9 @@ describe("orm migrations checks", () => {
     );
 
     expect(ops.map((op) => op.kind)).toEqual(["dropCheck", "createCheck"]);
+    expect(getMigrationDialect("postgres").render(ops)).toContain(
+      'ADD CONSTRAINT "posts_age_check" CHECK (age > 18)',
+    );
   });
 
   test("dropCheck precedes dropColumn for referenced column", () => {
@@ -2657,6 +2665,7 @@ describe("orm migrations checks", () => {
       ),
     );
 
+    expect(sql).toContain('DROP CONSTRAINT "posts_age_check"');
     expect(sql.indexOf('DROP CONSTRAINT "posts_age_check"')).toBeLessThan(
       sql.indexOf('DROP INDEX "posts_age_idx"'),
     );

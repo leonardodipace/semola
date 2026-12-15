@@ -312,7 +312,10 @@ describe("Cron", () => {
       });
 
       expect(cron.next(new Date(2026, 2, 1))).toEqual(new Date(2028, 1, 29));
-      expect(cron.next()?.getTime()).toBeGreaterThan(Date.now());
+
+      jest.setSystemTime(new Date(2028, 1, 28));
+      expect(cron.next()).toEqual(new Date(2028, 1, 29));
+      jest.setSystemTime();
     });
   });
 
@@ -326,6 +329,7 @@ describe("Cron", () => {
     {
       using scoped = job;
       scoped.run();
+      expect(scoped.getStatus()).toBe("running");
     }
 
     expect(job.getStatus()).toBe("idle");

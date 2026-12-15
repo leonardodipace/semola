@@ -35,9 +35,13 @@ SELECT 2;
     ).toEqual(["SELECT 1", "SELECT 2"]);
   });
 
-  test("splitStatements drops comment-only fragments", () => {
+  test("splitStatements drops empty and comment-only fragments", () => {
     expect(splitStatements("SELECT 1 AS one; /* done */")).toEqual([
       "SELECT 1 AS one",
+    ]);
+    expect(splitStatements("SELECT 1;;;\nSELECT 2")).toEqual([
+      "SELECT 1",
+      "SELECT 2",
     ]);
     expect(splitStatements("-- warning: hi\n-- still a comment\n")).toEqual([]);
   });

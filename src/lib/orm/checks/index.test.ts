@@ -35,16 +35,6 @@ describe("orm checks", () => {
       check("posts_age_check").on(number("age")).where("   "),
     ).toThrow("Check posts_age_check expression cannot be empty");
   });
-
-  test("rejects incomplete check via defineTable", () => {
-    expect(() =>
-      defineTable({
-        sqlName: "posts",
-        columns: { age: number("age") },
-        checks: (columns) => [check("incomplete_check").on(columns.age)],
-      }),
-    ).toThrow("Check incomplete_check requires .where(sql)");
-  });
 });
 
 describe("check builder with defineTable", () => {

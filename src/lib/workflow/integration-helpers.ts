@@ -73,8 +73,10 @@ export const closeRedis = () => {
   for (const redis of clients.splice(0)) redis.close();
 };
 
+type FailableCommand = "EVAL" | "LRANGE";
+
 // Makes the next `command` sent by this client reject, then restores send.
-export const failNext = (redis: Bun.RedisClient, command: string) => {
+export const failNext = (redis: Bun.RedisClient, command: FailableCommand) => {
   const send = redis.send.bind(redis);
   const target = redis as unknown as Record<string, unknown>;
 

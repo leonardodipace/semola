@@ -572,7 +572,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
   test("a slot is held across durable sleep when the worker crashes before release", async () => {
     const redis = createRedis();
     const lockTTL = 150;
-    const sleepMs = 300;
+    const sleepMs = 600;
     const order: string[] = [];
     let crashed = false;
 
@@ -798,6 +798,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     const types: string[] = [];
     const resumedAts: (number | undefined)[] = [];
     const name = `on-event-resume-${crypto.randomUUID()}`;
+    const { promise: gate, resolve: openGate } = Promise.withResolvers<void>();
     let shouldFail = true;
 
     const wf = defineWorkflow({
@@ -809,7 +810,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
         onEvent: async ({ resumedAt, event }) => {
           types.push(event.type);
           resumedAts.push(resumedAt);
-          await sleep(300);
+          if (event.type === "WorkflowResumed") await gate;
           throw new Error("hook boom");
         },
       },
@@ -824,7 +825,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     const { executionId } = await wf.start({});
     await waitStatus(wf, executionId, "failed");
     await wf.resume(executionId);
-    await waitStatus(wf, executionId, "completed");
+    await waitStatus(wf, executionId, "completed").finally(openGate);
     await wf.stop();
 
     expect(types).toEqual([
@@ -840,7 +841,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     const completed = JSON.parse(completedRow ?? "{}").timestamp;
 
     expect(resumedAts).toEqual([undefined, undefined, resumed, resumed]);
-    expect(completed - resumed).toBeLessThan(300);
+    expect(completed).toBeGreaterThanOrEqual(resumed);
   });
 
   test("terminal events are stamped after the handler settles", async () => {
@@ -1607,10 +1608,10 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       handler: async () => "ok",
     });
 
-    const error = await wf.cancel("nonexistent").catch((cause) => cause);
+    const cancel = wf.cancel("nonexistent");
 
-    expect(error).toBeInstanceOf(NotFoundError);
-    expect(error).toMatchObject({
+    await expect(cancel).rejects.toBeInstanceOf(NotFoundError);
+    await expect(cancel).rejects.toMatchObject({
       name: "NotFoundError",
       message: "Workflow execution nonexistent not found",
     });
