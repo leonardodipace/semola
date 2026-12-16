@@ -118,19 +118,34 @@ if (!isMac) {
 }
 
 /* Copy */
+// Older browsers and insecure contexts have no clipboard API: copy from an off-screen textarea.
+const copyWithSelection = (text: string) => {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.top = "-9999px";
+  document.body.append(area);
+  area.select();
+  const copied = document.execCommand("copy");
+  area.remove();
+  return copied;
+};
+
 const copy = async (text: string) => {
+  let copied = true;
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    const area = document.createElement("textarea");
-    area.value = text;
-    document.body.append(area);
-    area.select();
-    document.execCommand("copy");
-    area.remove();
+    copied = copyWithSelection(text);
+  }
+  if (!copied) {
+    toast("Copy failed. Select the text to copy it");
+    return false;
   }
   if (text.length > 40) toast("Copied code");
   else toast("Copied", text);
+  return true;
 };
 
 document.addEventListener("click", (event) => {
@@ -139,9 +154,11 @@ document.addEventListener("click", (event) => {
   // Reference code blocks copy their own text, read at click time.
   const block = button.hasAttribute("data-copy-block") ? button.parentElement?.querySelector("pre")?.textContent?.replace(/\n$/, "") : undefined;
   const text = block ?? button.dataset.copy ?? "";
-  void copy(text);
-  button.classList.add("is-copied");
-  window.setTimeout(() => button.classList.remove("is-copied"), 1600);
+  void copy(text).then((copied) => {
+    if (!copied) return;
+    button.classList.add("is-copied");
+    window.setTimeout(() => button.classList.remove("is-copied"), 1600);
+  });
 });
 
 /* Capped code blocks: Expand shows the whole block in place. */

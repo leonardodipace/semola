@@ -1,7 +1,7 @@
 // Serves dist/ the way Cloudflare static assets does: /why -> why.html,
 // /docs -> docs.html, unknown paths -> 404.html with status 404, gzip for
 // text, and the cache headers from public/_headers for hashed assets.
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve as resolvePath, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -31,9 +31,18 @@ const resolve = (pathname: string) => {
   return null;
 };
 
+// The Content-Security-Policy postbuild wrote, so pages run under the same rules as on Cloudflare.
+const readCsp = () => {
+  const file = join(dist, "_headers");
+  if (!existsSync(file)) return null;
+  return readFileSync(file, "utf8").match(/Content-Security-Policy: (.+)/)?.[1]?.trim() ?? null;
+};
+const csp = readCsp();
+
 const respond = async (request: Request, file: string, status = 200) => {
   const blob = Bun.file(file);
   const headers = new Headers({ "content-type": blob.type });
+  if (csp && extname(file) === ".html") headers.set("content-security-policy", csp);
   if (file.startsWith(hashed)) headers.set("cache-control", "public, max-age=31536000, immutable");
   if (TEXT.has(extname(file)) && request.headers.get("accept-encoding")?.includes("gzip")) {
     headers.set("content-encoding", "gzip");
@@ -51,7 +60,7 @@ export const serve = (port = 4321) =>
       if (url.pathname.endsWith(".html") && url.pathname !== "/404.html") {
         // Collapse leading slashes so //host/x.html cannot redirect to another host.
         const path = `/${url.pathname.replace(/^\/+/, "").replace(/(index)?\.html$/, "")}`;
-        return Response.redirect(new URL(path, url.origin).href, 307);
+        return Response.redirect(new URL(path + url.search, url.origin).href, 307);
       }
       const file = resolve(url.pathname);
       if (file) return respond(request, file);

@@ -1,15 +1,33 @@
 import type { APIRoute } from "astro";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { docOrder } from "../lib/docs";
+import { sample } from "../lib/samples";
 import { SITE } from "../lib/site";
+import { STARTERS } from "../lib/starters";
+
+const plain = (html: string) => html.replace(/<code>([^<]*)<\/code>/g, "`$1`").replace(/<[^>]+>/g, "");
+
+// /docs/getting-started is a site page, not a Markdown file: print its quickstarts.
+const gettingStarted = () => {
+  const parts = ["# Get started", "Install with `bun add semola` (npm, pnpm and yarn work too), then pick a starting point."];
+  for (const starter of STARTERS) {
+    parts.push(`## ${starter.label} (${starter.modules})`);
+    parts.push(plain(starter.lead));
+    parts.push(`\`\`\`ts\n${sample(`start/${starter.file}`, starter.region)}\n\`\`\``);
+    parts.push(plain(starter.run));
+  }
+  return parts.join("\n\n");
+};
+
+const page = (slug: string) => {
+  if (slug === "getting-started") return gettingStarted();
+  return readFileSync(join(process.cwd(), "..", "docs", `${slug}.md`), "utf8").trim();
+};
 
 // Every reference page in one file, in sidebar order, for language models.
 export const GET: APIRoute = () => {
-  const pages = docOrder()
-    .map((link) => join(process.cwd(), "..", "docs", `${link.slug}.md`))
-    .filter((file) => existsSync(file))
-    .map((file) => readFileSync(file, "utf8").trim());
+  const pages = docOrder().map((link) => page(link.slug));
   const text = `# Semola\n\n> ${SITE.description}\n\n${pages.join("\n\n---\n\n")}\n`;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 };

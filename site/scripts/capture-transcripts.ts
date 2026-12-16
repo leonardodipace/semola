@@ -48,33 +48,37 @@ const quickstart = async () => {
     env: { ...process.env, PORT: "0" },
     stdout: "pipe",
   });
-  const reader = server.stdout.getReader();
-  const decoder = new TextDecoder();
-  let buffered = "";
-  while (!buffered.includes("\n")) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffered += decoder.decode(value, { stream: true });
+  try {
+    const reader = server.stdout.getReader();
+    const decoder = new TextDecoder();
+    let buffered = "";
+    while (!buffered.includes("\n")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffered += decoder.decode(value, { stream: true });
+    }
+    const printed = buffered.split("\n")[0]!.trim();
+    const port = printed.match(/:(\d+)\/?$/)?.[1];
+    if (!port) throw new Error(`quickstart server printed no port: ${printed}`);
+    const listening = printed.replace(`:${port}`, ":3000");
+
+    const curl = await fetch(`http://localhost:${port}/hello/Ada`);
+    const body = await curl.text();
+    // The client file runs unchanged; the preload points its localhost:3000 at this server.
+    const client = run([bun, "--preload", "./scripts/port-shim.ts", "examples/quickstart/client.ts"], { SHIM_PORT: port });
+
+    return {
+      serve: [{ prompt: "$", text: "bun server.ts" }, { text: listening }],
+      curl: [
+        { prompt: "$", text: "curl localhost:3000/hello/Ada" },
+        { text: body },
+      ],
+      client: [{ prompt: "$", text: "bun client.ts" }, ...trimBlank(lines(client.output))],
+    };
+  } finally {
+    // Also on a failure, so a check that throws does not leave the server running.
+    server.kill();
   }
-  const printed = buffered.split("\n")[0]!.trim();
-  const port = printed.match(/:(\d+)\/?$/)?.[1];
-  if (!port) throw new Error(`quickstart server printed no port: ${printed}`);
-  const listening = printed.replace(`:${port}`, ":3000");
-
-  const curl = await fetch(`http://localhost:${port}/hello/Ada`);
-  const body = await curl.text();
-  // The client file runs unchanged; the preload points its localhost:3000 at this server.
-  const client = run([bun, "--preload", "./scripts/port-shim.ts", "examples/quickstart/client.ts"], { SHIM_PORT: port });
-  server.kill();
-
-  return {
-    serve: [{ prompt: "$", text: "bun server.ts" }, { text: listening }],
-    curl: [
-      { prompt: "$", text: "curl localhost:3000/hello/Ada" },
-      { text: body },
-    ],
-    client: [{ prompt: "$", text: "bun client.ts" }, ...trimBlank(lines(client.output))],
-  };
 };
 
 const tests = (dir: string, label: string) => {
