@@ -1,19 +1,19 @@
 {
-  "measuredAt": "2026-12-14",
+  "measuredAt": "2026-12-16",
   "method": "Non-blank, non-comment lines in src/lib/<module>, excluding tests and fixtures.",
-  "total": 21818,
+  "total": 21743,
   "modules": [
     {
       "name": "orm",
       "files": 52,
-      "lines": 9627,
-      "code": 7904
+      "lines": 9554,
+      "code": 7839
     },
     {
       "name": "workflow",
       "files": 8,
-      "lines": 3558,
-      "code": 2764
+      "lines": 3551,
+      "code": 2759
     },
     {
       "name": "api",
@@ -72,8 +72,8 @@
     {
       "name": "policy",
       "files": 3,
-      "lines": 453,
-      "code": 369
+      "lines": 448,
+      "code": 365
     },
     {
       "name": "pubsub",
@@ -84,8 +84,8 @@
     {
       "name": "extra",
       "files": 4,
-      "lines": 373,
-      "code": 296
+      "lines": 372,
+      "code": 295
     },
     {
       "name": "cache",

@@ -38,6 +38,7 @@ export const docOrder = () => docGroups().flatMap((group) => group.links);
 export const neighbors = (slug: string) => {
   const order = docOrder();
   const index = order.findIndex((link) => link.slug === slug);
+  if (index === -1) return { prev: undefined, next: undefined };
   return { prev: order[index - 1], next: order[index + 1] };
 };
 

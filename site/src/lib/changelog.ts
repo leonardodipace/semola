@@ -4,7 +4,41 @@ const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Names that keep their capital in a sentence-cased title.
-const KEEP = new Set(["Semola"]);
+const KEEP = new Set([
+  "Semola",
+  "Bun",
+  "Node",
+  "Deno",
+  "Redis",
+  "Valkey",
+  "Postgres",
+  "PostgreSQL",
+  "Sqlite",
+  "SQLite",
+  "Mysql",
+  "MySQL",
+  "Zod",
+  "Valibot",
+  "Arktype",
+  "ArkType",
+  "Hono",
+  "Elysia",
+  "Fastify",
+  "Drizzle",
+  "Prisma",
+  "Kysely",
+  "Typescript",
+  "TypeScript",
+  "Javascript",
+  "JavaScript",
+  "Docker",
+  "Github",
+  "GitHub",
+  "Cloudflare",
+  "Swagger",
+  "Opentelemetry",
+  "OpenTelemetry",
+]);
 
 // A PR title in Title Case reads as a heading among sentence-case entries. Lower every
 // capitalized word after the first, hyphenated compounds included ("Policy-Based"),

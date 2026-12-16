@@ -96,7 +96,7 @@ Comparison pages: one honest `/why` at launch. No "X vs Y" pages until there are
 | Activation intent | Share of home visits that copy the install command or open the quickstart | `Install Copied`, `Quickstart Reached` |
 | Depth | Share of quickstart visits that continue into the reference | `Docs Entered` |
 | Community conversion | GitHub clicks per 100 visits | `GitHub Clicked` |
-| Search usage | Searches per docs session; zero-result queries for content gaps | `Search Opened`, `Search No Results` |
+| Search usage | Searches per docs session; share of searches with no results | `Search Opened`, `Search No Results` |
 | Broken paths | 404 hits by referrer | `404` |
 
 Analytics: Plausible-compatible, cookie-free, no banner, loaded only on the production host. Targets for the first 90 days are set after two weeks of baseline traffic. No vanity targets before there is data.

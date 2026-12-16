@@ -121,7 +121,7 @@ The site loads Plausible only when the hostname is `semo.la`, so previews and lo
 | `Docs Entered` | First reference page in a session |
 | `GitHub Clicked` | Any GitHub link in nav, hero, caveats or footer; prop `placement` |
 | `Search Opened` | The search dialog opens |
-| `Search No Results` | A query returns nothing; prop `query` |
+| `Search No Results` | A query returns nothing; the query itself is not sent |
 | `404` | The 404 page loads; props `path`, `referrer` |
 
 3. Funnel: home → `Install Copied` or `Quickstart Reached` → `Docs Entered`.

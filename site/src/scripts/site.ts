@@ -351,7 +351,7 @@ const render = () => {
 
   window.clearTimeout(noResultTimer);
   if (terms.length && matches.length === 0 && query !== lastQuery) {
-    noResultTimer = window.setTimeout(() => track("Search No Results", { query }), 800);
+    noResultTimer = window.setTimeout(() => track("Search No Results"), 800);
   }
   lastQuery = query;
 };

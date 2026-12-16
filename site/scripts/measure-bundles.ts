@@ -10,21 +10,23 @@ const entries = Object.keys(pkg.exports).filter((key: string) => key !== ".").ma
 const dir = mkdtempSync(join(import.meta.dir, "..", ".bundles-"));
 const modules = [];
 
-for (const name of entries) {
-  const entry = join(dir, `${name}.ts`);
-  writeFileSync(entry, `import * as m from "semola/${name}";\nconsole.log(m);\n`);
-  const result = await Bun.build({
-    entrypoints: [entry],
-    minify: true,
-    target: "bun",
-    root: dir,
-  });
-  if (!result.success) throw new Error(`bundle failed for semola/${name}: ${result.logs.join("\n")}`);
-  const code = new Uint8Array(await result.outputs[0]!.arrayBuffer());
-  modules.push({ name: `semola/${name}`, bytes: code.byteLength, gzipBytes: gzipSync(code, { level: 9 }).byteLength });
+try {
+  for (const name of entries) {
+    const entry = join(dir, `${name}.ts`);
+    writeFileSync(entry, `import * as m from "semola/${name}";\nconsole.log(m);\n`);
+    const result = await Bun.build({
+      entrypoints: [entry],
+      minify: true,
+      target: "bun",
+      root: dir,
+    });
+    if (!result.success) throw new Error(`bundle failed for semola/${name}: ${result.logs.join("\n")}`);
+    const code = new Uint8Array(await result.outputs[0]!.arrayBuffer());
+    modules.push({ name: `semola/${name}`, bytes: code.byteLength, gzipBytes: gzipSync(code, { level: 9 }).byteLength });
+  }
+} finally {
+  rmSync(dir, { recursive: true, force: true });
 }
-
-rmSync(dir, { recursive: true, force: true });
 modules.sort((a, b) => a.gzipBytes - b.gzipBytes);
 
 const out = {

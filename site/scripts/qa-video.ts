@@ -359,9 +359,11 @@ await wait(3600);
 // ------------------------------------------------------------------ scorecard
 currentChapter = "9 · Scorecard";
 chapters.push({ title: "9 · Scorecard", at: (Date.now() - started) / 1000 });
-const lhRows = Object.entries(report.lighthouse ?? {})
+type LighthouseResult = { performance: number; accessibility: number; bestPractices: number; seo: number; lcp: number; cls: number };
+const lighthouseScores: Record<string, LighthouseResult> = report.lighthouse ?? {};
+const lhRows = Object.entries(lighthouseScores)
   .map(
-    ([path, value]: [string, any]) =>
+    ([path, value]) =>
       `<tr><td>${path}</td><td>${Math.round(value.performance * 100)}</td><td>${Math.round(value.accessibility * 100)}</td><td>${Math.round(value.bestPractices * 100)}</td><td>${Math.round(value.seo * 100)}</td><td>${Math.round(value.lcp)} ms</td><td>${value.cls}</td></tr>`,
   )
   .join("");
