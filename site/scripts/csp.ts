@@ -39,6 +39,12 @@ export const hashInlineScripts = async (dist: string) => {
   const marker = /(script-src 'self') 'unsafe-inline'/;
   if (!marker.test(headers)) throw new Error("csp: no script-src 'self' 'unsafe-inline' in _headers to replace");
   const sources = [...hashes].sort().join(" ");
-  writeFileSync(headersFile, headers.replace(marker, (_, start) => `${start} ${sources}`));
+  const updated = headers.replace(marker, (_, start) => `${start} ${sources}`);
+  // Cloudflare drops a _headers line over 2,000 characters, so fail the build before that.
+  const longest = Math.max(...updated.split("\n").map((line) => line.length));
+  if (longest > 2000) {
+    throw new Error(`csp: a _headers line is ${longest} characters with ${hashes.size} script hashes; Cloudflare allows 2000. Move inline scripts to files.`);
+  }
+  writeFileSync(headersFile, updated);
   return hashes.size;
 };
