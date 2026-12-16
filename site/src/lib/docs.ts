@@ -26,7 +26,9 @@ export const docGroups = () => {
       groups.push({ title: separator[1]!, links: [] });
       continue;
     }
-    groups.at(-1)?.links.push({ slug: page, href: hrefOf(page), title: titleOf(page) });
+    const group = groups.at(-1);
+    if (!group) throw new Error(`docs/meta.json: "${page}" comes before the first ---Group--- separator`);
+    group.links.push({ slug: page, href: hrefOf(page), title: titleOf(page) });
   }
   return groups;
 };

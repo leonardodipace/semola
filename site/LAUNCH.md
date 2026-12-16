@@ -5,7 +5,8 @@ Everything here needs credentials or decisions only the owner has. The site buil
 ## 1. Before deploying
 
 - [ ] **Add a LICENSE file to the repository.** `package.json` says MIT and the site says MIT, but there is no LICENSE file, so GitHub shows "No license". The footer links to the MIT text until then.
-- [ ] **Decide what happens to `apps/docs`.** This site serves the same `/docs/<module>` URLs. Once it is live on semo.la, the old docs deployment can be retired.
+- [x] **Retire `apps/docs`.** Removed in the same change that added this site. Old Markdown and sitemap URLs redirect (see `public/_redirects`).
+- [ ] **Update or disconnect Cloudflare Workers Builds for the old `semola` Worker.** It still builds from `apps/docs`, which no longer exists, so its check fails on every commit. Either point it at `site/` or disconnect Git from it.
 - [ ] Merge `site/` and `.github/workflows/site.yml` to `main`.
 
 ### Library changes the review asked for (optional, not blockers)

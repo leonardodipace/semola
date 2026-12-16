@@ -42,15 +42,18 @@ const trimBlank = (list: Line[]) => {
 
 // Quickstart: serve, curl, client
 const quickstart = async () => {
-  const port = String(3100 + Math.floor(Math.random() * 500));
+  // Port 0 lets the OS pick a free port; the server prints the one it got.
   const server = Bun.spawn([bun, "examples/quickstart/server.ts"], {
     cwd: root,
-    env: { ...process.env, PORT: port },
+    env: { ...process.env, PORT: "0" },
     stdout: "pipe",
   });
   const reader = server.stdout.getReader();
   const { value } = await reader.read();
-  const listening = new TextDecoder().decode(value).trim().replace(`:${port}`, ":3000");
+  const printed = new TextDecoder().decode(value).trim();
+  const port = printed.match(/:(\d+)\/?$/)?.[1];
+  if (!port) throw new Error(`quickstart server printed no port: ${printed}`);
+  const listening = printed.replace(`:${port}`, ":3000");
 
   const curl = await fetch(`http://localhost:${port}/hello/Ada`);
   const body = await curl.text();

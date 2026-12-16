@@ -11,7 +11,7 @@ One line of reasoning each. Newest at the bottom of each section.
 
 ## Project layout
 
-- **The site lives in `site/` at the repo root, outside the Bun workspace.** It installs `semola` from npm like any user would, so samples are checked against the published package, not unreleased source.
+- **The site lives in `site/` at the repo root, with its own `package.json` and lockfile.** It installs `semola` from npm like any user would, so samples are checked against the published package, not unreleased source.
 - **`site/` is excluded from the library's Biome run** (`!!**/site` in `biome.json`) so the library's lint rules (explicit member accessibility, etc.) do not apply to Astro components. The site has its own `tsc` check.
 - **The build fails if the installed `semola` is not the latest npm release.** That turns "samples drift from the API" into a red build the day a release ships.
 - **Deliverables (strategy, research, design, QA) live in `site/` too,** so the repo root stays the library.
@@ -66,7 +66,7 @@ One line of reasoning each. Newest at the bottom of each section.
 - **`/llms.txt` plus raw Markdown at `/docs/<module>.md`.** Language models get the reference as the library wrote it, with the caveats (at-least-once, deterministic replay, no schema push) stated up front.
 - **"MIT license" links to the license text, not a LICENSE file.** The repository has no LICENSE file; `package.json` declares MIT and the build fails if that changes. Adding a LICENSE file to the repo is listed in LAUNCH.md.
 - **CSP allows inline scripts.** The theme script must run before first paint to avoid a flash, and JSON-LD is inline. Hashing them in `_headers` is a follow-up, not worth blocking launch.
-- **The old docs app in `apps/docs` is left untouched.** This site replaces it at the same URLs (`/docs/<module>`); retiring it is the owner's call.
+- **The old docs app in `apps/docs` is removed.** This site replaces it at the same URLs (`/docs/<module>`), and old Markdown and sitemap URLs redirect. `site/qa/benchmark` compares the two.
 
 ## Video
 

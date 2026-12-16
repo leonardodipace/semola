@@ -52,7 +52,15 @@ export const GET: APIRoute = async () => {
 
   for (const module of MODULES) {
     const page = pageOf(module.name);
-    const plainText = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    const plainText = (html: string) => {
+      let text = html;
+      let previous: string;
+      do {
+        previous = text;
+        text = text.replace(/<[^>]*>/g, "");
+      } while (text !== previous);
+      return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    };
     const highlights = page.highlights.map((item) => plainText(item.title)).join(", ");
     entries.push({ t: `semola/${module.name}`, u: module.page, s: "Modules", x: `${module.summary} ${highlights}.` });
   }

@@ -1,14 +1,21 @@
-// Pulls live facts at build time and fails the build if any source is
-// unreachable: GitHub stars, latest npm version, release history. Warns when
+// Pulls live facts at build time: GitHub stars, latest npm version, release
+// history. In CI it fails the build if any source is unreachable; locally it
+// keeps the committed src/data/live.json instead, so a build works offline or
+// without a GitHub token (60 requests an hour). Warns when
 // the installed semola is not the latest release, so the samples get bumped
 // and checked against what `bun add semola` installs. Set
 // REQUIRE_LATEST_SEMOLA=1 to make that a failure.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
 const REPO = "leonardodipace/semola";
+const liveFile = join(root, "src/data/live.json");
 const fail = (message: string): never => {
+  if (!process.env.CI && existsSync(liveFile)) {
+    console.warn(`fetch-live: ${message}. Keeping the committed src/data/live.json (CI fails here instead).`);
+    process.exit(0);
+  }
   console.error(`fetch-live: ${message}`);
   process.exit(1);
 };
@@ -144,5 +151,5 @@ const live = {
   changelog,
 };
 
-await Bun.write(join(root, "src/data/live.json"), `${JSON.stringify(live, null, 2)}\n`);
+await Bun.write(liveFile, `${JSON.stringify(live, null, 2)}\n`);
 console.log(`fetch-live: ${latest}, ${repo.stargazers_count} stars, ${changelog.length} releases`);
