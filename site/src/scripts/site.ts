@@ -177,8 +177,9 @@ const applyPackageManager = (pm: string) => {
     if (copyButton) copyButton.dataset.copy = command;
   }
 };
+const PACKAGE_MANAGERS = ["bun", "npm", "pnpm", "yarn"];
 const savedPm = readStorage(localStorage, "pm");
-if (savedPm) applyPackageManager(savedPm);
+if (savedPm && PACKAGE_MANAGERS.includes(savedPm)) applyPackageManager(savedPm);
 document.addEventListener("click", (event) => {
   const option = (event.target as Element).closest<HTMLElement>("[data-pm]");
   if (!option?.dataset.pm) return;

@@ -98,7 +98,7 @@ const kindOf = (title: string) => {
 
 const clean = (title: string) =>
   title
-    .replace(/^(feat|fix|refactor|perf|chore|docs)(\([^)]*\))?:?\s*/i, "")
+    .replace(/^(feat|fix|refactor|perf|chore|docs)\b(\([^)]*\))?:?\s*/i, "")
     .replace(/^./, (first) => first.toUpperCase());
 
 const changelog = releases

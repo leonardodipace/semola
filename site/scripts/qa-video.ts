@@ -365,10 +365,11 @@ const lhRows = Object.entries(report.lighthouse ?? {})
       `<tr><td>${path}</td><td>${Math.round(value.performance * 100)}</td><td>${Math.round(value.accessibility * 100)}</td><td>${Math.round(value.bestPractices * 100)}</td><td>${Math.round(value.seo * 100)}</td><td>${Math.round(value.lcp)} ms</td><td>${value.cls}</td></tr>`,
   )
   .join("");
-const browserResults = report.browser?.results ?? [];
-const axeCount = browserResults.reduce((sum: number, item: any) => sum + item.violations.length, 0);
-const consoleCount = browserResults.reduce((sum: number, item: any) => sum + item.errors.length, 0);
-const maxCls = Math.max(0, ...browserResults.map((item: any) => item.cls));
+type BrowserResult = { violations: unknown[]; errors: unknown[]; cls: number };
+const browserResults: BrowserResult[] = report.browser?.results ?? [];
+const axeCount = browserResults.reduce((sum, item) => sum + item.violations.length, 0);
+const consoleCount = browserResults.reduce((sum, item) => sum + item.errors.length, 0);
+const maxCls = Math.max(0, ...browserResults.map((item) => item.cls));
 const checks = [
   ["Pages validated (html-validate)", `${report.html?.files ?? "?"} · ${report.html?.errors?.length ?? "?"} errors`],
   ["Links checked", `${report.links?.internal ?? "?"} internal, ${report.links?.external ?? "?"} external · ${report.links?.broken?.length ?? "?"} broken`],

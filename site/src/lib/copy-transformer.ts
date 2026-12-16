@@ -27,8 +27,8 @@ const span = (className: string, child: Element): Element => ({ type: "element",
 export const copyButton: ShikiTransformer = {
   name: "semola:copy-button",
   root(root: Root) {
-    const pre = root.children.find((node): node is Element => node.type === "element" && node.tagName === "pre");
-    if (!pre) return;
+    const pre = root.children.find((node) => node.type === "element" && node.tagName === "pre");
+    if (!pre || pre.type !== "element") return;
     const button: Element = {
       type: "element",
       tagName: "button",

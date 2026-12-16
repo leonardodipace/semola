@@ -53,7 +53,6 @@ const hovers = createTransformerFactory(
   }),
 );
 
-const isElement = (node: unknown): node is Element => (node as Element | undefined)?.type === "element";
 const hasClass = (node: Element, name: string) => {
   const value = node.properties.className ?? node.properties.class;
   return (Array.isArray(value) ? value.map(String) : String(value ?? "").split(" ")).includes(name);
@@ -90,7 +89,7 @@ const tokenSpans = new WeakMap<Element, string>();
 const compact = (nodes: ElementContent[]): ElementContent[] => {
   const out: ElementContent[] = [];
   for (const node of nodes) {
-    if (!isElement(node)) {
+    if (node.type !== "element") {
       out.push(node);
       continue;
     }
@@ -101,8 +100,8 @@ const compact = (nodes: ElementContent[]): ElementContent[] => {
     // <code>. Keep only the outer <code>; the popup CSS keeps the whitespace.
     if (node.tagName === "code" && hasClass(node, "twoslash-popup-code")) {
       node.children = node.children.flatMap((child) => {
-        if (!isElement(child) || child.tagName !== "pre") return [child];
-        return child.children.flatMap((inner) => (isElement(inner) && inner.tagName === "code" ? inner.children : [inner]));
+        if (child.type !== "element" || child.tagName !== "pre") return [child];
+        return child.children.flatMap((inner) => (inner.type === "element" && inner.tagName === "code" ? inner.children : [inner]));
       });
     }
     if (node.tagName === "pre") {
@@ -130,7 +129,7 @@ const compact = (nodes: ElementContent[]): ElementContent[] => {
     if (cls === "") {
       if (last?.type === "text") last.value += text;
       else out.push({ type: "text", value: text });
-    } else if (isElement(last) && tokenSpans.get(last) === cls && last.children[0]?.type === "text") {
+    } else if (last && last.type === "element" && tokenSpans.get(last) === cls && last.children[0]?.type === "text") {
       last.children[0].value += text;
     } else {
       const span: Element = { type: "element", tagName: "span", properties: { className: [cls] }, children: [{ type: "text", value: text }] };
@@ -147,9 +146,9 @@ const typesToTemplates: ShikiTransformer = {
     const templates = new Map<string, Element>();
     const visit = (node: Element) => {
       for (const child of node.children) {
-        if (!isElement(child)) continue;
+        if (child.type !== "element") continue;
         if (hasClass(child, "ts-hover")) {
-          const index = child.children.findIndex((part) => isElement(part) && hasClass(part, "ts-popup-source"));
+          const index = child.children.findIndex((part) => part.type === "element" && hasClass(part, "ts-popup-source"));
           if (index !== -1) {
             const [popup] = child.children.splice(index, 1) as [Element];
             const content = compact(popup.children);
@@ -169,7 +168,7 @@ const typesToTemplates: ShikiTransformer = {
         visit(child);
       }
     };
-    for (const child of root.children) if (isElement(child)) visit(child);
+    for (const child of root.children) if (child.type === "element") visit(child);
     root.children.push(...templates.values());
   },
 };

@@ -8,7 +8,10 @@ import { formatDate, SITE } from "../lib/site";
 
 const releases = live.changelog.map((release) => ({ ...release, groups: groupEntries(release.entries) }));
 const entries = live.changelog.flatMap((release) => release.entries);
-const modules = [...new Set(entries.map((entry) => entry.module).filter((name): name is string => Boolean(name)))].sort();
+const modules = [...new Set(entries.flatMap((entry) => {
+  if (!entry.module) return [];
+  return [entry.module];
+}))].sort();
 const options = [
   { value: "", label: "All modules", count: entries.length },
   ...modules.map((name) => ({ value: name, label: `semola/${name}`, count: entries.filter((entry) => entry.module === name).length })),
