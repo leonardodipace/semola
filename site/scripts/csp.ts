@@ -8,10 +8,25 @@ import { Glob } from "bun";
 
 const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
 const DATA_SCRIPT = /\btype=["']?application\/(ld\+)?json/i;
-// A whole script element (skipped, so code inside it is not read as markup) or a start tag.
+// A comment (skipped: the browser never runs what is in it), a whole script element
+// (only its start tag is read, so code inside it is not taken for markup) or a start tag.
 // Attribute values may be quoted or not; quoted ones can hold any text, including ">".
-const ELEMENT = /<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/script\b[^>]*>|<[a-z][a-z0-9-]*(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
-const ATTRIBUTE = /\s([^\s=>"'/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>"']+))?/g;
+const ELEMENT =
+  /<!--[\s\S]*?-->|<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/script\b[^>]*>|<[a-z][a-z0-9-]*(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
+// Browsers start a new attribute after whitespace, a quote that closed a value, or "/".
+const ATTRIBUTE = /(?<=[\s"'/])([^\s=>"'/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>"']+))?/g;
+const NAMED_REFERENCES: Record<string, string> = { colon: ":", tab: "\t", newline: "\n", amp: "&", lpar: "(", rpar: ")" };
+
+// The value as the browser reads it: character references decoded, then tabs, newlines and
+// other control characters dropped, as URL parsing does, so "java&#x09;script:" is caught.
+const urlValue = (raw: string) =>
+  raw
+    .replace(/^["']|["']$/g, "")
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);?/g, (_, decimal: string) => String.fromCodePoint(Number.parseInt(decimal, 10)))
+    .replace(/&([a-z]+);/gi, (match, name: string) => NAMED_REFERENCES[name.toLowerCase()] ?? match)
+    .replace(/[\u0000-\u0020]/g, "")
+    .toLowerCase();
 const URL_ATTRIBUTES = new Set(["href", "src", "action", "formaction", "xlink:href"]);
 
 const startTag = (element: string) => element.match(/^<[a-z][a-z0-9-]*(?:"[^"]*"|'[^']*'|[^>"'])*>/i)?.[0] ?? "";
@@ -28,7 +43,7 @@ const blockedAttribute = (tag: string) => {
   for (const [, rawName, rawValue] of tag.matchAll(ATTRIBUTE)) {
     const name = (rawName ?? "").toLowerCase();
     if (name.startsWith("on")) return name;
-    const value = (rawValue ?? "").replace(/^["']|["']$/g, "").trim().toLowerCase();
+    const value = urlValue(rawValue ?? "");
     if (URL_ATTRIBUTES.has(name) && isScriptUrl(value)) return `${name}=${value.slice(0, value.indexOf(":") + 1)}`;
   }
   return null;
@@ -36,6 +51,7 @@ const blockedAttribute = (tag: string) => {
 
 const inlineHandler = (html: string) => {
   for (const [element] of html.matchAll(ELEMENT)) {
+    if (element.startsWith("<!--")) continue;
     const blocked = blockedAttribute(startTag(element));
     if (blocked) return blocked;
   }

@@ -43,7 +43,8 @@ const blurbs: Record<(typeof GROUPS)[number], string> = {
 
 <script>
   // Modules used to be rows on this page. Send old links such as /modules#cron to the module's own page.
-  const name = decodeURIComponent(location.hash.slice(1));
+  // Module names are plain letters and digits, so the hash needs no decoding.
+  const name = location.hash.slice(1);
   if (/^[a-z0-9]+$/.test(name) && document.querySelector(`a[href="/modules/${name}"]`)) {
     location.replace(`/modules/${name}`);
   }
