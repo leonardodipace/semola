@@ -64,7 +64,7 @@ const machine = {
 };
 
 const results = { generatedAt: new Date().toISOString(), machine, pages: PAGES, medians, build, raw: { lighthouse, cpu, payload, server } };
-writeFileSync(join(import.meta.dir, "results.json"), JSON.stringify(results, null, 2));
+writeFileSync(join(import.meta.dir, "results.json"), JSON.stringify(results));
 
 // ---- markdown tables ----
 type Kind = "ms" | "msDelta" | "bytes" | "count" | "score" | "cls" | "rps" | "mb" | "px";

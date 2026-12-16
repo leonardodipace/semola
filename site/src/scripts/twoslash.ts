@@ -56,12 +56,12 @@ const show = (token: HTMLElement) => {
   place();
 };
 
-function hide() {
+const hide = () => {
   clearTimeout(hideTimer);
   current?.removeAttribute("aria-describedby");
   current = undefined;
   popup.hidden = true;
-}
+};
 
 const hideSoon = () => {
   clearTimeout(hideTimer);

@@ -51,6 +51,8 @@ Modules live in `src/lib/<name>/` and export via `semola/<name>`. Discover the c
 
 ## Code Style
 
+These rules cover the library (`src/`), which Biome lints. The website (`site/`) is outside Biome: it keeps the type rules (no `any`, no type predicates) but uses ternaries where Astro templates and short expressions read better.
+
 ### Clarity over compression
 
 Code should read like English. Prefer clarity over clever density.

@@ -81,7 +81,7 @@ export const readRaw = (name: string) => {
 
 export const writeRaw = (name: string, data: unknown) => {
   mkdirSync(RAW, { recursive: true });
-  writeFileSync(join(RAW, `${name}.json`), JSON.stringify(data, null, 2));
+  writeFileSync(join(RAW, `${name}.json`), JSON.stringify(data));
 };
 
 // Alternates which site goes first each round so neither always runs on a warmer machine.

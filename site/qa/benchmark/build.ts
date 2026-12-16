@@ -117,4 +117,4 @@ mkdirSync(rawDir, { recursive: true });
 const file = join(rawDir, "build.json");
 const all = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 all[which!] = result;
-writeFileSync(file, JSON.stringify(all, null, 2));
+writeFileSync(file, JSON.stringify(all));

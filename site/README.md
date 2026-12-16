@@ -31,7 +31,7 @@ Every sample the site authors is a region of a file under `examples/`:
 // #endregion
 ```
 
-Pages read them with `sample(file, region)` from `src/lib/samples.ts`, so a sample cannot exist without a file that `tsc` and `bun test` check. CI (`.github/workflows/site.yml`) runs:
+Pages read them with `sample(file, region)` from `src/lib/samples.ts`, so a sample cannot exist without a file that `tsc` and `bun test` check. The samples run against the `semola` release pinned in `site/package.json` from npm, not the library source in this repository, so a library change reaches the site's checks once it is released and the pin is bumped. CI (`.github/workflows/site.yml`) runs:
 
 | Step | Command |
 | --- | --- |
@@ -81,4 +81,4 @@ scripts          build, measurement, OG, assets, QA
 public           _headers, _redirects, icons, manifest
 ```
 
-Brand assets come from `logo.png` at the repository root via `bun run assets`. Design decisions are in [DECISIONS.md](DECISIONS.md); deploy steps in [LAUNCH.md](LAUNCH.md); the QA log in [PROGRESS.md](PROGRESS.md).
+Brand assets come from `logo.png` at the repository root via `bun run assets`. Design decisions are in [DECISIONS.md](DECISIONS.md); deploy steps in [LAUNCH.md](LAUNCH.md).
