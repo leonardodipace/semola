@@ -70,6 +70,7 @@ export const sample = (file: string, region?: string, options: SampleOptions = {
   }
 
   const code = dedent(lines).join("\n").trim();
+  if (code === "") throw new Error(`Sample ${region ? `"${region}" in ` : ""}examples/${file} is empty`);
 
   // Samples with lines removed no longer compile as shown, so they get no hovers.
   if (!options.stripExpectError) {

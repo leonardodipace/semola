@@ -15,7 +15,10 @@ const liveFile = join(root, "src/data/live.json");
 const fail = (message: string): never => {
   const fallback = !process.env.CI || process.env.GITHUB_EVENT_NAME === "pull_request";
   if (fallback && existsSync(liveFile)) {
-    console.warn(`fetch-live: ${message}. Keeping the committed src/data/live.json (CI fails here instead).`);
+    const warning = `fetch-live: ${message}. Keeping the committed src/data/live.json (CI fails here instead).`;
+    // On a pull request run, also annotate the run so the stale data is visible on the PR.
+    if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Stale live data::${warning}`);
+    else console.warn(warning);
     process.exit(0);
   }
   return fatal(message);
