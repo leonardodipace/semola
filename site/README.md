@@ -19,6 +19,7 @@ The build fails instead of publishing something stale or false:
 
 - `scripts/fetch-live.ts` reads stars, releases and the changelog from GitHub and the latest version from npm. A failed request stops the build on pushes and the daily run (locally and on pull requests it keeps the committed `src/data/live.json`). An installed `semola` that is not the latest release is a warning, or a failure with `REQUIRE_LATEST_SEMOLA=1`.
 - `src/lib/site.ts` reads `node_modules/semola/package.json` and fails if the module list on the site no longer matches the package's `exports`, if `dependencies` is not empty, or if the license is no longer MIT.
+- TypeScript is pinned to 5.9.3 here, while the library builds with TypeScript 7. Twoslash hovers and `build-artifacts.ts` are built on the TypeScript 5 compiler API, so samples are checked and hovers rendered with 5.9.3.
 - `scripts/build-artifacts.ts` runs the TypeScript language service on `examples/hero/` to produce the compile error, completions and OpenAPI output the home and API pages show.
 
 ## Code samples

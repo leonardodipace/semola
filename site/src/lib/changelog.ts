@@ -44,12 +44,11 @@ const KEEP = new Set([
 // capitalized word after the first, hyphenated compounds included ("Policy-Based"),
 // and keep acronyms, names with inner capitals (OpenAPI) and the names above.
 // Titles the rule cannot fix without catching proper names such as "Standard Schema".
-const FIXED: Record<string, string> = {
-  "String builder for Cron Job Expressions": "String builder for cron job expressions",
-};
+const FIXED = new Map<string, string>([["String builder for Cron Job Expressions", "String builder for cron job expressions"]]);
 
 export const sentenceCase = (text: string) => {
-  if (FIXED[text]) return FIXED[text];
+  const fixed = FIXED.get(text);
+  if (fixed) return fixed;
   const words = text.split(" ").filter((word) => /^[A-Za-z]/.test(word));
   if (words.length < 3 || !words.every((word) => /^[A-Z]/.test(word))) return text;
   return text.replace(/(?<=\s)[A-Z][a-z]+(?:-[A-Z][a-z]+)*(?=[\s,.]|$)/g, (word) => (KEEP.has(word) ? word : word.toLowerCase()));

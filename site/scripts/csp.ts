@@ -8,25 +8,40 @@ import { Glob } from "bun";
 
 const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
 const DATA_SCRIPT = /\btype=["']?application\/(ld\+)?json/i;
-// A whole script element, a tag with an on* attribute, or a javascript: URL (a hashed script-src blocks both). Code in attribute values has its
-// quotes escaped, so it does not match. Scripts come first so code inside them is skipped.
-const SCRIPT_OR_HANDLER =
-  /<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>|<[a-z][^>]*\son[a-z]+=["']|<[a-z][^>]*\s(?:href|src|action|formaction)=["']?\s*javascript:/gi;
-const hasInlineHandler = (html: string) => {
-  for (const [match] of html.matchAll(SCRIPT_OR_HANDLER)) {
-    if (!/^<script\b/i.test(match)) return true;
-    // A script start tag can carry a handler too, such as onload.
-    if (/^<script\b[^>]*\son[a-z]+=["']/i.test(match)) return true;
+// A whole script element (skipped, so code inside it is not read as markup) or a start tag.
+// Attribute values may be quoted or not; quoted ones can hold any text, including ">".
+const ELEMENT = /<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/script\b[^>]*>|<[a-z][a-z0-9-]*(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
+const ATTRIBUTE = /\s([^\s=>"'/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>"']+))?/g;
+const URL_ATTRIBUTES = new Set(["href", "src", "action", "formaction", "xlink:href"]);
+
+const startTag = (element: string) => element.match(/^<[a-z][a-z0-9-]*(?:"[^"]*"|'[^']*'|[^>"'])*>/i)?.[0] ?? "";
+
+// An on* attribute or a javascript: URL: a hashed script-src blocks both.
+const blockedAttribute = (tag: string) => {
+  for (const [, rawName, rawValue] of tag.matchAll(ATTRIBUTE)) {
+    const name = (rawName ?? "").toLowerCase();
+    if (name.startsWith("on")) return name;
+    const value = (rawValue ?? "").replace(/^["']|["']$/g, "").trim().toLowerCase();
+    if (URL_ATTRIBUTES.has(name) && value.startsWith("javascript:")) return `${name}=javascript:`;
   }
-  return false;
+  return null;
+};
+
+const inlineHandler = (html: string) => {
+  for (const [element] of html.matchAll(ELEMENT)) {
+    const blocked = blockedAttribute(startTag(element));
+    if (blocked) return blocked;
+  }
+  return null;
 };
 
 export const hashInlineScripts = async (dist: string) => {
   const hashes = new Set<string>();
   for await (const file of new Glob("**/*.html").scan(dist)) {
     const html = readFileSync(join(dist, file), "utf8");
-    if (hasInlineHandler(html)) {
-      throw new Error(`csp: ${file} has an inline event handler or javascript: URL, which a hashed script-src blocks`);
+    const blocked = inlineHandler(html);
+    if (blocked) {
+      throw new Error(`csp: ${file} has ${blocked}, which a hashed script-src blocks`);
     }
     for (const [, attributes, body] of html.matchAll(INLINE_SCRIPT)) {
       if (DATA_SCRIPT.test(attributes ?? "")) continue;
