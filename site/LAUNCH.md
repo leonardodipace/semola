@@ -6,7 +6,7 @@ Everything here needs credentials or decisions only the owner has. The site buil
 
 - [ ] **Add a LICENSE file to the repository.** `package.json` says MIT and the site says MIT, but there is no LICENSE file, so GitHub shows "No license". The footer links to the MIT text until then.
 - [x] **Retire `apps/docs`.** Removed in the same change that added this site. Old Markdown and sitemap URLs redirect (see `public/_redirects`).
-- [ ] **Update or disconnect Cloudflare Workers Builds for the old `semola` Worker.** It still builds from `apps/docs`, which no longer exists, so its check fails on every commit. Either point it at `site/` or disconnect Git from it.
+- [ ] **Disconnect Cloudflare Workers Builds from the `semola` Worker** (Workers & Pages → `semola` → Settings → Build → Disconnect). It still builds from `apps/docs`, which no longer exists, so its check fails on every commit. GitHub Actions deploys the site instead. Cloudflare's Builds API takes only user tokens, so this was not done with the account token.
 - [ ] Merge `site/` and `.github/workflows/site.yml` to `main`.
 
 ### Library changes the review asked for (optional, not blockers)
@@ -69,40 +69,35 @@ Added after `engineer-iter10.md`:
 
 ## 2. Cloudflare
 
-The site is static: `dist/` plus `_headers` and `_redirects`. `wrangler.jsonc` deploys it as Workers static assets (no Worker code runs).
+The site is static: `dist/` plus `_headers` and `_redirects`. `wrangler.jsonc` deploys it as static assets (no Worker code runs) to the `semola` Worker, the one that already serves semo.la. The first deploy from `main` replaces the old docs site in one step. The URLs are the same, and old Markdown and sitemap URLs redirect.
 
-**One-time setup**
+Already set up:
 
-1. Cloudflare dashboard → My Profile → API Tokens → Create Token → template "Edit Cloudflare Workers". Scope it to the account that owns semo.la.
-2. GitHub → repository Settings → Secrets and variables → Actions, add:
-   - `CLOUDFLARE_API_TOKEN`: the token from step 1
-   - `CLOUDFLARE_ACCOUNT_ID`: from the Cloudflare dashboard sidebar
-3. First deploy, from your machine or by pushing to `main`:
+- The repository has two Actions secrets. `CLOUDFLARE_API_TOKEN` is an account token named "semola-site GitHub deploy" that can only edit Workers scripts. `CLOUDFLARE_ACCOUNT_ID` is the account ID.
+- semo.la is a custom domain on the `semola` Worker. Its workers.dev URL and preview URLs are on.
+- A preview of this branch was uploaded as a version that does not serve traffic: https://site-pr-semola.leonardodipace.workers.dev
 
-   ```sh
-   cd site
-   bun install
-   bun run build
-   bunx wrangler@4.174.0 deploy
-   ```
-
-   This creates the `semola-site` Worker and prints a `*.workers.dev` URL. Check it before attaching the domain.
-
-**After that,** every push to `main` that touches `site/` or `docs/` deploys through `.github/workflows/site.yml`. The same workflow rebuilds daily at 06:17 UTC so stars, the latest version and the changelog stay current.
+Every push to `main` that touches `site/` or `docs/` deploys through `.github/workflows/site.yml`. The same workflow rebuilds daily at 06:17 UTC so stars, the latest version and the changelog stay current.
 
 Expect the daily build to fail after each semola release until `site/package.json` is bumped to the new version. That is deliberate: it stops the site from showing samples written against an older API. Bump, run `bun run transcripts`, review the diff, push.
 
+To deploy by hand, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` set:
+
+```sh
+cd site
+bun install
+bun run build
+bunx wrangler@4.174.0 deploy
+```
+
+To go back to an earlier version, including the last old docs one: Workers & Pages → `semola` → Deployments, or `bunx wrangler@4.174.0 rollback`.
+
 ## 3. DNS for semo.la
 
-If the domain is already a zone in the same Cloudflare account:
+semo.la is a zone in the same Cloudflare account. Already set up:
 
-1. Workers & Pages → `semola-site` → Settings → Domains & Routes → Add → Custom domain → `semo.la`. Cloudflare creates the DNS record and the certificate.
-2. Add `www.semo.la` the same way, then a redirect rule: `www.semo.la/*` → `https://semo.la/${1}`, 301.
-3. SSL/TLS → Edge Certificates: "Always Use HTTPS" on. HSTS is already sent by `_headers`.
-
-If the registrar is elsewhere, first add `semo.la` as a zone in Cloudflare (Add a site → Free plan) and change the nameservers at the registrar to the two Cloudflare gives you. Propagation is usually under an hour. Then follow the steps above.
-
-If the old docs are currently served from semo.la, attaching the custom domain moves traffic in one step. The URLs are the same, so links keep working.
+- "Always Use HTTPS" is on. HSTS is sent by `_headers`.
+- `www.semo.la` is a proxied record with a redirect rule (`www to apex`) that sends it to `https://semo.la` with the same path and query, 301.
 
 ## 4. Analytics
 

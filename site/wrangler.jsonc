@@ -1,9 +1,13 @@
 {
   // Static assets only: no Worker script runs. Deploy with `bunx wrangler deploy`
   // after `bun run build`. See LAUNCH.md.
+  // "semola" is the Worker that serves semo.la (a custom domain set in the
+  // dashboard), so a deploy replaces the live site.
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
-  "name": "semola-site",
+  "name": "semola",
   "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",
