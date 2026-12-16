@@ -16,7 +16,7 @@ const files = (dir: string): string[] =>
   });
 
 const problems: string[] = [];
-for (const file of files("dist")) {
+for (const file of files(join(import.meta.dir, "..", "dist"))) {
   const text = readFileSync(file, "utf8");
   const css = file.endsWith(".css") ? [text] : [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((match) => match[1]!);
   for (const sheet of css) {

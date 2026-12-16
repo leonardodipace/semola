@@ -356,6 +356,7 @@ const render = () => {
   });
   results.innerHTML = html;
   input.setAttribute("aria-activedescendant", matches.length ? "search-option-0" : "");
+  input.setAttribute("aria-expanded", String(matches.length > 0));
   if (empty) empty.hidden = matches.length > 0;
   search?.toggleAttribute("data-no-results", matches.length === 0);
   if (count) count.textContent = terms.length ? `${matches.length} result${matches.length === 1 ? "" : "s"}` : "";

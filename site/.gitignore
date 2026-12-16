@@ -1,5 +1,7 @@
 .astro
 .wrangler
+# Local Worker secrets from wrangler dev.
+.dev.vars*
 # QA output (screenshots, frames, reports). Only the benchmark is kept.
 qa/*
 !qa/benchmark/
