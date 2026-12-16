@@ -1,7 +1,7 @@
 import type { APIRoute, GetStaticPaths } from "astro";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { docOrder } from "../../lib/docs";
+import { fromRepo } from "../../lib/paths";
 
 // Raw Markdown for each reference page, for tools and language models.
 export const getStaticPaths: GetStaticPaths = () =>
@@ -11,6 +11,6 @@ export const getStaticPaths: GetStaticPaths = () =>
 
 export const GET: APIRoute = ({ params }) => {
   const slug = params.slug ?? "";
-  const markdown = readFileSync(join(process.cwd(), "..", "docs", `${slug}.md`), "utf8");
+  const markdown = readFileSync(fromRepo("docs", `${slug}.md`), "utf8");
   return new Response(markdown, { headers: { "Content-Type": "text/markdown; charset=utf-8" } });
 };

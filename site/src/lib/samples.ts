@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fromSite } from "./paths";
 import type { TwoslashInput } from "./twoslash";
 
-const EXAMPLES = join(process.cwd(), "examples");
+const EXAMPLES = fromSite("examples");
 
 type SampleOptions = {
   /** Remove `// @ts-expect-error` lines (used where the page shows the error itself). */
@@ -84,4 +85,4 @@ export const sample = (file: string, region?: string, options: SampleOptions = {
   return code;
 };
 
-export const raw = (path: string) => readFileSync(join(process.cwd(), path), "utf8").replace(/\r/g, "");
+export const raw = (path: string) => readFileSync(fromSite(path), "utf8").replace(/\r/g, "");

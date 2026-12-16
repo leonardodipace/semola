@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { fromRepo } from "./paths";
 
 type MetaFile = { title: string; pages: string[] };
 
 export type DocLink = { slug: string; href: string; title: string };
 export type DocGroup = { title: string; links: DocLink[] };
 
-const meta: MetaFile = JSON.parse(readFileSync(join(process.cwd(), "..", "docs", "meta.json"), "utf8"));
+const meta: MetaFile = JSON.parse(readFileSync(fromRepo("docs", "meta.json"), "utf8"));
 
 const titleOf = (slug: string) => {
   if (slug === "getting-started") return "Get started";
   if (slug === "index") return "Introduction";
-  const source = readFileSync(join(process.cwd(), "..", "docs", `${slug}.md`), "utf8");
+  const source = readFileSync(fromRepo("docs", `${slug}.md`), "utf8");
   return displayTitle(source.match(/^title:\s*(.+)$/m)?.[1]?.trim() ?? slug);
 };
 

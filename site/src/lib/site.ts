@@ -74,7 +74,8 @@ export const formatDate = (iso: string) =>
 // published package: a new or removed subpath export fails the build.
 {
   const { readFileSync } = await import("node:fs");
-  const pkg = JSON.parse(readFileSync("node_modules/semola/package.json", "utf8")) as {
+  const { fromSite } = await import("./paths");
+  const pkg = JSON.parse(readFileSync(fromSite("node_modules", "semola", "package.json"), "utf8")) as {
     exports: Record<string, unknown>;
     dependencies?: Record<string, string>;
     license?: string;

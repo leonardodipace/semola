@@ -1,8 +1,8 @@
-import { join } from "node:path";
 import { createTwoslasher, type TwoslashReturn } from "twoslash";
 import ts from "typescript";
+import { fromSite } from "./paths";
 
-const EXAMPLES = join(process.cwd(), "examples").replace(/\\/g, "/");
+const EXAMPLES = fromSite("examples").replace(/\\/g, "/");
 
 /**
  * One compiler for every sample. The virtual files sit on top of the real
@@ -23,7 +23,7 @@ const twoslasher = createTwoslasher({
     allowImportingTsExtensions: true,
     noUncheckedIndexedAccess: true,
     types: ["bun"],
-    typeRoots: [join(process.cwd(), "node_modules/@types").replace(/\\/g, "/")],
+    typeRoots: [fromSite("node_modules", "@types").replace(/\\/g, "/")],
   },
 });
 

@@ -1,6 +1,7 @@
 // Serves dist/ the way Cloudflare static assets does: /why -> why.html,
-// /docs -> docs.html, unknown paths -> 404.html with status 404, gzip for
-// text, and the cache headers from public/_headers for hashed assets.
+// /docs -> docs.html, the rules in _redirects, unknown paths -> 404.html with
+// status 404, gzip for text, the cache headers from public/_headers for hashed
+// assets and the CSP postbuild wrote. _headers and _redirects are never served.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve as resolvePath, sep } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -17,6 +18,9 @@ const decode = (pathname: string) => {
   }
 };
 
+// Cloudflare reads these as configuration and does not serve them.
+const CONFIG_FILES = new Set(["_headers", "_redirects"]);
+
 const resolve = (pathname: string) => {
   const decoded = decode(pathname);
   if (decoded === null) return null;
@@ -26,6 +30,7 @@ const resolve = (pathname: string) => {
     const file = join(dist, candidate);
     // Never serve anything outside dist, such as /..%2f..%2fetc%2fpasswd.
     if (!file.startsWith(dist + sep)) continue;
+    if (CONFIG_FILES.has(candidate)) continue;
     if (existsSync(file) && statSync(file).isFile()) return file;
   }
   return null;
@@ -38,6 +43,52 @@ const readCsp = () => {
   return readFileSync(file, "utf8").match(/Content-Security-Policy: (.+)/)?.[1]?.trim() ?? null;
 };
 const csp = readCsp();
+
+// _redirects rules: "from to status", where a ":name" segment or a trailing "*" in
+// "from" fills the same ":name" or ":splat" in "to".
+type Redirect = { pattern: RegExp; names: string[]; to: string; status: number };
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const readRedirects = (): Redirect[] => {
+  const file = join(dist, "_redirects");
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"))
+    .map((line) => {
+      const [from = "", to = "", status = "302"] = line.split(/\s+/);
+      const names: string[] = [];
+      const source = from
+        .split("/")
+        .map((segment) => {
+          if (segment.startsWith(":")) {
+            names.push(segment.slice(1));
+            return "([^/]+)";
+          }
+          if (segment === "*") {
+            names.push("splat");
+            return "(.*)";
+          }
+          return escapeRegExp(segment);
+        })
+        .join("/");
+      return { pattern: new RegExp(`^${source}$`), names, to, status: Number(status) };
+    });
+};
+const redirects = readRedirects();
+
+const redirectFor = (pathname: string) => {
+  for (const rule of redirects) {
+    const match = pathname.match(rule.pattern);
+    if (!match) continue;
+    let target = rule.to;
+    rule.names.forEach((name, index) => {
+      target = target.replaceAll(`:${name}`, match[index + 1] ?? "");
+    });
+    return { target, status: rule.status };
+  }
+  return null;
+};
 
 const respond = async (request: Request, file: string, status = 200) => {
   const blob = Bun.file(file);
@@ -61,6 +112,12 @@ export const serve = (port = 4321) =>
         // Collapse leading slashes so //host/x.html cannot redirect to another host.
         const path = `/${url.pathname.replace(/^\/+/, "").replace(/(index)?\.html$/, "")}`;
         return Response.redirect(new URL(path + url.search, url.origin).href, 307);
+      }
+      const redirect = redirectFor(url.pathname);
+      if (redirect) {
+        const target = new URL(redirect.target, url.origin);
+        if (!target.search) target.search = url.search;
+        return Response.redirect(target.href, redirect.status);
       }
       const file = resolve(url.pathname);
       if (file) return respond(request, file);
