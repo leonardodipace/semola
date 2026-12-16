@@ -192,4 +192,4 @@ Each chart has a `-dark.png` and `-light.png` version in `charts/`, rendered at 
 - **The trade-offs are small:** slightly heavier fonts, and CSS inlined into every page instead of cached once.
 - **Deploying is simpler:** no server code (the old one shipped a 30 MB Worker), builds are 1.5 times faster, and there are 2.7 times fewer production packages.
 
-Note: the old site (`apps/docs`) was removed in the same change that added this report. To re-run the old side, check out the commit before that removal.
+Note: the old site (`apps/docs`) was removed in the same change that added this report, so `run.ts` stops with a message on a current checkout. To run the comparison again, check out `main` from before that change. The results above are the recorded run.

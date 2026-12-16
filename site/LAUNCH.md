@@ -84,7 +84,7 @@ The site is static: `dist/` plus `_headers` and `_redirects`. `wrangler.jsonc` d
    cd site
    bun install
    bun run build
-   bunx wrangler@4 deploy
+   bunx wrangler@4.174.0 deploy
    ```
 
    This creates the `semola-site` Worker and prints a `*.workers.dev` URL. Check it before attaching the domain.

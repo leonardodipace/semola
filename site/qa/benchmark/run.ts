@@ -2,11 +2,18 @@
 // wrangler dev if they are not already up, measures, stops what it started, then
 // summarizes and renders charts.
 // Usage (from site/): bun qa/benchmark/run.ts [--build] [--only lighthouse,cpu,payload,server]
+// It was run on Windows against the old site in apps/docs, which this repository no longer has:
+// to run it again, check out main from before the old site was removed (see REPORT.md).
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { NEW, OLD } from "./lib.ts";
 
 const site = join(import.meta.dir, "..", "..");
 const repo = join(site, "..");
+if (!existsSync(join(repo, "apps", "docs"))) {
+  console.error("benchmark: apps/docs is gone. Check out main from before the old site was removed to compare again (see REPORT.md).");
+  process.exit(1);
+}
 const wrangler = join(repo, "node_modules", ".bin", "wrangler.exe");
 const opennext = join(repo, "node_modules", ".bin", "opennextjs-cloudflare.exe");
 const args = process.argv.slice(2);
