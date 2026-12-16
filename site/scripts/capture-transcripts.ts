@@ -49,8 +49,14 @@ const quickstart = async () => {
     stdout: "pipe",
   });
   const reader = server.stdout.getReader();
-  const { value } = await reader.read();
-  const printed = new TextDecoder().decode(value).trim();
+  const decoder = new TextDecoder();
+  let buffered = "";
+  while (!buffered.includes("\n")) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffered += decoder.decode(value, { stream: true });
+  }
+  const printed = buffered.split("\n")[0]!.trim();
   const port = printed.match(/:(\d+)\/?$/)?.[1];
   if (!port) throw new Error(`quickstart server printed no port: ${printed}`);
   const listening = printed.replace(`:${port}`, ":3000");

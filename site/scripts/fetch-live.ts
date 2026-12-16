@@ -86,7 +86,7 @@ const moduleOf = (title: string) => {
 };
 
 const kindOf = (title: string) => {
-  if (/^fix\b|^fix\(|^fix:|\bfix(es|ed)?\b/i.test(title)) return "fixed";
+  if (/^fix\b|^fix\(|^fix:|\bfix(es|ed)?\b(?!-)/i.test(title)) return "fixed";
   if (/^feat|^add\b|^introduce|^support\b|\bnew\b/i.test(title)) return "added";
   return "changed";
 };

@@ -13,7 +13,7 @@ One line of reasoning each. Newest at the bottom of each section.
 
 - **The site lives in `site/` at the repo root, with its own `package.json` and lockfile.** It installs `semola` from npm like any user would, so samples are checked against the published package, not unreleased source.
 - **`site/` is excluded from the library's Biome run** (`!!**/site` in `biome.json`) so the library's lint rules (explicit member accessibility, etc.) do not apply to Astro components. The site has its own `tsc` check.
-- **The build fails if the installed `semola` is not the latest npm release.** That turns "samples drift from the API" into a red build the day a release ships.
+- **The build warns if the installed `semola` is not the latest npm release** (a warning annotation on GitHub Actions). A new release should not block unrelated docs fixes or the daily deploy; set `REQUIRE_LATEST_SEMOLA=1` to make it a failure.
 - **Deliverables (strategy, research, design, QA) live in `site/` too,** so the repo root stays the library.
 - **No commits.** The repo rules say not to commit unless asked; everything is left in the working tree of this branch.
 
