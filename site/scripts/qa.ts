@@ -22,6 +22,17 @@ import { type Browser, chromium } from "playwright";
 import { classStates, pseudoStates } from "./check-states.ts";
 import { serve } from "./serve.js";
 
+// Removes every match, repeating until the text stops changing.
+const stripAll = (text: string, pattern: RegExp) => {
+  let previous: string;
+  let current = text;
+  do {
+    previous = current;
+    current = current.replace(pattern, "");
+  } while (current !== previous);
+  return current;
+};
+
 const root = join(import.meta.dir, "..");
 const dist = join(root, "dist");
 const args = process.argv.slice(2);
@@ -112,9 +123,7 @@ const pages = option("pages")?.split(",") ?? allPages;
   let internalCount = 0;
   const broken: string[] = [];
   for (const file of htmlFiles) {
-    const html = readFileSync(file, "utf8")
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
-      .replace(/<pre\b[\s\S]*?<\/pre>/g, "");
+    const html = stripAll(stripAll(readFileSync(file, "utf8"), /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi), /<pre\b[\s\S]*?<\/pre\s*>/gi);
     const from = pathOf(file);
     for (const match of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
       const raw = match[1]!.replace(/&amp;/g, "&");
@@ -616,7 +625,7 @@ const browser: Browser = await chromium.launch({ args: [`--remote-debugging-port
   const html = readFileSync(join(dist, "index.html"), "utf8");
   let bytes = 0;
   const files: Record<string, number> = {};
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
     const src = match[1]!.match(/src="([^"]+)"/)?.[1];
     const type = match[1]!.match(/type="([^"]+)"/)?.[1];
     if (type && !/module|javascript/.test(type)) continue; // JSON-LD

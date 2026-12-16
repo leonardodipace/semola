@@ -2,17 +2,30 @@
 // /docs -> docs.html, unknown paths -> 404.html with status 404, gzip for
 // text, and the cache headers from public/_headers for hashed assets.
 import { existsSync, statSync } from "node:fs";
-import { extname, join } from "node:path";
+import { extname, join, resolve as resolvePath, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const dist = process.env.DIST ?? join(import.meta.dir, "..", "dist");
+const dist = resolvePath(process.env.DIST ?? join(import.meta.dir, "..", "dist"));
+const hashed = join(dist, "_astro") + sep;
 const TEXT = new Set([".html", ".css", ".js", ".json", ".xml", ".txt", ".md", ".svg", ".webmanifest"]);
 
+const decode = (pathname: string) => {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+};
+
 const resolve = (pathname: string) => {
-  const clean = decodeURIComponent(pathname).replace(/\/+$/, "") || "/";
+  const decoded = decode(pathname);
+  if (decoded === null) return null;
+  const clean = decoded.replace(/\/+$/, "") || "/";
   const candidates = clean === "/" ? ["index.html"] : [clean.slice(1), `${clean.slice(1)}.html`, `${clean.slice(1)}/index.html`];
   for (const candidate of candidates) {
     const file = join(dist, candidate);
+    // Never serve anything outside dist, such as /..%2f..%2fetc%2fpasswd.
+    if (!file.startsWith(dist + sep)) continue;
     if (existsSync(file) && statSync(file).isFile()) return file;
   }
   return null;
@@ -21,7 +34,7 @@ const resolve = (pathname: string) => {
 const respond = async (request: Request, file: string, status = 200) => {
   const blob = Bun.file(file);
   const headers = new Headers({ "content-type": blob.type });
-  if (file.includes(`${join("dist", "_astro")}`)) headers.set("cache-control", "public, max-age=31536000, immutable");
+  if (file.startsWith(hashed)) headers.set("cache-control", "public, max-age=31536000, immutable");
   if (TEXT.has(extname(file)) && request.headers.get("accept-encoding")?.includes("gzip")) {
     headers.set("content-encoding", "gzip");
     headers.set("vary", "accept-encoding");

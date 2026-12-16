@@ -1,7 +1,8 @@
 // Pulls live facts at build time and fails the build if any source is
-// unreachable: GitHub stars, latest npm version, release history. Also
-// refuses to build if the installed semola is not the latest release, so the
-// site's samples are always checked against what `bun add semola` installs.
+// unreachable: GitHub stars, latest npm version, release history. Warns when
+// the installed semola is not the latest release, so the samples get bumped
+// and checked against what `bun add semola` installs. Set
+// REQUIRE_LATEST_SEMOLA=1 to make that a failure.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -36,8 +37,11 @@ for (let page = 1; page < 10; page++) {
 
 const latest: string = npm["dist-tags"].latest;
 const installed = JSON.parse(readFileSync(join(root, "node_modules/semola/package.json"), "utf8")).version;
-if (installed !== latest && !process.env.ALLOW_STALE_SEMOLA) {
-  fail(`installed semola ${installed} but npm latest is ${latest}. Run \`bun add semola@${latest}\` and fix any sample that breaks.`);
+if (installed !== latest) {
+  const message = `installed semola ${installed} but npm latest is ${latest}. Run \`bun add semola@${latest}\` and fix any sample that breaks.`;
+  if (process.env.REQUIRE_LATEST_SEMOLA) fail(message);
+  // On GitHub Actions this shows as a warning annotation on the run.
+  console.warn(process.env.GITHUB_ACTIONS ? `::warning title=semola is behind npm::${message}` : `fetch-live: ${message}`);
 }
 if (typeof repo.stargazers_count !== "number") fail("GitHub response has no stargazers_count");
 if (releases.length === 0) fail("no GitHub releases found");

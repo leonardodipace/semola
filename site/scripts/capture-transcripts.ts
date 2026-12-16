@@ -12,10 +12,10 @@ const bun = process.execPath;
 
 type Line = { prompt?: string; text: string };
 
-// Bun hides passing tests when it detects an AI agent; the site shows what a person sees.
-const baseEnv = Object.fromEntries(
-  Object.entries(process.env).filter(([key]) => !["CLAUDECODE", "AI_AGENT", "CLAUDE_CODE_ENTRYPOINT"].includes(key)),
-);
+// Bun hides passing tests when it detects an AI agent, and wraps output in
+// ::group:: markers on GitHub Actions; the site shows what a person sees locally.
+const hidden = ["CLAUDECODE", "AI_AGENT", "CLAUDE_CODE_ENTRYPOINT", "GITHUB_ACTIONS"];
+const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !hidden.includes(key)));
 
 const run = (cmd: string[], env: Record<string, string> = {}, allowFail = false) => {
   const proc = Bun.spawnSync(cmd, { cwd: root, env: { ...baseEnv, NO_COLOR: "1", FORCE_COLOR: "0", ...env } });
@@ -88,7 +88,8 @@ const crash = () => {
 };
 
 const node = () => {
-  const { output } = run(["node", "examples/node/runtimes.ts"]);
+  // Some Node versions warn that node:sqlite is experimental; that is not the sample's output.
+  const { output } = run(["node", "examples/node/runtimes.ts"], { NODE_NO_WARNINGS: "1" });
   return [{ prompt: "$", text: "node runtimes.ts" }, ...trimBlank(lines(output))];
 };
 

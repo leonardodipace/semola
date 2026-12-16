@@ -6,8 +6,6 @@ out
 dist
 *.tgz
 
-# docs site
-
 # code coverage
 coverage
 *.lcov

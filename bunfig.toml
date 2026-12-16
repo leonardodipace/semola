@@ -1,0 +1,3 @@
+[test]
+# Library tests only. The website's samples run from site/ in site.yml.
+root = "src"

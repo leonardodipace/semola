@@ -11,6 +11,9 @@ on:
     - cron: "17 6 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 defaults:
   run:
     working-directory: site
@@ -92,8 +95,8 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      # Fails if GitHub or npm cannot be reached, or if the installed semola
-      # is not the latest release on npm.
+      # Fails if GitHub or npm cannot be reached. Warns if the installed
+      # semola is not the latest release on npm.
       - name: Build
         run: bun run build
         env:

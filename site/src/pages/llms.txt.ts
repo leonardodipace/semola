@@ -3,22 +3,30 @@ import { getCollection } from "astro:content";
 import { docOrder } from "../lib/docs";
 import { MODULES, SITE } from "../lib/site";
 
+type DocData = { description?: string } | undefined;
+
+// The quickstart and the introduction are site pages with their own summary;
+// a module page uses the module's summary, anything else its frontmatter.
+const describe = (slug: string, data: DocData) => {
+  if (slug === "getting-started") return "Install Semola, then run a first route, job, workflow or query.";
+  if (slug === "index") return "What Semola is and which module to start with.";
+  const module = MODULES.find((item) => item.name === slug);
+  if (module) return module.summary;
+  return data?.description;
+};
+
 // https://llmstxt.org: a short, link-first summary for language models.
 export const GET: APIRoute = async () => {
   const docs = new Map((await getCollection("docs")).map((doc) => [doc.id, doc.data]));
   const reference = docOrder()
     .map((link) => {
-      const data = docs.get(link.slug);
-      const module = MODULES.find((item) => item.name === link.slug);
-      const description =
-        link.slug === "getting-started"
-          ? "Install Semola, then run a first route, job, workflow or query."
-          : link.slug === "index"
-            ? "What Semola is and which module to start with."
-            : (module?.summary ?? data?.description);
+      const description = describe(link.slug, docs.get(link.slug));
       // The quickstart is a site page, not a library doc, so it has no Markdown twin.
-      const href = link.slug === "getting-started" ? link.href : `${link.href}.md`;
-      return `- [${link.title}](${SITE.url}${href})${description ? `: ${description}` : ""}`;
+      let href = `${link.href}.md`;
+      if (link.slug === "getting-started") href = link.href;
+      let line = `- [${link.title}](${SITE.url}${href})`;
+      if (description) line += `: ${description}`;
+      return line;
     })
     .join("\n");
 
