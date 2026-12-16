@@ -44,7 +44,17 @@ export const sample = (file: string, region?: string, options: SampleOptions = {
 
   if (region) {
     const start = all.findIndex((line) => line.trim() === `// #region ${region}`);
-    const end = all.findIndex((line, index) => index > start && line.trim() === "// #endregion");
+    // The matching #endregion, skipping any regions nested inside this one.
+    let depth = 0;
+    const end = all.findIndex((line, index) => {
+      if (index <= start) return false;
+      if (/^\s*\/\/ #region\b/.test(line)) depth++;
+      if (line.trim() === "// #endregion") {
+        if (depth === 0) return true;
+        depth--;
+      }
+      return false;
+    });
     if (start === -1 || end === -1) {
       throw new Error(`Region "${region}" not found in examples/${file}`);
     }
