@@ -8,14 +8,23 @@ import { Glob } from "bun";
 
 const INLINE_SCRIPT = /<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
 const DATA_SCRIPT = /\btype=["']?application\/(ld\+)?json/i;
-// An on* attribute inside a tag. Code in attribute values has its quotes escaped, so it does not match.
-const INLINE_HANDLER = /<[a-z][^>]*\son[a-z]+=["']/i;
+// A whole script element, or a tag with an on* attribute. Code in attribute values has its
+// quotes escaped, so it does not match. Scripts come first so code inside them is skipped.
+const SCRIPT_OR_HANDLER = /<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>|<[a-z][^>]*\son[a-z]+=["']/gi;
+const hasInlineHandler = (html: string) => {
+  for (const [match] of html.matchAll(SCRIPT_OR_HANDLER)) {
+    if (!/^<script\b/i.test(match)) return true;
+    // A script start tag can carry a handler too, such as onload.
+    if (/^<script\b[^>]*\son[a-z]+=["']/i.test(match)) return true;
+  }
+  return false;
+};
 
 export const hashInlineScripts = async (dist: string) => {
   const hashes = new Set<string>();
   for await (const file of new Glob("**/*.html").scan(dist)) {
     const html = readFileSync(join(dist, file), "utf8");
-    if (INLINE_HANDLER.test(html.replace(INLINE_SCRIPT, ""))) {
+    if (hasInlineHandler(html)) {
       throw new Error(`csp: ${file} has an inline event handler, which a hashed script-src blocks`);
     }
     for (const [, attributes, body] of html.matchAll(INLINE_SCRIPT)) {
