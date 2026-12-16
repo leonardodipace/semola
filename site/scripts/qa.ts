@@ -123,7 +123,7 @@ const pages = option("pages")?.split(",") ?? allPages;
   let internalCount = 0;
   const broken: string[] = [];
   for (const file of htmlFiles) {
-    const html = stripAll(stripAll(readFileSync(file, "utf8"), /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi), /<pre\b[\s\S]*?<\/pre\s*>/gi);
+    const html = stripAll(stripAll(readFileSync(file, "utf8"), /<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi), /<pre\b[\s\S]*?<\/pre\b[^>]*>/gi);
     const from = pathOf(file);
     for (const match of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
       const raw = match[1]!.replace(/&amp;/g, "&");
@@ -625,7 +625,7 @@ const browser: Browser = await chromium.launch({ args: [`--remote-debugging-port
   const html = readFileSync(join(dist, "index.html"), "utf8");
   let bytes = 0;
   const files: Record<string, number> = {};
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
     const src = match[1]!.match(/src="([^"]+)"/)?.[1];
     const type = match[1]!.match(/type="([^"]+)"/)?.[1];
     if (type && !/module|javascript/.test(type)) continue; // JSON-LD
