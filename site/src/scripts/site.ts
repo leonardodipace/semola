@@ -154,6 +154,8 @@ document.addEventListener("click", (event) => {
   // Reference code blocks copy their own text, read at click time.
   const block = button.hasAttribute("data-copy-block") ? button.parentElement?.querySelector("pre")?.textContent?.replace(/\n$/, "") : undefined;
   const text = block ?? button.dataset.copy ?? "";
+  // Nothing to copy (a block without its <pre>): do not claim a copy happened.
+  if (!text) return;
   void copy(text).then((copied) => {
     if (!copied) return;
     button.classList.add("is-copied");

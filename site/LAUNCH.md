@@ -136,7 +136,7 @@ Post from the maintainer's account. Reply to every comment in the first few hour
 
 ### Show HN
 
-**Title:** Show HN: Semola – a TypeScript backend toolkit with no dependencies
+**Title:** Show HN: Semola - a TypeScript backend toolkit with no dependencies
 
 **Text:**
 

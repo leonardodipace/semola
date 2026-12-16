@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 const pkg = await Bun.file(new URL("../node_modules/semola/package.json", import.meta.url)).json();
-const entries = Object.keys(pkg.exports).filter((key: string) => key !== ".").map((key: string) => key.slice(2));
+// The module subpaths, the same list src/lib/site.ts checks: not "." or "./package.json".
+const entries = Object.keys(pkg.exports)
+  .filter((key: string) => key.startsWith("./") && key !== "./package.json")
+  .map((key: string) => key.slice(2));
 
 const dir = mkdtempSync(join(import.meta.dir, "..", ".bundles-"));
 const modules = [];
