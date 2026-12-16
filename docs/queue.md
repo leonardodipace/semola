@@ -48,7 +48,7 @@ Workers start as soon as you construct the queue. `enqueue` returns a job id.
 
 ## Retries and timeouts
 
-Failed jobs retry until `retries` is exhausted, then call `onError`. Malformed Redis payloads land on the dead-letter list (`queue:{name}:dead-letter`) and call `onParseError`.
+Failed jobs retry until `retries` is exhausted, then call `onError`. Malformed Redis payloads land on the dead-letter list (`queue:<name>:dead-letter`) and call `onParseError`.
 
 Use `signal` in the handler to abort work when the job times out (default 30s).
 
@@ -193,4 +193,4 @@ process.on("SIGINT", async () => {
 | `enqueue(data)` | Push a job; returns job id |
 | `stop()` | Stop workers and drain in-flight work |
 
-Redis keys: `queue:{name}:jobs`, `queue:{name}:inflight`, `queue:{name}:retry`, `queue:{name}:dead-letter`.
+Redis keys: `queue:<name>:jobs`, `queue:<name>:inflight`, `queue:<name>:retry`, `queue:<name>:dead-letter`.

@@ -47,7 +47,6 @@ Added after `engineer-iter4.md`:
   - `docs/queue.md:20`, `:162` and `:194` say `stop()` drains active or in-flight work. It waits for running handlers, up to `timeout`, without aborting their signals; a claimed job that had not started returns after `visibilityTimeoutMs`. (The workflow `stop()` does abort step signals, so the two modules behave differently under one name.)
   - `docs/orm.md:472` should say that SQLite rebuilds drop hand-written SQL, and list what stays in place: adding a column with a constant default, or a nullable column with no default; dropping a column; renames; and index changes. Adding or dropping a unique or primary-key column always rebuilds, and so does a SQL-expression default (`orm/migrations/dialect/sqlite.ts:40-80`).
   - `docs/api.md:413,420` "deploy it as a Worker": handlers cannot see `env` or `ctx`.
-  - `docs/queue.md:51,196` and `docs/workflow.md:11,554-559` write keys as `queue:{name}:jobs` and `workflow:{name}:…`. In Redis, braces mean a Cluster hash tag, which Semola does not use. Write `<name>`. `search.json` is built from these files, so it repeats the braces.
   - `docs/workflow.md:494` (the `stop()` section) has no upgrade guidance. Suggested: "To upgrade Semola with runs in flight, register the workflow under a new name in the upgraded deploy and keep the old name registered only in a worker pinned to the old version. Any process that registers a name, on any version, can claim its runs."
 
 Added after `engineer-iter5.md`:

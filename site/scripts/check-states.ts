@@ -25,7 +25,7 @@ const allowed = (key: string) => ALLOWED.some((pattern) => pattern.test(key));
 
 const STATES = ["hover", "focus-visible", "focus", "active", "focus-within"];
 
-export async function pseudoStates(browser: Browser, base: string, width: number, theme: "dark" | "light") {
+export const pseudoStates = async (browser: Browser, base: string, width: number, theme: "dark" | "light") => {
   const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
   await context.addInitScript((value) => localStorage.setItem("theme", value), theme);
   const page = await context.newPage();
@@ -106,9 +106,9 @@ export async function pseudoStates(browser: Browser, base: string, width: number
   }
   await context.close();
   return [...tally].filter(([key, value]) => value.matched > 0 && value.changed === 0 && !allowed(key)).map(([key, value]) => `${key} (${value.path}, ${width} ${theme})`);
-}
+};
 
-export async function classStates(browser: Browser, base: string, width: number, theme: "dark" | "light") {
+export const classStates = async (browser: Browser, base: string, width: number, theme: "dark" | "light") => {
   // Motion on: reveal and ledger states are switched off on purpose with reduced motion.
   const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "no-preference" });
   await context.addInitScript((value) => localStorage.setItem("theme", value), theme);
@@ -215,4 +215,4 @@ export async function classStates(browser: Browser, base: string, width: number,
   }
   await context.close();
   return [...tally].filter(([key, value]) => value.changed === 0 && !allowed(key)).map(([key, value]) => `${key} (${value.path}, ${width} ${theme})`);
-}
+};
