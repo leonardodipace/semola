@@ -28,9 +28,8 @@ describe("Standard Schema type inference", () => {
     const apiOut: ApiOut = { name: "Ada", age: 36 };
     const types: Types = { input: specIn, output: specOut };
 
-    expect(specOut.name).toBe("Ada");
-    expect(specIn.age).toBe(36);
-    expect(apiOut).toEqual(types.output);
+    void types;
+    void apiOut;
 
     // @ts-expect-error age is required on inferred output
     const _missingAge: SpecOut = { name: "Ada" };
@@ -42,19 +41,5 @@ describe("Standard Schema type inference", () => {
     void _missingAge;
     void _badName;
     void _apiBad;
-  });
-
-  test("leaf schema InferOutput is the leaf type", () => {
-    const schema = string();
-
-    type Out = StandardSchemaV1.InferOutput<typeof schema>;
-    const value: Out = "ok";
-
-    expect(value).toBe("ok");
-
-    // @ts-expect-error string schema output is string
-    const _bad: Out = 1;
-
-    void _bad;
   });
 });

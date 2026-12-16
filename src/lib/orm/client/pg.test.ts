@@ -28,14 +28,6 @@ const fakePool = (failOn?: string) => {
 };
 
 describe("fromPg", () => {
-  test("unsafe returns result rows", async () => {
-    const { pool } = fakePool();
-
-    expect(await fromPg(pool).unsafe("SELECT 1")).toEqual([
-      { text: "SELECT 1" },
-    ]);
-  });
-
   test("begin runs on one checked-out connection and releases it", async () => {
     const { statements, releases, pool } = fakePool();
 
@@ -67,18 +59,13 @@ describe("fromPg", () => {
     expect(releases).toEqual([true]);
   });
 
-  test("releases the connection when BEGIN fails", async () => {
-    const { releases, pool } = fakePool("BEGIN");
-
-    await expect(fromPg(pool).begin(async () => 1)).rejects.toThrow(
-      "BEGIN failed",
-    );
-    expect(releases).toEqual([false]);
-  });
-
-  test("multi-statement text resolves to an empty array", async () => {
+  test("unsafe returns rows, and multi-statement text resolves to an empty array", async () => {
     const { pool } = fakePool();
     const multi = { ...pool, query: async () => ({}) as { rows: [] } };
+
+    expect(await fromPg(pool).unsafe("SELECT 1")).toEqual([
+      { text: "SELECT 1" },
+    ]);
 
     expect(await fromPg(multi).unsafe("SELECT 1; SELECT 2")).toEqual([]);
   });

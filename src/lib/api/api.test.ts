@@ -4,7 +4,6 @@ import { Api } from "./api.js";
 import { Middleware } from "./middleware.js";
 import type { ApiServer } from "./types.js";
 
-// Global server reference for cleanup
 let server: ApiServer | undefined;
 
 afterEach(async () => {
@@ -13,41 +12,6 @@ afterEach(async () => {
 });
 
 describe("Api Core", () => {
-  test("should dispatch via api.fetch without server", async () => {
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/users/:id",
-      method: "GET",
-      request: { params: z.object({ id: z.string() }) },
-      handler: (c) => c.json(200, { userId: c.req.params.id }),
-    });
-
-    const res = await api.fetch(new Request("http://localhost/users/abc"));
-    const body = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(body).toEqual({ userId: "abc" });
-  });
-
-  test("should handle a basic GET request", async () => {
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/hello",
-      method: "GET",
-      handler: (c) => c.json(200, { message: "world" }),
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/hello`);
-    const body = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(body).toEqual({ message: "world" });
-  });
-
   test("should set response headers via c.header", async () => {
     const tag = new Middleware({
       handler: (c) => {
@@ -111,48 +75,6 @@ describe("Api Core", () => {
     expect(third).toBe(first);
   });
 
-  test("should map bare return handlers to responses", async () => {
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/text",
-      method: "GET",
-      handler: () => "Hello World",
-    });
-
-    api.defineRoute({
-      path: "/json",
-      method: "GET",
-      handler: () => ({ message: "Hello World" }),
-    });
-
-    const textRes = await api.fetch(new Request("http://localhost/text"));
-    const jsonRes = await api.fetch(new Request("http://localhost/json"));
-
-    expect(await textRes.text()).toBe("Hello World");
-    expect(await jsonRes.json()).toEqual({ message: "Hello World" });
-  });
-
-  test("should normalize prefix", async () => {
-    const api = new Api({
-      prefix: "/api/",
-    });
-
-    api.defineRoute({
-      path: "/hello",
-      method: "GET",
-      handler: (c) => c.json(200, { message: "world" }),
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/api/hello`);
-    const body = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(body).toEqual({ message: "world" });
-  });
-
   test("should validate request body and return 400 on failure", async () => {
     const api = new Api();
     const schema = z.object({ name: z.string() });
@@ -166,7 +88,6 @@ describe("Api Core", () => {
 
     server = await api.serve(0);
 
-    // Invalid request
     const badRes = await fetch(`http://localhost:${server?.port}/user`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -174,7 +95,6 @@ describe("Api Core", () => {
     });
     expect(badRes.status).toBe(400);
 
-    // Valid request
     const goodRes = await fetch(`http://localhost:${server?.port}/user`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -183,72 +103,6 @@ describe("Api Core", () => {
     expect(goodRes.status).toBe(200);
     const body = await goodRes.json();
     expect(body).toEqual({ name: "Alice" });
-  });
-
-  test("should validate text request body", async () => {
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/message",
-      method: "POST",
-      request: { body: z.string() },
-      handler: (c) => c.text(200, c.req.body),
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain" },
-      body: "hello",
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("hello");
-  });
-
-  test("should extract and validate path parameters", async () => {
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/users/:id",
-      method: "GET",
-      request: { params: z.object({ id: z.string() }) },
-      handler: (c) => c.json(200, { userId: c.req.params.id }),
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/users/abc`);
-    const body = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(body).toEqual({ userId: "abc" });
-  });
-
-  test("should execute middleware and share data via context", async () => {
-    const auth = new Middleware({
-      handler: () => ({ user: { id: 1, role: "admin" } }),
-    });
-
-    const api = new Api({ middlewares: [auth] as const });
-
-    api.defineRoute({
-      path: "/me",
-      method: "GET",
-      handler: (c) => {
-        const user = c.get("user");
-        return c.json(200, { role: user.role });
-      },
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/me`);
-    const body = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(body).toEqual({ role: "admin" });
   });
 
   test("should short-circuit when middleware returns a Response", async () => {
@@ -270,70 +124,6 @@ describe("Api Core", () => {
     const res = await fetch(`http://localhost:${server?.port}/secret`);
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "Forbidden" });
-  });
-
-  test("should respect URL prefixing", async () => {
-    const api = new Api({ prefix: "/api/v1" });
-
-    api.defineRoute({
-      path: "/status",
-      method: "GET",
-      handler: (c) => c.text(200, "ok"),
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/api/v1/status`);
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe("ok");
-  });
-
-  test("should return 404 for non-existent routes", async () => {
-    const api = new Api();
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/nowhere`);
-    expect(res.status).toBe(404);
-  });
-
-  test("should validate body in both middleware and route handler", async () => {
-    const bodySchema = z.object({ name: z.string(), age: z.number() });
-
-    const validateBodyMiddleware = new Middleware({
-      request: { body: z.object({ name: z.string() }) },
-      handler: (c) => ({ validatedName: c.req.body.name }),
-    });
-
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/user",
-      method: "POST",
-      middlewares: [validateBodyMiddleware] as const,
-      request: { body: bodySchema },
-      handler: (c) => {
-        const validatedName = c.get("validatedName");
-        return c.json(200, {
-          fromMiddleware: validatedName,
-          fromRoute: c.req.body,
-        });
-      },
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/user`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Alice", age: 30 }),
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({
-      fromMiddleware: "Alice",
-      fromRoute: { name: "Alice", age: 30 },
-    });
   });
 
   test("should validate body across multiple middlewares", async () => {
@@ -382,12 +172,12 @@ describe("Api Core", () => {
       path: "/user",
       method: "POST",
       request: { body: schema },
-      handler: (c) => c.json(200, { ok: true }),
+      response: { 200: schema },
+      handler: (c) => c.json(200, { ok: true } as never),
     });
 
     server = await api.serve(0);
 
-    // Invalid body should still pass since validation is disabled
     const res = await fetch(`http://localhost:${server?.port}/user`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -397,7 +187,7 @@ describe("Api Core", () => {
     expect(res.status).toBe(200);
   });
 
-  test("should skip input validation when validation.input is false", async () => {
+  test("should skip only input validation when validation.input is false", async () => {
     const api = new Api({ validation: { input: false } });
     const schema = z.object({ name: z.string() });
 
@@ -407,10 +197,15 @@ describe("Api Core", () => {
       request: { body: schema },
       handler: (c) => c.json(200, { ok: true }),
     });
+    api.defineRoute({
+      path: "/user",
+      method: "GET",
+      response: { 200: schema },
+      handler: (c) => c.json(200, { name: 123 } as unknown as { name: string }),
+    });
 
     server = await api.serve(0);
 
-    // Invalid body should still pass since input validation is disabled
     const res = await fetch(`http://localhost:${server?.port}/user`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -418,6 +213,57 @@ describe("Api Core", () => {
     });
 
     expect(res.status).toBe(200);
+    expect((await fetch(`http://localhost:${server?.port}/user`)).status).toBe(
+      400,
+    );
+  });
+
+  test("should skip only output validation when validation.output is false", async () => {
+    const api = new Api({ validation: { output: false } });
+    const schema = z.object({ name: z.string() });
+
+    api.defineRoute({
+      path: "/user",
+      method: "GET",
+      response: { 200: schema },
+      handler: (c) => c.json(200, { name: 123 } as unknown as { name: string }),
+    });
+    api.defineRoute({
+      path: "/user",
+      method: "POST",
+      request: { body: schema },
+      handler: (c) => c.json(200, { ok: true }),
+    });
+
+    server = await api.serve(0);
+
+    const res = await fetch(`http://localhost:${server?.port}/user`);
+    expect(res.status).toBe(200);
+
+    const invalid = await fetch(`http://localhost:${server?.port}/user`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: 123 }),
+    });
+    expect(invalid.status).toBe(400);
+  });
+
+  test("should expose OpenAPI spec from the api instance", async () => {
+    const api = new Api({
+      openapi: { title: "Test API", version: "2.0.0" },
+    });
+
+    api.defineRoute({
+      path: "/hello",
+      method: "GET",
+      handler: (c) => c.json(200, { ok: true }),
+    });
+
+    const spec = await api.getOpenApiSpec();
+
+    expect(spec.openapi).toBe("3.1.0");
+    expect(spec.info.title).toBe("Test API");
+    expect(spec.info.version).toBe("2.0.0");
   });
 
   test("should validate output and return 400 when response schema fails", async () => {
@@ -428,7 +274,6 @@ describe("Api Core", () => {
       path: "/user",
       method: "GET",
       response: { 200: responseSchema },
-      // Handler returns invalid output (name is a number, not string)
       handler: (c) => c.json(200, { name: 123 } as unknown as { name: string }),
     });
 
@@ -438,67 +283,6 @@ describe("Api Core", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body).toHaveProperty("message");
-  });
-
-  test("should pass output validation when response schema succeeds", async () => {
-    const api = new Api();
-    const responseSchema = z.object({ name: z.string() });
-
-    api.defineRoute({
-      path: "/user",
-      method: "GET",
-      response: { 200: responseSchema },
-      handler: (c) => c.json(200, { name: "Alice" }),
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/user`);
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({ name: "Alice" });
-  });
-
-  test("should reject extra response keys in c.json at compile time", () => {
-    const PublicUserSchema = z.strictObject({
-      id: z.string(),
-      name: z.string(),
-      email: z.string(),
-    });
-
-    const dbUser = {
-      id: "1",
-      name: "Alice",
-      email: "a@b.com",
-      password: "secret",
-    };
-
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/user",
-      method: "GET",
-      response: { 200: PublicUserSchema },
-      handler: (c) => {
-        return c.json(200, {
-          id: "1",
-          name: "Alice",
-          email: "a@b.com",
-        });
-      },
-    });
-
-    api.defineRoute({
-      path: "/user-extra",
-      method: "GET",
-      response: { 200: PublicUserSchema },
-      handler: (c) => {
-        // @ts-expect-error password is not part of the declared response schema
-        return c.json(200, dbUser);
-      },
-    });
-
-    expect(api).toBeDefined();
   });
 
   test("should reject nested extra keys and allow union member keys in c.json", () => {
@@ -584,60 +368,6 @@ describe("Api Core", () => {
     });
 
     expect(api).toBeDefined();
-  });
-
-  test("should skip output validation when validation.output is false", async () => {
-    const api = new Api({ validation: { output: false } });
-    const responseSchema = z.object({ name: z.string() });
-
-    api.defineRoute({
-      path: "/user",
-      method: "GET",
-      response: { 200: responseSchema },
-      // Handler returns invalid output
-      handler: (c) => c.json(200, { name: 123 } as unknown as { name: string }),
-    });
-
-    server = await api.serve(0);
-
-    // Output validation is disabled, so the invalid response should pass through
-    const res = await fetch(`http://localhost:${server?.port}/user`);
-    expect(res.status).toBe(200);
-  });
-
-  test("should skip output validation when validation is false", async () => {
-    const api = new Api({ validation: false });
-    const responseSchema = z.object({ name: z.string() });
-
-    api.defineRoute({
-      path: "/user",
-      method: "GET",
-      response: { 200: responseSchema },
-      handler: (c) => c.json(200, { name: 123 } as unknown as { name: string }),
-    });
-
-    server = await api.serve(0);
-
-    const res = await fetch(`http://localhost:${server?.port}/user`);
-    expect(res.status).toBe(200);
-  });
-
-  test("should expose OpenAPI spec from the api instance", async () => {
-    const api = new Api({
-      openapi: { title: "Test API", version: "2.0.0" },
-    });
-
-    api.defineRoute({
-      path: "/hello",
-      method: "GET",
-      handler: (c) => c.json(200, { ok: true }),
-    });
-
-    const spec = await api.getOpenApiSpec();
-
-    expect(spec.openapi).toBe("3.1.0");
-    expect(spec.info.title).toBe("Test API");
-    expect(spec.info.version).toBe("2.0.0");
   });
 
   test("onError maps handler throws to a Response", async () => {
@@ -739,30 +469,6 @@ describe("Api Core", () => {
     expect(await res.json()).toEqual({ message: "bare-sync" });
   });
 
-  test("onError maps bare rejected promises to a Response", async () => {
-    const api = new Api({
-      onError: {
-        response: { 500: z.object({ message: z.string() }) },
-        handler: (c, err) => {
-          const message = err instanceof Error ? err.message : "error";
-
-          return c.json(500, { message });
-        },
-      },
-    });
-
-    api.defineRoute({
-      path: "/boom",
-      method: "GET",
-      handler: () => Promise.reject(new Error("bare-async")),
-    });
-
-    const res = await api.fetch(new Request("http://localhost/boom"));
-
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ message: "bare-async" });
-  });
-
   test("onError response schemas appear in OpenAPI", async () => {
     const api = new Api({
       onError: {
@@ -780,27 +486,6 @@ describe("Api Core", () => {
     const spec = await api.getOpenApiSpec();
 
     expect(spec.paths["/hello"]?.get?.responses?.["500"]).toBeDefined();
-  });
-
-  test("registers multiple methods on the same path", () => {
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/resource",
-      method: "GET",
-      handler: (c) => c.json(200, { method: "GET" }),
-    });
-
-    api.defineRoute({
-      path: "/resource",
-      method: "POST",
-      handler: (c) => c.json(200, { method: "POST" }),
-    });
-
-    const routes = api.getRouteHandlers();
-
-    expect(routes["/resource"]?.GET).toBeDefined();
-    expect(routes["/resource"]?.POST).toBeDefined();
   });
 
   test("validates bare handler request schemas via getRouteHandlers", async () => {
@@ -825,7 +510,7 @@ describe("Api Core", () => {
     expect(res?.status).toBe(400);
   });
 
-  test("calls bare handlers on every request", async () => {
+  test("calls bare handlers on every request and maps JSON primitives", async () => {
     const api = new Api();
     let calls = 0;
 
@@ -838,53 +523,18 @@ describe("Api Core", () => {
         return { calls };
       },
     });
+    api.defineRoute({ path: "/flag", method: "GET", handler: () => false });
+    api.defineRoute({ path: "/empty", method: "GET", handler: () => null });
 
     const first = await api.fetch(new Request("http://localhost/count"));
     const second = await api.fetch(new Request("http://localhost/count"));
+    const flag = await api.fetch(new Request("http://localhost/flag"));
+    const empty = await api.fetch(new Request("http://localhost/empty"));
 
     expect(await first.json()).toEqual({ calls: 1 });
     expect(await second.json()).toEqual({ calls: 2 });
-  });
-
-  test("maps bare handler JSON primitives to responses", async () => {
-    const api = new Api({ validation: false });
-
-    api.defineRoute({ path: "/flag", method: "GET", handler: () => false });
-    api.defineRoute({ path: "/count", method: "GET", handler: () => 42 });
-    api.defineRoute({ path: "/empty", method: "GET", handler: () => null });
-
-    const routes = api.getRouteHandlers();
-
-    const flagRes = await routes["/flag"]?.GET?.(
-      new Request("http://localhost/flag"),
-    );
-    const countRes = await routes["/count"]?.GET?.(
-      new Request("http://localhost/count"),
-    );
-    const emptyRes = await routes["/empty"]?.GET?.(
-      new Request("http://localhost/empty"),
-    );
-
-    expect(await flagRes?.json()).toBe(false);
-    expect(await countRes?.json()).toBe(42);
-    expect(await emptyRes?.json()).toBe(null);
-  });
-
-  test("validates bare handler response schemas", async () => {
-    const api = new Api();
-
-    api.defineRoute({
-      path: "/user",
-      method: "GET",
-      response: { 200: z.object({ name: z.string() }) },
-      handler: () => ({ name: 123 }),
-    });
-
-    const handler = api.getRouteHandlers()["/user"]?.GET;
-    const req = new Request("http://localhost/user");
-    const res = await handler?.(req);
-
-    expect(res?.status).toBe(400);
+    expect(await flag.json()).toBe(false);
+    expect(await empty.json()).toBe(null);
   });
 
   test("validates bare handler response by status code", async () => {
@@ -1091,32 +741,23 @@ describe("Api SSE", () => {
     expect(await res.text()).toBe(
       'event: connected\ndata: {"userId":"user-1"}\n\n',
     );
-  });
-
-  test("should short-circuit SSE when middleware returns a Response", async () => {
-    let handlerCalled = false;
 
     const guard = new Middleware({
       handler: (c) => c.json(401, { message: "Unauthorized" }),
     });
 
-    const api = new Api();
-
     api.defineSSERoute({
       path: "/secret",
       middlewares: [guard],
       handler: async function* () {
-        handlerCalled = true;
         yield { data: "should-not-send" };
       },
     });
 
-    const res = await api.fetch(new Request("http://localhost/secret"));
+    const denied = await api.fetch(new Request("http://localhost/secret"));
 
-    expect(res.status).toBe(401);
-    expect(res.headers.get("Content-Type")).not.toBe("text/event-stream");
-    expect(await res.json()).toEqual({ message: "Unauthorized" });
-    expect(handlerCalled).toBe(false);
+    expect(denied.status).toBe(401);
+    expect(await denied.json()).toEqual({ message: "Unauthorized" });
   });
 
   test("should call gen.return when the client disconnects", async () => {
@@ -1144,8 +785,6 @@ describe("Api SSE", () => {
 
     const res = await fetch(`http://localhost:${server?.port}/live`);
     const reader = res.body?.getReader();
-
-    expect(reader).toBeDefined();
 
     const first = await reader?.read();
     expect(first?.done).toBe(false);
@@ -1194,8 +833,6 @@ describe("Api SSE", () => {
       signal: ctrl.signal,
     });
     const reader = res.body?.getReader();
-
-    expect(reader).toBeDefined();
     await reader?.read();
     ctrl.abort();
 

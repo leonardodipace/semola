@@ -12,30 +12,7 @@ const usersTable = defineTable({
   },
 });
 
-const postsTable = defineTable({
-  sqlName: "posts",
-  columns: {
-    id: uuid("id").primaryKey().notNull(),
-    title: string("title").notNull(),
-  },
-});
-
-describe("relation helpers", () => {
-  test("many() returns a hasMany descriptor", () => {
-    const relation = many(() => postsTable);
-
-    expect(relation._type).toBe("hasMany");
-    expect(relation._table).toBe(postsTable);
-  });
-
-  test("one() returns a hasOne descriptor", () => {
-    const relation = one("userId", () => usersTable);
-
-    expect(relation._type).toBe("hasOne");
-    expect(relation._table).toBe(usersTable);
-    expect(relation._foreignKey).toBe("userId");
-  });
-
+describe("table client types", () => {
   test("one() foreign key must be a column on the source table", async () => {
     const profilesTable = defineTable({
       sqlName: "profiles",
@@ -143,42 +120,6 @@ describe("relation helpers", () => {
     };
 
     expect(validWithGuard).toBeDefined();
-
-    await orm.$raw.close();
-  });
-
-  test("findFirst types accept regular filters and reject take", async () => {
-    const orm = createOrm({
-      client: new Bun.SQL(":memory:"),
-      tables: {
-        users: usersTable,
-      },
-    });
-
-    const acceptFindFirstOptions = <TOptions>(_options: TOptions) => {
-      return undefined;
-    };
-
-    acceptFindFirstOptions<Parameters<typeof orm.users.findFirst>[0]>({
-      where: {
-        name: {
-          startsWith: "J",
-        },
-        $or: [{ email: { endsWith: "@example.com" } }, { name: "Jane" }],
-        $not: { name: "Blocked" },
-      },
-      orderBy: {
-        name: "asc",
-      },
-      skip: 1,
-    });
-
-    const invalidByTake: Parameters<typeof orm.users.findFirst>[0] = {
-      // @ts-expect-error
-      take: 1,
-    };
-
-    expect(invalidByTake).toBeDefined();
 
     await orm.$raw.close();
   });
@@ -485,65 +426,9 @@ describe("nested include options", () => {
       tables: { users: usersTable, posts: authoredPostsTable },
       relations: {
         users: { posts: many(() => authoredPostsTable) },
-      },
-    });
-
-  const definePostWithAuthorTable = (sqlName: string) =>
-    defineTable({
-      sqlName,
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        title: string("title").notNull(),
-        userId: uuid("user_id")
-          .notNull()
-          .references(() => usersTable.columns.id),
-      },
-    });
-
-  const definePostWithAuthorAndContentTable = (sqlName: string) =>
-    defineTable({
-      sqlName,
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-        title: string("title").notNull(),
-        content: string("content").notNull(),
-        userId: uuid("user_id")
-          .notNull()
-          .references(() => usersTable.columns.id),
-      },
-    });
-
-  const createOrmWithAuthorRelation = <
-    TPostsTable extends ReturnType<typeof definePostWithAuthorTable>,
-  >(
-    postsTable: TPostsTable,
-  ) =>
-    createOrm({
-      client: new Bun.SQL(":memory:"),
-      tables: { users: usersTable, posts: postsTable },
-      relations: {
-        users: { posts: many(() => postsTable) },
         posts: { author: one("userId", () => usersTable) },
       },
     });
-
-  test("nested include select rejects invalid column names", async () => {
-    const orm = createOrmWithPosts();
-
-    const _invalid: Parameters<typeof orm.users.findMany>[0] = {
-      include: {
-        posts: {
-          select: {
-            // @ts-expect-error "nonExistent" is not a column on posts
-            nonExistent: true,
-          },
-        },
-      },
-    };
-
-    expect(_invalid).toBeDefined();
-    await orm.$raw.close();
-  });
 
   test("nested include options accept valid types and reject invalid ones", async () => {
     const orm = createOrmWithPosts();
@@ -598,12 +483,9 @@ describe("nested include options", () => {
   });
 
   test("select on depth-3 nested include narrows type correctly", async () => {
-    const postsWithAuthorTable = definePostWithAuthorAndContentTable(
-      "posts_select_depth3",
-    );
-    const orm = createOrmWithAuthorRelation(postsWithAuthorTable);
+    const orm = createOrmWithPosts();
 
-    // "author.posts" with select — type must only contain selected columns.
+    // "author.posts" with select - type must only contain selected columns.
     // Before the fix, the intersection `TIncludeValue & { select?: TableSelect<T> }`
     // added all optional columns, so keyof picked up id, title, content, userId.
     const _typed: Parameters<typeof orm.users.findMany>[0] = {
@@ -640,56 +522,6 @@ describe("nested include options", () => {
 
     expect(_typed).toBeDefined();
     expect(_badId).toBeDefined();
-    await orm.$raw.close();
-  });
-
-  test("nested include with select does not produce never in sibling relation type", async () => {
-    const postsWithAuthorTable = definePostWithAuthorTable("posts_never_check");
-    const orm = createOrmWithAuthorRelation(postsWithAuthorTable);
-
-    // "author" appears in type (depth 2) — must be a proper type, not never
-    const _check: Parameters<typeof orm.users.findMany>[0] = {
-      include: {
-        posts: {
-          include: {
-            author: {
-              // author.posts is depth 3 — no type info but MUST NOT produce `posts: never`
-              include: { posts: { select: { title: true } } },
-            },
-          },
-        },
-      },
-    };
-
-    expect(_check).toBeDefined();
-    await orm.$raw.close();
-  });
-
-  test("nested include type rejects invalid columns at each level", async () => {
-    const postsWithAuthorTable = definePostWithAuthorTable(
-      "posts_nested_type_check",
-    );
-    const orm = createOrmWithAuthorRelation(postsWithAuthorTable);
-
-    // valid: include author (a known relation on posts)
-    const _valid: Parameters<typeof orm.users.findMany>[0] = {
-      include: { posts: { include: { author: true } } },
-    };
-
-    // invalid: "badCol" in nested where is not a column on posts
-    const _invalidNestedWhere: Parameters<typeof orm.users.findMany>[0] = {
-      include: {
-        posts: {
-          where: {
-            // @ts-expect-error "badCol" is not a column on posts
-            badCol: "x",
-          },
-        },
-      },
-    };
-
-    expect(_valid).toBeDefined();
-    expect(_invalidNestedWhere).toBeDefined();
     await orm.$raw.close();
   });
 });

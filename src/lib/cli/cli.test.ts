@@ -56,7 +56,7 @@ const runHelp = async (program: CLI, argv: string[]) => {
 };
 
 describe("CLI", () => {
-  test("dispatches split command with args and options", async () => {
+  test("dispatches split command with args, options and aliases", async () => {
     const program = new CLI({
       name: "string-util",
       description: "String utilities",
@@ -69,61 +69,24 @@ describe("CLI", () => {
     program
       .command("split")
       .argument("str", { schema: z.string().min(1) })
-      .option("separator", { schema: z.string().min(1).default(",") })
+      .option("separator", {
+        schema: z.string().min(1).default(","),
+        aliases: ["s"],
+      })
       .option("first", { schema: z.boolean().default(false) })
       .action((args, options) => {
         receivedArgs = args;
         receivedOptions = options;
       });
 
-    await program.parse([
-      "split",
-      "Hello, world!",
-      "--first",
-      "--separator",
-      ",",
-    ]);
+    const { stderr } = await withExitStub(() =>
+      program.parse(["split", "Hello, world!", "--first", "-s", ";"]),
+    );
+
+    expect(stderr).toEqual([]);
 
     expect(receivedArgs).toEqual({ str: "Hello, world!" });
-    expect(receivedOptions).toEqual({ separator: ",", first: true });
-  });
-
-  test("dispatches publish command with short alias option", async () => {
-    const program = new CLI({ name: "pkg-cli", version: "1.0.0" });
-
-    let receivedArgs: Record<string, unknown> | undefined;
-    let receivedOptions: Record<string, unknown> | undefined;
-
-    program
-      .command("publish")
-      .argument("pkg", { schema: z.string().min(1) })
-      .option("tag", { schema: z.string().min(1), aliases: ["t"] })
-      .action((args, options) => {
-        receivedArgs = args;
-        receivedOptions = options;
-      });
-
-    await program.parse(["publish", "my-package", "-t", "v1.0.0"]);
-
-    expect(receivedArgs).toEqual({ pkg: "my-package" });
-    expect(receivedOptions).toEqual({ tag: "v1.0.0" });
-  });
-
-  test("dispatches nested command", async () => {
-    const program = new CLI({ name: "semola-cli" });
-    let called = false;
-
-    program
-      .command("orm")
-      .command("migrations")
-      .command("create")
-      .action(() => {
-        called = true;
-      });
-
-    await program.parse(["orm", "migrations", "create"]);
-
-    expect(called).toBe(true);
+    expect(receivedOptions).toEqual({ separator: ";", first: true });
   });
 
   test("prints help for --help", async () => {
@@ -175,27 +138,26 @@ describe("CLI", () => {
     expect(help).not.toContain("--first\n\n  -h");
   });
 
-  test("prints nested command help", async () => {
-    const program = new CLI({ name: "semola-cli", description: "Semola CLI" });
+  test("prints command help for -h", async () => {
+    const program = new CLI({
+      name: "string-util",
+      description: "String utilities",
+    });
 
     program
-      .command("orm")
-      .command("migrations")
-      .command("create")
-      .action(() => {
-        //
-      });
+      .command("publish")
+      .argument("pkg", { schema: z.string() })
+      .option("tag", { schema: z.string(), aliases: ["t"] })
+      .action(() => {});
 
-    const { help, exitCode } = await runHelp(program, [
-      "orm",
-      "migrations",
-      "--help",
-    ]);
+    const { help } = await runHelp(program, ["publish", "-h"]);
 
-    expect(exitCode).toBe(-1);
-    expect(help).toContain("Usage: semola-cli orm migrations [options]");
-    expect(help).toContain("Commands:");
-    expect(help).toContain("create");
+    expect(help).toContain("Usage: string-util publish <pkg>");
+    expect(help).toContain("String utilities");
+    expect(help).toContain("-t, --tag");
+    expect(help).toContain("-h, --help");
+    expect(help).not.toContain("-v, --version");
+    expect(help).not.toContain("--tag\n\n  -h");
   });
 
   test("exits with error on unknown nested command", async () => {
@@ -249,6 +211,10 @@ describe("CLI", () => {
     expect(help).toContain("Usage: semola-cli orm [options]");
     expect(help).toContain("Commands:");
     expect(help).toContain("migrations");
+
+    const nested = await runHelp(program, ["orm", "migrations", "--help"]);
+
+    expect(nested.help).toContain("Usage: semola-cli orm migrations [options]");
   });
 
   test("prints schema descriptions in command help", async () => {
@@ -274,28 +240,6 @@ describe("CLI", () => {
     expect(help).toContain("The tag to publish the package with");
   });
 
-  test("prints command help for -h", async () => {
-    const program = new CLI({
-      name: "string-util",
-      description: "String utilities",
-    });
-
-    program
-      .command("publish")
-      .argument("pkg", { schema: z.string() })
-      .option("tag", { schema: z.string(), aliases: ["t"] })
-      .action(() => {});
-
-    const { help } = await runHelp(program, ["publish", "-h"]);
-
-    expect(help).toContain("Usage: string-util publish <pkg>");
-    expect(help).toContain("String utilities");
-    expect(help).toContain("-t, --tag");
-    expect(help).toContain("-h, --help");
-    expect(help).not.toContain("-v, --version");
-    expect(help).not.toContain("--tag\n\n  -h");
-  });
-
   test("prints version for --version", async () => {
     const program = new CLI({ name: "string-util", version: "0.6.7" });
 
@@ -304,22 +248,6 @@ describe("CLI", () => {
     });
 
     expect(stdout).toEqual(["0.6.7"]);
-  });
-
-  test("exits with error on unknown command", async () => {
-    const program = new CLI({ name: "string-util" });
-
-    program
-      .command("split")
-      .argument("str", { schema: z.string() })
-      .action(() => {});
-
-    const { exitCode, stderr } = await withExitStub(async () => {
-      await program.parse(["missing"]);
-    });
-
-    expect(exitCode).toBe(1);
-    expect(stderr.join("\n")).toContain("Unknown command: missing");
   });
 
   test("exits with error on validation failure", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { PromptEnvironmentError } from "../errors.js";
-import { createNodePromptRuntime, NodePromptRuntime } from "./runtime.js";
+import { NodePromptRuntime } from "./runtime.js";
 
 class MockStdin extends EventEmitter {
   public isTTY = true;
@@ -40,34 +40,19 @@ class MockStdout {
 }
 
 describe("NodePromptRuntime", () => {
-  test("createNodePromptRuntime should return NodePromptRuntime", () => {
-    const runtime = createNodePromptRuntime();
+  test("init should throw environment error when stdin or stdout is not a TTY", () => {
+    for (const stream of ["stdin", "stdout"] as const) {
+      const stdin = new MockStdin();
+      const stdout = new MockStdout();
+      (stream === "stdin" ? stdin : stdout).isTTY = false;
 
-    expect(runtime).toBeInstanceOf(NodePromptRuntime);
-  });
+      const runtime = new NodePromptRuntime(stdin, stdout);
 
-  test("isInteractive should return false when tty is unavailable", () => {
-    const stdin = new MockStdin();
-    const stdout = new MockStdout();
-    stdin.isTTY = false;
-
-    const runtime = new NodePromptRuntime(stdin, stdout);
-
-    expect(runtime.isInteractive()).toBe(false);
-  });
-
-  test("init should throw environment error when not interactive", () => {
-    const stdin = new MockStdin();
-    const stdout = new MockStdout();
-    stdout.isTTY = false;
-
-    const runtime = new NodePromptRuntime(stdin, stdout);
-    const fn = () => runtime.init();
-
-    expect(fn).toThrow(PromptEnvironmentError);
-    expect(fn).toThrow(
-      "Interactive prompts require a TTY with raw mode support",
-    );
+      expect(() => runtime.init()).toThrow(PromptEnvironmentError);
+      expect(() => runtime.init()).toThrow(
+        "Interactive prompts require a TTY with raw mode support",
+      );
+    }
   });
 
   test("init should setup raw mode and close should restore terminal", () => {

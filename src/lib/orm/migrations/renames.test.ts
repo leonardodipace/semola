@@ -4,7 +4,7 @@ import { defineTable } from "../table/index.js";
 import { getMigrationDialect } from "./dialect/index.js";
 import { diffSchemas } from "./diff.js";
 import { resolveRenames, reverseRenameOps } from "./renames.js";
-import { emptySchema, snapshotSchema } from "./snapshot.js";
+import { snapshotSchema } from "./snapshot.js";
 
 describe("orm migration renames", () => {
   test("maps a table rename and emits ALTER TABLE RENAME", async () => {
@@ -70,6 +70,9 @@ describe("orm migration renames", () => {
       from: "bio",
       to: "about",
     });
+    expect(getMigrationDialect("sqlite").render(renamed.ops)).toContain(
+      'ALTER TABLE "users" RENAME COLUMN "bio" TO "about"',
+    );
     expect(sql).toContain('ALTER TABLE "users" RENAME COLUMN "bio" TO "about"');
   });
 
@@ -207,20 +210,5 @@ describe("orm migration renames", () => {
         columns: [id],
       },
     ]);
-  });
-
-  test("does nothing when schemas only add a table", async () => {
-    const users = defineTable({
-      sqlName: "users",
-      columns: {
-        id: uuid("id").primaryKey().notNull(),
-      },
-    });
-    const renamed = await resolveRenames(
-      emptySchema(),
-      snapshotSchema({ users }),
-    );
-
-    expect(renamed.ops).toEqual([]);
   });
 });

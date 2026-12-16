@@ -17,8 +17,9 @@ describe("parseHistory", () => {
     expect(() => parseHistory(["null"])).toThrow(SerializationError);
   });
 
-  test("roundtrips a basic event sequence", () => {
+  test("TimerFired inherits delayMs", () => {
     const now = 1_700_000_000_000;
+    const delayMs = 5_000;
 
     const view = parseHistory([
       JSON.stringify({
@@ -26,31 +27,21 @@ describe("parseHistory", () => {
         timestamp: now,
       }),
       JSON.stringify({
-        type: "StepStarted",
-        stepId: "s1",
-        stepName: "work",
-        attempt: 1,
-        timestamp: now + 1,
+        type: "TimerStarted",
+        timerId: "t1",
+        fireAt: now + delayMs,
+        timestamp: now,
       }),
       JSON.stringify({
-        type: "StepCompleted",
-        stepId: "s1",
-        stepName: "work",
-        result: "42",
-        timestamp: now + 2,
-      }),
-      JSON.stringify({
-        type: "WorkflowCompleted",
-        result: "42",
-        timestamp: now + 3,
+        type: "TimerFired",
+        timerId: "t1",
+        timestamp: now + delayMs,
       }),
     ]);
 
-    expect(view.steps.get("s1")).toEqual({
-      status: "completed",
-      stepName: "work",
-      result: "42",
-      completedAt: now + 2,
+    expect(view.timers.get("t1")).toEqual({
+      status: "fired",
+      delayMs,
     });
   });
 
@@ -84,6 +75,7 @@ describe("parseHistory", () => {
         stepId: "a1",
         stepName: "two",
         error: "boom",
+        errorName: "ChargeError",
         retryable: true,
         attempt: 3,
         timestamp: now + 1,
@@ -94,13 +86,31 @@ describe("parseHistory", () => {
 
     const view = parseHistory(events.map((event) => JSON.stringify(event)));
 
-    expect(view.steps.get("a0")?.status).toBe("completed");
+    expect(view.steps.get("a0")).toEqual({
+      status: "completed",
+      stepName: "one",
+      result: "1",
+      completedAt: now,
+    });
     expect(view.steps.get("a1")).toEqual({
       status: "started",
       stepName: "two",
       attempt: 1,
     });
     expect([...view.started]).toEqual(["a0", "a1"]);
+
+    const failed = parseHistory(
+      events.slice(0, -1).map((event) => JSON.stringify(event)),
+    );
+
+    expect(failed.steps.get("a1")).toEqual({
+      status: "failed",
+      stepName: "two",
+      error: { name: "ChargeError", message: "boom" },
+      retryable: true,
+      attempt: 3,
+      failedAt: now + 1,
+    });
   });
 
   test("applying events one by one matches parsing the stored list", () => {
@@ -186,30 +196,6 @@ describe("parseHistory", () => {
     expect(undoStepId("a3")).toBe("u3");
   });
 
-  test("failed step keeps the stored error name", () => {
-    const view = parseHistory([
-      JSON.stringify({
-        type: "StepFailed",
-        stepId: "a0",
-        stepName: "charge",
-        error: "card declined",
-        errorName: "CardDeclinedError",
-        retryable: false,
-        attempt: 1,
-        timestamp: 1,
-      }),
-    ]);
-
-    expect(view.steps.get("a0")).toEqual({
-      status: "failed",
-      stepName: "charge",
-      error: { name: "CardDeclinedError", message: "card declined" },
-      retryable: false,
-      attempt: 1,
-      failedAt: 1,
-    });
-  });
-
   test("history without error names reads them as Error", () => {
     const view = parseHistory(
       [
@@ -240,34 +226,6 @@ describe("parseHistory", () => {
     expect(view.compensation?.error).toEqual({
       name: "Error",
       message: "boom",
-    });
-  });
-
-  test("TimerFired inherits delayMs", () => {
-    const now = 1_700_000_000_000;
-    const delayMs = 5_000;
-
-    const view = parseHistory([
-      JSON.stringify({
-        type: "WorkflowStarted",
-        timestamp: now,
-      }),
-      JSON.stringify({
-        type: "TimerStarted",
-        timerId: "t1",
-        fireAt: now + delayMs,
-        timestamp: now,
-      }),
-      JSON.stringify({
-        type: "TimerFired",
-        timerId: "t1",
-        timestamp: now + delayMs,
-      }),
-    ]);
-
-    expect(view.timers.get("t1")).toEqual({
-      status: "fired",
-      delayMs,
     });
   });
 });

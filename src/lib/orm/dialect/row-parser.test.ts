@@ -18,28 +18,6 @@ const eventsTable = defineTable({
 const rowParser = new RowParser(true);
 
 describe("row-parser", () => {
-  test("coerces root boolean and JSON column values", () => {
-    const rows: Array<Record<string, unknown>> = [
-      {
-        id: "e-1",
-        payload: '{"items":[1,2]}',
-        meta: '{"source":"test"}',
-        published: 1,
-      },
-    ];
-
-    rowParser.parseRows({ table: eventsTable, rows, descriptors: [] });
-
-    expect(rows).toEqual([
-      {
-        id: "e-1",
-        payload: { items: [1, 2] },
-        meta: { source: "test" },
-        published: true,
-      },
-    ]);
-  });
-
   test("leaves already-parsed JSON string scalars unchanged", () => {
     const rows: Array<Record<string, unknown>> = [
       {

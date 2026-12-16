@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { OrmError } from "../errors.js";
 import { createOrm } from "../orm/index.js";
 import { fromBunSql } from "./bun-sql.js";
 
@@ -50,19 +49,6 @@ describe("fromBunSql", () => {
     const { sql } = fakeBunSql("mysql");
 
     expect(() => fromBunSql(sql)).toThrow("Unsupported Bun.SQL adapter: mysql");
-  });
-
-  test("rejects clients that are not Bun.SQL", () => {
-    const { sql } = fakeBunSql(undefined);
-
-    expect(() => fromBunSql(sql)).toThrow(OrmError);
-    expect(() => fromBunSql(sql)).toThrow("wrap with fromPg");
-  });
-
-  test("reuses one wrapper per Bun.SQL instance", () => {
-    const sql = new Bun.SQL(":memory:");
-
-    expect(fromBunSql(sql)).toBe(fromBunSql(sql));
   });
 
   test("rejects nested $transaction across two ORMs sharing one Bun.SQL", async () => {

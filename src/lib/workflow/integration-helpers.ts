@@ -88,21 +88,14 @@ export const failNext = (redis: Bun.RedisClient, command: FailableCommand) => {
   };
 };
 
-export const leaseKeys = async (redis: Bun.RedisClient) => {
-  const found: string[] = [];
+// Simulates a crashed worker whose lease has run out.
+export const expireLeases = async (redis: Bun.RedisClient) => {
   let cursor = "0";
 
   do {
     const [next, batch] = await redis.scan(cursor, "MATCH", "*:lease:*");
 
-    found.push(...batch);
+    for (const key of batch) await redis.del(key);
     cursor = next;
   } while (cursor !== "0");
-
-  return found;
-};
-
-// Simulates a crashed worker whose lease has run out.
-export const expireLeases = async (redis: Bun.RedisClient) => {
-  for (const key of await leaseKeys(redis)) await redis.del(key);
 };
