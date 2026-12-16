@@ -24,7 +24,13 @@ const sections = (markdown: string) => {
   let fence: string | null = null;
   for (const line of markdown.replace(/\r/g, "").split("\n")) {
     const fenceMark = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
-    if (fenceMark && (fence === null || fenceMark.startsWith(fence))) fence = fence === null ? fenceMark.slice(0, 3) : null;
+    if (fenceMark && fence === null) {
+      fence = fenceMark;
+    } else if (fenceMark && fence !== null && fenceMark[0] === fence[0] && fenceMark.length >= fence.length && line.trim() === fenceMark) {
+      fence = null;
+      if (parts.length > 0) parts[parts.length - 1] += `${line}\n`;
+      continue;
+    }
     if (fence === null && !fenceMark && /^#{2,3} .+$/.test(line)) {
       parts.push("");
       continue;

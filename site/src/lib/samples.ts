@@ -22,9 +22,13 @@ const isRegionMarker = (line: string) => /^\s*\/\/ #(end)?region/.test(line);
  * `highlight()` looks a sample up here to compile it inside its file and
  * add type hovers.
  */
-const sources = new Map<string, TwoslashInput>();
+const sources = new Map<string, TwoslashInput | null>();
 
-export const sampleSource = (code: string) => sources.get(code);
+/** `undefined` when unknown or registered from two places with different context: no hovers then. */
+export const sampleSource = (code: string) => sources.get(code) ?? undefined;
+
+const sameContext = (a: TwoslashInput, b: TwoslashInput) =>
+  a.file === b.file && a.before.join("\n") === b.before.join("\n") && a.after.join("\n") === b.after.join("\n");
 
 /**
  * Reads a region of a compiled, tested example file. Every code sample the
@@ -59,7 +63,11 @@ export const sample = (file: string, region?: string, options: SampleOptions = {
 
   // Samples with lines removed no longer compile as shown, so they get no hovers.
   if (!options.stripExpectError) {
-    sources.set(code, { file, before, shown: code, after });
+    const entry: TwoslashInput = { file, before, shown: code, after };
+    const existing = sources.get(code);
+    // null marks code seen in two different contexts; it renders without hovers.
+    if (existing === undefined) sources.set(code, entry);
+    else if (existing !== null && !sameContext(existing, entry)) sources.set(code, null);
   }
 
   return code;

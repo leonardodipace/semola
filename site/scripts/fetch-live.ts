@@ -16,6 +16,9 @@ const fail = (message: string): never => {
     console.warn(`fetch-live: ${message}. Keeping the committed src/data/live.json (CI fails here instead).`);
     process.exit(0);
   }
+  return fatal(message);
+};
+const fatal = (message: string): never => {
   console.error(`fetch-live: ${message}`);
   process.exit(1);
 };
@@ -46,7 +49,7 @@ const latest: string = npm["dist-tags"].latest;
 const installed = JSON.parse(readFileSync(join(root, "node_modules/semola/package.json"), "utf8")).version;
 if (installed !== latest) {
   const message = `installed semola ${installed} but npm latest is ${latest}. Run \`bun add semola@${latest}\` and fix any sample that breaks.`;
-  if (process.env.REQUIRE_LATEST_SEMOLA) fail(message);
+  if (process.env.REQUIRE_LATEST_SEMOLA) fatal(message);
   // On GitHub Actions this shows as a warning annotation on the run.
   console.warn(process.env.GITHUB_ACTIONS ? `::warning title=semola is behind npm::${message}` : `fetch-live: ${message}`);
 }
