@@ -1,0 +1,496 @@
+---
+import FilterMenu from "../components/FilterMenu.astro";
+import Icon from "../components/Icon.astro";
+import live from "../data/live.json";
+import Base from "../layouts/Base.astro";
+import { ENTRY_TYPES, entryHtml, groupEntries } from "../lib/changelog";
+import { formatDate, SITE } from "../lib/site";
+
+const releases = live.changelog.map((release) => ({ ...release, groups: groupEntries(release.entries) }));
+const entries = live.changelog.flatMap((release) => release.entries);
+const modules = [...new Set(entries.map((entry) => entry.module).filter((name): name is string => Boolean(name)))].sort();
+const options = [
+  { value: "", label: "All modules", count: entries.length },
+  ...modules.map((name) => ({ value: name, label: `semola/${name}`, count: entries.filter((entry) => entry.module === name).length })),
+];
+const isMinor = (version: string) => version.endsWith(".0");
+---
+<Base
+  title="Changelog"
+  description={`New features, improvements and fixes in every semola release. Latest: ${live.npm.latest} on ${formatDate(live.npm.publishedAt)}.`}
+  breadcrumbs={[{ name: "Changelog", path: "/changelog" }]}
+>
+  <header class="page-hero container">
+    <span class="eyebrow">Changelog</span>
+    <h1 class="h-display">What's new in Semola.</h1>
+    <p class="lead">Every release, with its changes grouped into new features, improvements and fixes.</p>
+    <div class="feeds">
+      <a class="feed" href="/changelog.xml"><Icon name="external" size={13} /> RSS feed</a>
+      <a class="feed" href={SITE.releases}><Icon name="github" size={13} /> Releases on GitHub</a>
+    </div>
+  </header>
+
+  <div class="container changelog">
+    <div class="toolbar">
+      <FilterMenu id="module-filter" label="Module" param="module" options={options} />
+      <ul class="legend" aria-label="Entry types">
+        {ENTRY_TYPES.map((type) => (
+          <li><span class:list={["badge", type.id]}>{type.label}</span><span class="legend-text">{type.text}</span></li>
+        ))}
+      </ul>
+    </div>
+
+    <ol class="timeline" id="releases">
+      {releases.map((release, index) => (
+        <li class:list={["release", { minor: isMinor(release.version), "is-last": index === releases.length - 1 }]} id={`v${release.version}`}>
+          <div class="meta">
+            <h2><a href={`#v${release.version}`} class="mono">{release.version}</a></h2>
+            <time datetime={release.date}>{formatDate(release.date)}</time>
+            {isMinor(release.version) && <span class="tag">Minor release</span>}
+          </div>
+          <div class="rail" aria-hidden="true"><span class="node" /></div>
+          <div class="body">
+            {release.groups.map((group) => (
+              <section class="group" data-group>
+                <h3><span class:list={["badge", group.id]}>{group.label}</span><span class="count tnum" data-count>{group.entries.length}</span></h3>
+                <ul>
+                  {group.entries.map((entry) => (
+                    <li data-module={entry.module ?? ""}>
+                      <span class="chip">{entry.module && <a class="module mono" href={`/docs/${entry.module}`}>{entry.module}</a>}</span>
+                      <span class="text">
+                        <Fragment set:html={entryHtml(entry.text)} />
+                        <a class="pr mono" href={entry.url} aria-label={`Pull request ${entry.number}`}>#{entry.number}</a>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            <p class="links">
+              <a href={release.url}>Release notes</a>
+              {release.compareUrl && <a href={release.compareUrl}>Full diff</a>}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ol>
+    <p class="empty" id="filter-empty" hidden>No release mentions this module yet.</p>
+  </div>
+</Base>
+
+<script>
+  const releases = [...document.querySelectorAll<HTMLElement>(".release")];
+  const empty = document.querySelector<HTMLElement>("#filter-empty")!;
+
+  const apply = (value: string) => {
+    let last: HTMLElement | null = null;
+
+    for (const release of releases) {
+      let visibleInRelease = 0;
+
+      for (const group of release.querySelectorAll<HTMLElement>("[data-group]")) {
+        let visibleInGroup = 0;
+        for (const entry of group.querySelectorAll<HTMLElement>("[data-module]")) {
+          const match = !value || entry.dataset.module === value;
+          entry.hidden = !match;
+          if (match) visibleInGroup++;
+        }
+        group.hidden = visibleInGroup === 0;
+        group.querySelector("[data-count]")!.textContent = String(visibleInGroup);
+        visibleInRelease += visibleInGroup;
+      }
+
+      release.hidden = visibleInRelease === 0;
+      release.classList.remove("is-last");
+      if (visibleInRelease > 0) last = release;
+    }
+
+    last?.classList.add("is-last");
+    empty.hidden = last !== null;
+  };
+
+  document.addEventListener("filter-change", (event) => apply((event as CustomEvent<string>).detail));
+
+  const current = document.querySelector<HTMLElement>('#module-filter-list [aria-selected="true"]')?.dataset.value;
+  if (current) apply(current);
+</script>
+
+<style>
+  .page-hero {
+    display: grid;
+    gap: var(--space-5);
+    justify-items: start;
+    padding-block: clamp(var(--space-12), 7vw, var(--space-20)) var(--space-8);
+  }
+
+  .page-hero .lead {
+    max-width: 44rem;
+  }
+
+  /* Entry type colors: green for new, blue for improved, amber for fixed. */
+  .changelog {
+    --type-new: var(--ok);
+    --type-improved: var(--info);
+    --type-fixed: oklch(0.8 0.13 70);
+    padding-bottom: var(--space-24);
+  }
+
+  :global(:root[data-theme="light"]) .changelog {
+    --type-fixed: oklch(0.6 0.14 60);
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-8);
+    padding-block: var(--space-4);
+    border-block: 1px solid var(--line);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .legend-text {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .feeds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+  }
+
+  .feed {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 24px;
+    font-size: var(--text-sm);
+    color: var(--text-2);
+  }
+
+  .feed:hover {
+    color: var(--text);
+  }
+
+  .badge {
+    --c: var(--text-3);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    height: 1.375rem;
+    padding: 0 0.55rem;
+    border-radius: var(--radius-full);
+    background: color-mix(in oklch, var(--c) 14%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--c) 28%, transparent);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .badge::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+
+  .badge.new {
+    --c: var(--type-new);
+  }
+
+  .badge.improved {
+    --c: var(--type-improved);
+  }
+
+  .badge.fixed {
+    --c: var(--type-fixed);
+  }
+
+  .timeline {
+    list-style: none;
+    margin: 0;
+    padding: var(--space-4) 0 0;
+  }
+
+  .release {
+    display: grid;
+    grid-template-columns: 10rem 1.5rem minmax(0, 1fr);
+    column-gap: var(--space-6);
+    scroll-margin-top: calc(var(--nav-h, 4rem) + var(--space-4));
+  }
+
+  .release[hidden] {
+    display: none;
+  }
+
+  .meta {
+    display: grid;
+    gap: var(--space-1);
+    align-content: start;
+    justify-items: end;
+    padding-block: var(--space-8);
+    text-align: right;
+  }
+
+  .meta h2 {
+    font-size: var(--text-lg);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .meta h2 a:hover {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
+    text-underline-offset: 0.22em;
+  }
+
+  time {
+    font-size: var(--text-sm);
+    color: var(--text-3);
+  }
+
+  .tag {
+    margin-top: var(--space-1);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+  }
+
+  /* The rail: a line through every release, with a node level with the version. */
+  .rail {
+    position: relative;
+    display: flex;
+    justify-content: center;
+  }
+
+  .rail::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--line-strong);
+    transform: translateX(-50%);
+  }
+
+  .release:first-child .rail::before {
+    top: calc(var(--space-8) + 0.65rem);
+  }
+
+  .release.is-last .rail::before {
+    bottom: auto;
+    height: calc(var(--space-8) + 0.65rem);
+  }
+
+  .release:first-child.is-last .rail::before {
+    display: none;
+  }
+
+  .node {
+    position: relative;
+    width: 9px;
+    height: 9px;
+    margin-top: calc(var(--space-8) + 0.65rem - 4.5px);
+    border-radius: 50%;
+    background: var(--bg);
+    box-shadow: 0 0 0 1.5px var(--text-3);
+  }
+
+  .minor .node {
+    width: 11px;
+    height: 11px;
+    margin-top: calc(var(--space-8) + 0.65rem - 5.5px);
+    background: var(--text);
+    box-shadow: 0 0 0 4px var(--bg);
+  }
+
+  .body {
+    display: grid;
+    gap: var(--space-6);
+    min-width: 0;
+    padding-block: var(--space-8);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .release.is-last .body {
+    border-bottom: 0;
+  }
+
+  .group {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .group[hidden] {
+    display: none;
+  }
+
+  .group h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .count {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .group ul {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .group li {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: baseline;
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+
+  .group li[hidden] {
+    display: none;
+  }
+
+  .chip {
+    min-width: 0;
+  }
+
+  .text {
+    color: var(--text);
+  }
+
+  /* Links here are at least 24 px tall (WCAG 2.2 target size). */
+  .module {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    max-width: 100%;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-xs);
+    background: var(--surface-2);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+  }
+
+  .module:hover {
+    color: var(--text);
+    background: var(--surface-3);
+  }
+
+  .pr {
+    margin-left: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  .pr:hover {
+    color: var(--text);
+  }
+
+  .links {
+    display: flex;
+    gap: var(--space-4);
+    font-size: var(--text-xs);
+  }
+
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    color: var(--text-3);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .links a:hover {
+    color: var(--text);
+  }
+
+  .empty {
+    padding-block: var(--space-12);
+    color: var(--text-2);
+  }
+
+  @media (max-width: 760px) {
+    .toolbar {
+      display: grid;
+      justify-items: start;
+    }
+
+    .legend {
+      display: grid;
+      gap: var(--space-2);
+    }
+
+    .release {
+      grid-template-columns: 1.25rem minmax(0, 1fr);
+      column-gap: var(--space-4);
+    }
+
+    .rail {
+      grid-column: 1;
+      grid-row: 1 / span 2;
+    }
+
+    .meta {
+      grid-column: 2;
+      grid-row: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-1) var(--space-3);
+      padding-block: var(--space-8) 0;
+      text-align: left;
+    }
+
+    .tag {
+      margin-top: 0;
+    }
+
+    .body {
+      grid-column: 2;
+      grid-row: 2;
+      padding-block: var(--space-4) var(--space-8);
+    }
+
+    /* The module chip runs inline, ahead of the text. */
+    .group li {
+      display: block;
+    }
+
+    .chip {
+      margin-right: var(--space-2);
+    }
+
+    .chip:empty {
+      display: none;
+    }
+  }
+</style>

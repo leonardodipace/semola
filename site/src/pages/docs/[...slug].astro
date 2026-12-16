@@ -1,0 +1,26 @@
+---
+import { getCollection, render } from "astro:content";
+import Docs from "../../layouts/Docs.astro";
+import { displayDescription, displayTitle } from "../../lib/docs";
+
+export const getStaticPaths = async () => {
+  const entries = await getCollection("docs");
+  return entries.map((entry) => ({
+    params: { slug: entry.id === "index" ? undefined : entry.id },
+    props: { entry },
+  }));
+};
+
+const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+---
+<Docs
+  title={displayTitle(entry.data.title)}
+  description={displayDescription(entry.data.description)}
+  slug={entry.id}
+  headings={headings}
+  editPath={`docs/${entry.id}.md`}
+  eyebrow={entry.id === "index" ? "Docs" : "Reference"}
+>
+  <Content />
+</Docs>

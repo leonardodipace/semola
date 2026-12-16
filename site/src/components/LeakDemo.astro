@@ -1,0 +1,106 @@
+---
+import artifacts from "../data/artifacts.json";
+import { highlight } from "../lib/highlight";
+import { sample } from "../lib/samples";
+import Icon from "./Icon.astro";
+
+const code = sample("hero/leak.ts", "leak", { stripExpectError: true });
+const lines = code.split("\n");
+const line = lines.findIndex((text) => text.includes("return c.json(200, row)"));
+const character = lines[line]!.lastIndexOf(artifacts.leak.token);
+const html = await highlight(code, "ts", {
+  decorations: [
+    {
+      start: { line, character },
+      end: { line, character: character + artifacts.leak.length },
+      properties: { class: "squiggle" },
+    },
+  ],
+});
+const [, ...why] = artifacts.leak.message;
+---
+<div class="leak">
+  <div class="code">
+    <div class="code-head">
+      <span class="file"><Icon name="file" size={13} />handler, return the database row</span>
+    </div>
+    <div class="body" style={`--err-line: ${line + 1};`}>
+      <Fragment set:html={html} />
+      <div class="diagnostic" role="note" aria-label={`TypeScript error ${artifacts.leak.code}`}>
+        <div class="diag-head">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="mono">ts({artifacts.leak.code})</span>
+          <span class="faint">tsc {artifacts.typescript}</span>
+        </div>
+        <p class="mono main">{artifacts.leak.message[0]}</p>
+        {why.map((text) => <p class="mono why" style={`--depth: ${text.match(/^ */)![0].length / 2}`}>{text.trim()}</p>)}
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .leak {
+    min-width: 0;
+  }
+
+  .body {
+    position: relative;
+  }
+
+  .body :global(pre) {
+    padding-bottom: var(--space-2);
+  }
+
+  .diagnostic {
+    margin: 0 var(--space-4) var(--space-4) calc(var(--space-4) + 4ch);
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-2);
+    border: 1px solid var(--line-strong);
+    border-left: 2px solid var(--danger);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+    font-size: 0.75rem;
+    line-height: 1.6;
+  }
+
+  .diag-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+    color: var(--danger);
+  }
+
+  .diag-head .faint {
+    margin-left: auto;
+    font-size: var(--text-2xs);
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--danger);
+  }
+
+  .main {
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+
+  .why {
+    padding-left: calc(var(--depth) * 1.5ch);
+    color: var(--text);
+  }
+
+  .why:last-child {
+    font-weight: 600;
+  }
+
+  @media (max-width: 640px) {
+    .diagnostic {
+      margin-left: var(--space-4);
+    }
+  }
+</style>

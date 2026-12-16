@@ -177,11 +177,11 @@ bun pm version prerelease --preid beta  # later betas (npm tag beta)
 ## Documentation
 
 - New modules need a doc at `docs/<module>.md` (match existing module docs in `/docs`).
-- Each doc page needs YAML frontmatter with `title` and `description` for the Fumadocs site (`apps/docs`).
+- Each doc page needs YAML frontmatter with `title` and `description` for the website (`site/`), which renders them at `/docs/<name>` and lists them in the order of `docs/meta.json`.
 - Update `docs/meta.json` sidebar order (and section separators) when adding a page.
 - Update existing docs when public API, behavior, or usage changes.
 - Skip docs only for internal refactors with no user-facing change.
-- Docs site: `bun run docs:dev` (not part of the published package).
+- Website: `bun run site:dev`, source in `site/` (not part of the published package).
 - Write what the API does today. Do not use roadmap voice ("in v1", "no X yet", "coming soon", "for now"). Protocol path segments like OTLP `/v1/traces` are fine when they are real URLs.
 
 ## Boundaries

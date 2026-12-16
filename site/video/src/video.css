@@ -1,0 +1,916 @@
+/* The site's own fonts (subset by site/scripts/assets.ts). */
+@font-face {
+  font-family: "Inter";
+  src: url("../../src/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../src/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: block;
+}
+
+/* Dark-theme tokens from site/src/styles/tokens.css. */
+:root {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --bg: oklch(0.145 0.003 265);
+  --bg-sunken: oklch(0.125 0.003 265);
+  --surface-1: oklch(0.175 0.004 265);
+  --surface-2: oklch(0.205 0.004 265);
+  --surface-3: oklch(0.24 0.005 265);
+  --surface-active: oklch(1 0 0 / 0.07);
+  --line: oklch(1 0 0 / 0.08);
+  --line-strong: oklch(1 0 0 / 0.14);
+
+  --text: oklch(0.97 0.002 265);
+  --text-2: oklch(0.75 0.008 265);
+  --text-3: oklch(0.65 0.01 265);
+  --text-4: oklch(0.5 0.01 265);
+
+  --brand: oklch(0.86 0.13 88);
+  --brand-glow: oklch(0.86 0.13 88 / 0.35);
+  --ok: oklch(0.8 0.13 150);
+  --ok-soft: oklch(0.8 0.13 150 / 0.12);
+  --danger: oklch(0.72 0.16 25);
+  --danger-soft: oklch(0.72 0.16 25 / 0.14);
+
+  --highlight-top: inset 0 1px 0 0 oklch(1 0 0 / 0.05);
+  --shadow-lg: 0 1px 2px oklch(0 0 0 / 0.2), 0 8px 24px oklch(0 0 0 / 0.3), 0 32px 64px oklch(0 0 0 / 0.35);
+  --shadow-pop: 0 0 0 1px oklch(1 0 0 / 0.1), 0 8px 24px oklch(0 0 0 / 0.45), 0 24px 48px oklch(0 0 0 / 0.35);
+
+  --code-bg: oklch(0.17 0.004 265);
+  --code-fg: oklch(0.9 0.008 265);
+  --shiki-foreground: var(--code-fg);
+  --shiki-background: transparent;
+  --shiki-token-keyword: oklch(0.79 0.1 22);
+  --shiki-token-string: oklch(0.84 0.09 135);
+  --shiki-token-string-expression: oklch(0.84 0.09 135);
+  --shiki-token-function: oklch(0.87 0.11 86);
+  --shiki-token-constant: oklch(0.82 0.08 215);
+  --shiki-token-parameter: oklch(0.88 0.03 60);
+  --shiki-token-comment: oklch(0.66 0.012 265);
+  --shiki-token-punctuation: oklch(0.72 0.008 265);
+  --shiki-token-link: oklch(0.84 0.09 135);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background: var(--bg);
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--text);
+  font-feature-settings: "cv11", "ss03", "calt";
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+#stage {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.scene,
+.cam {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity, filter;
+}
+
+/* Background: a cool spotlight from the top, and a warm glow placed per scene. */
+#bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 70% at 50% -10%, oklch(1 0 0 / 0.07), transparent 60%),
+    radial-gradient(80% 60% at 50% 120%, oklch(0.3 0.02 265 / 0.35), transparent 70%),
+    var(--bg);
+}
+
+#bg .glow {
+  position: absolute;
+  width: 1400px;
+  height: 1400px;
+  margin: -700px 0 0 -700px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, oklch(0.86 0.13 88 / 0.16), oklch(0.86 0.13 88 / 0.05) 45%, transparent 100%);
+  opacity: 0;
+}
+
+#vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(130% 100% at 50% 45%, transparent 55%, oklch(0 0 0 / 0.45) 100%);
+}
+
+#grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  opacity: 0.09;
+}
+
+#flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Shared headline block for the middle scenes. */
+.head {
+  position: absolute;
+  left: 140px;
+  right: 140px;
+  top: 96px;
+}
+
+.head .title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 104px;
+  line-height: 1.02;
+  font-weight: 620;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+
+.head .sub {
+  position: absolute;
+  top: 128px;
+  left: 2px;
+  font-size: 48px;
+  line-height: 1.25;
+  font-weight: 450;
+  letter-spacing: -0.015em;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* Kinetic words. */
+.w {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* 1. Hook ----------------------------------------------------------------- */
+#swarm {
+  position: absolute;
+  inset: 0;
+}
+
+.hook-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 432px;
+  text-align: center;
+}
+
+.eyebrow {
+  font-size: 34px;
+  letter-spacing: -0.01em;
+  color: var(--text-2);
+  margin-bottom: 30px;
+}
+
+.hook-line {
+  font-size: 150px;
+  line-height: 1.04;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.hook-line > span {
+  display: block;
+}
+
+#hook-one {
+  color: var(--text);
+  text-shadow: 0 0 40px oklch(0.86 0.13 88 / 0.5), 0 0 90px oklch(0.86 0.13 88 / 0.3);
+}
+
+.hook-sub {
+  margin-top: 36px;
+  font-size: 52px;
+  line-height: 1.2;
+  font-weight: 480;
+  letter-spacing: -0.02em;
+  color: var(--text-2);
+}
+
+.hook-sub b {
+  color: var(--text);
+  font-weight: 560;
+}
+
+/* 2. Brand ---------------------------------------------------------------- */
+.brand,
+.end {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+}
+
+.logo-wrap {
+  position: absolute;
+  left: 50%;
+  width: 250px;
+  height: 250px;
+  margin-left: -125px;
+}
+
+.logo-wrap img {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 18px 40px oklch(0 0 0 / 0.5));
+}
+
+#brand-logo {
+  top: 165px;
+}
+
+.brand-name,
+.end-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font-size: 176px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.05em;
+}
+
+.brand-name {
+  top: 470px;
+}
+
+.brand-tag,
+.end-tag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font-size: 60px;
+  font-weight: 460;
+  letter-spacing: -0.025em;
+  color: var(--text-2);
+}
+
+.brand-tag {
+  top: 690px;
+}
+
+/* Panels: the site's card look. */
+.panel {
+  position: absolute;
+  background: var(--code-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  box-shadow: var(--highlight-top), var(--shadow-lg);
+}
+
+.phead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 78px;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, oklch(1 0 0 / 0.03), transparent);
+  border-radius: 22px 22px 0 0;
+}
+
+.ftab {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ftab svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.ts-badge {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  color: var(--text-3);
+}
+
+.code-wrap {
+  position: relative;
+  padding: 34px 44px;
+}
+
+pre.code {
+  font-family: var(--font-mono);
+  font-size: 36px;
+  line-height: 1.6;
+  color: var(--code-fg);
+  white-space: pre;
+  font-variant-ligatures: none;
+  overflow: hidden;
+}
+
+.caret {
+  position: absolute;
+  width: 3px;
+  background: var(--text);
+  border-radius: 2px;
+}
+
+.hl {
+  position: absolute;
+  border-radius: 6px;
+  background: var(--surface-active);
+  border-bottom: 2px dotted oklch(1 0 0 / 0.45);
+  opacity: 0;
+}
+
+.popup,
+.complete {
+  position: absolute;
+  z-index: 5;
+  font-family: var(--font-mono);
+  font-size: 32px;
+  line-height: 1.5;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+  white-space: pre;
+  opacity: 0;
+}
+
+.popup {
+  padding: 16px 26px;
+  font-size: 40px;
+  border-color: oklch(1 0 0 / 0.2);
+  box-shadow: var(--shadow-pop), 0 0 0 6px oklch(1 0 0 / 0.04), 0 0 80px oklch(0.82 0.08 215 / 0.18);
+}
+
+.complete {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+
+.clist {
+  list-style: none;
+  padding: 8px;
+  min-width: 280px;
+  border-right: 1px solid var(--line);
+}
+
+.clist li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 16px 4px 12px;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+
+.clist li.on {
+  background: oklch(1 0 0 / 0.09);
+  color: var(--text);
+}
+
+.clist li svg {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  fill: none;
+  stroke: var(--shiki-token-constant);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.cdetail {
+  padding: 12px 22px;
+  font-family: inherit;
+  font-size: 24px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.pointer {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  z-index: 10;
+  fill: var(--text);
+  stroke: oklch(0.12 0 0);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 4px 8px oklch(0 0 0 / 0.5));
+  opacity: 0;
+}
+
+/* 4. Durable ---------------------------------------------------------------- */
+.wf {
+  background: var(--surface-1);
+}
+
+.wf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 96px;
+  padding: 0 40px;
+  border-bottom: 1px solid var(--line);
+  font-size: 34px;
+}
+
+.wf-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.wf-title svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+.faint {
+  color: var(--text-3);
+}
+
+.wf-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.wf-status .dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.wf-body {
+  position: relative;
+}
+
+.wf-body .step {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 32px;
+  color: var(--text-2);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.wf-body .step .n {
+  font-size: 22px;
+  color: var(--text-4);
+}
+
+.lane-label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.lane-label .who {
+  font-size: 38px;
+  font-weight: 580;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.lane-label .pid {
+  margin-left: 12px;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.lane-label .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 30px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.lane-label .lease {
+  position: relative;
+  width: 72px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+
+.lane-label .lease i {
+  position: absolute;
+  inset: 0;
+  background: var(--text-2);
+  transform-origin: left;
+}
+
+.lane-sep {
+  position: absolute;
+  height: 1px;
+  background: var(--line);
+}
+
+.rail,
+.fill {
+  position: absolute;
+  border-radius: 2px;
+}
+
+.rail {
+  background: var(--line-strong);
+}
+
+.fill {
+  background: var(--text);
+}
+
+.head-dot {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 8px oklch(0.97 0.002 265 / 0.14), 0 0 32px 4px oklch(0.97 0.002 265 / 0.3);
+}
+
+.node {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  border-radius: 50%;
+  border: 3px solid var(--line-strong);
+  background: var(--surface-1);
+}
+
+.node svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 42px;
+  height: 42px;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.node .core {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.node .ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 3px solid var(--text);
+}
+
+/* 5. Toolkit ---------------------------------------------------------------- */
+.grid {
+  position: absolute;
+  perspective: 1600px;
+}
+
+.tile {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 18px;
+  background: linear-gradient(180deg, oklch(1 0 0 / 0.035), transparent 70%), var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  box-shadow: var(--highlight-top), 0 1px 2px oklch(0 0 0 / 0.3);
+}
+
+.tile .glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: linear-gradient(180deg, oklch(0.97 0.002 265 / 0.07), transparent 75%), var(--surface-1);
+  box-shadow: var(--highlight-top), 0 1px 2px oklch(0 0 0 / 0.3);
+  color: var(--text-2);
+}
+
+.tile .glyph svg {
+  width: 55%;
+  height: 55%;
+}
+
+.tile .meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tile .name {
+  font-family: var(--font-mono);
+  font-size: 32px;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+
+.tile.more {
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.tile.more .glyph {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-3);
+}
+
+.tile.more .name {
+  font-family: var(--font-sans);
+  color: var(--text-2);
+}
+
+.tile.is-on {
+  border-color: oklch(0.86 0.13 88 / 0.7);
+  box-shadow: 0 0 0 1px oklch(0.86 0.13 88 / 0.4), 0 0 60px oklch(0.86 0.13 88 / 0.25), var(--shadow-lg);
+}
+
+.tile.is-on .glyph {
+  color: var(--brand);
+  border-color: oklch(0.86 0.13 88 / 0.5);
+}
+
+
+.import {
+  position: absolute;
+  left: 50%;
+  padding: 20px 36px;
+  background: var(--code-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: var(--highlight-top), var(--shadow-lg);
+  white-space: nowrap;
+}
+
+.import pre.code {
+  font-size: 36px;
+  line-height: 1.4;
+}
+
+/* 6. End card --------------------------------------------------------------- */
+#end-logo {
+  top: 120px;
+}
+
+.end-name {
+  top: 400px;
+  font-size: 164px;
+}
+
+.end-tag {
+  top: 596px;
+  font-size: 58px;
+}
+
+.install {
+  position: absolute;
+  left: 50%;
+  top: 740px;
+  display: inline-flex;
+  align-items: center;
+  gap: 26px;
+  padding: 26px 46px;
+  font-size: 52px;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  box-shadow: var(--highlight-top), var(--shadow-lg);
+}
+
+.install .prompt {
+  color: var(--text-4);
+}
+
+.url {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 900px;
+  font-size: 54px;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+/* Portrait (4:5) ------------------------------------------------------------ */
+.portrait .head {
+  left: 64px;
+  right: 64px;
+  top: 92px;
+}
+
+.portrait .head .title {
+  font-size: 92px;
+  white-space: normal;
+  text-wrap: balance;
+  width: 960px;
+}
+
+.portrait .head .sub {
+  top: 118px;
+  font-size: 46px;
+  white-space: normal;
+  text-wrap: balance;
+  width: 950px;
+}
+
+.portrait .hook-text {
+  top: 540px;
+}
+
+.portrait .eyebrow {
+  font-size: 30px;
+  padding: 0 60px;
+  line-height: 1.5;
+}
+
+.portrait .hook-line {
+  font-size: 124px;
+  line-height: 1.04;
+  white-space: normal;
+  text-wrap: balance;
+  padding: 0 50px;
+}
+
+.portrait .hook-line > span {
+  display: block;
+}
+
+.portrait .hook-sub {
+  font-size: 50px;
+  padding: 0 60px;
+}
+
+.portrait #brand-logo {
+  top: 275px;
+}
+
+.portrait .brand-name {
+  top: 570px;
+  font-size: 170px;
+}
+
+.portrait .brand-tag {
+  top: 780px;
+  font-size: 54px;
+}
+
+.portrait pre.code {
+  font-size: 29px;
+}
+
+.portrait .code-wrap {
+  padding: 28px 34px;
+}
+
+.portrait .complete {
+  font-size: 28px;
+}
+
+.portrait .popup {
+  font-size: 36px;
+}
+
+.portrait .cdetail {
+  font-size: 21px;
+}
+
+.portrait .phead {
+  height: 70px;
+  padding: 0 28px;
+}
+
+.portrait .wf-head {
+  font-size: 28px;
+  padding: 0 30px;
+}
+
+.portrait .tile {
+  gap: 18px;
+  padding: 0 20px;
+}
+
+.portrait .tile .glyph {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+}
+
+.portrait .tile .name {
+  font-size: 30px;
+}
+
+
+.portrait .import pre.code {
+  font-size: 29px;
+}
+
+.portrait .import {
+  padding: 18px 28px;
+}
+
+.portrait #end-logo {
+  top: 225px;
+}
+
+.portrait .end-name {
+  top: 520px;
+  font-size: 160px;
+}
+
+.portrait .end-tag {
+  top: 712px;
+  font-size: 54px;
+}
+
+.portrait .install {
+  top: 860px;
+  font-size: 50px;
+}
+
+.portrait .url {
+  top: 1030px;
+  font-size: 54px;
+}

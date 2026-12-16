@@ -1,0 +1,333 @@
+---
+import CodeBlock from "../components/CodeBlock.astro";
+import Icon from "../components/Icon.astro";
+import InstallCommand from "../components/InstallCommand.astro";
+import Logo from "../components/Logo.astro";
+
+import Terminal from "../components/Terminal.astro";
+import Base from "../layouts/Base.astro";
+import { raw, sample } from "../lib/samples";
+
+// Read the real tokens so this page cannot drift from them.
+const css = raw("src/styles/tokens.css");
+const block = (selector: RegExp) => css.match(selector)?.[1] ?? "";
+const vars = (text: string) =>
+  [...text.matchAll(/^\s*(--[\w-]+):\s*([^;]+);(?:\s*\/\*\s*(.+?)\s*\*\/)?/gm)].map(([, name, value, note]) => ({ name: name!, value: value!.trim(), note }));
+
+const rootVars = vars(block(/:root \{([\s\S]*?)\n\}/));
+const darkVars = vars(block(/:root\[data-theme="dark"\] \{([\s\S]*?)\n\}/));
+const lightVars = vars(block(/:root\[data-theme="light"\] \{([\s\S]*?)\n\}/));
+const colorNames = darkVars.filter((item) => item.value.startsWith("oklch") && !item.name.startsWith("--shiki") && !item.name.startsWith("--code-")).map((item) => item.name);
+const lightOf = (name: string) => lightVars.find((item) => item.name === name)?.value ?? "";
+const darkOf = (name: string) => darkVars.find((item) => item.name === name)?.value ?? "";
+const typeScale = rootVars.filter((item) => item.name.startsWith("--text-"));
+const spaces = rootVars.filter((item) => item.name.startsWith("--space-"));
+const radii = rootVars.filter((item) => item.name.startsWith("--radius-") && item.name !== "--radius-full");
+const motion = rootVars.filter((item) => item.name.startsWith("--duration-") || item.name.startsWith("--ease-"));
+const syntax = darkVars.filter((item) => item.name.startsWith("--shiki-token"));
+
+const code = sample("quickstart/api.ts", "api");
+const routeLine = code.split(String.fromCharCode(10)).findIndex((line) => line.includes("defineRoute")) + 1;
+const lines = [
+  { text: "$ bun test" },
+  { text: "(pass) GET /hello returns a greeting [2.1ms]" },
+  { text: "(fail) GET /missing returns 404 [0.4ms]" },
+  { text: " 1 pass" },
+  { text: " 1 fail" },
+];
+---
+<Base title="Styleguide" description="Semola design tokens and components, read from the code." noindex>
+  <div class="container sg">
+    <header class="sg-head">
+      <span class="eyebrow">Internal</span>
+      <h1 class="h-display">Styleguide</h1>
+      <p class="lead">Tokens on this page are parsed from <code>src/styles/tokens.css</code> at build time. Switch the theme in the header to see the light values applied.</p>
+    </header>
+
+    <section aria-labelledby="sg-logo">
+      <h2 class="h-sub" id="sg-logo">Logo</h2>
+      <p class="note">The project logo, <code>logo.png</code> at the repository root. Every size on the site, from the 32 pixel favicon to the app icon, is rendered from that file by <code>scripts/assets.ts</code>. Keep it on a plain surface and never recolor it.</p>
+      <div class="logos">
+        <div class="tile"><Logo size={128} alt="Semola logo on the dark surface" /></div>
+        <div class="tile light"><Logo size={128} alt="Semola logo on a light surface" /></div>
+        <div class="tile"><img src="/icon-512.png" width="112" height="112" alt="App icon: the logo on a dark tile" class="app-icon" /></div>
+        <div class="tile"><span class="wordmark"><Logo size={30} /> semola</span></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="sg-color">
+      <h2 class="h-sub" id="sg-color">Color</h2>
+      <p class="note">OKLCH throughout, with neutrals tinted toward hue 85, the color of durum wheat. Dark is the designed-first theme.</p>
+      <div class="swatches">
+        {colorNames.map((name) => (
+          <div class="swatch">
+            <span class="chip" style={`background: var(${name})`} />
+            <span class="mono name">{name}</span>
+            <span class="mono val">dark {darkOf(name)}</span>
+            {lightOf(name) && <span class="mono val">light {lightOf(name)}</span>}
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section aria-labelledby="sg-type">
+      <h2 class="h-sub" id="sg-type">Type</h2>
+      <p class="note">Inter for text, with optical sizing. JetBrains Mono for code. Both are self-hosted, subset to the characters this site uses.</p>
+      <div class="scale">
+        {[...typeScale].reverse().map((item) => (
+          <div class="step">
+            <span class="mono meta">{item.name}<br />{item.note ?? item.value}</span>
+            <span class="sample" style={`font-size: var(${item.name})`}>Durum wheat, coarsely ground</span>
+          </div>
+        ))}
+      </div>
+      <div class="headings">
+        <p class="h-display">Display heading</p>
+        <p class="h-section">Section heading</p>
+        <p class="h-sub">Sub heading</p>
+        <p class="lead">Lead paragraph for the first lines under a heading.</p>
+        <p>Body copy at 16 pixels, set to 66 characters a line in prose. <code>inline code</code> sits on the baseline.</p>
+        <span class="eyebrow">Eyebrow</span>
+      </div>
+    </section>
+
+    <section aria-labelledby="sg-space">
+      <h2 class="h-sub" id="sg-space">Space, radius, motion</h2>
+      <div class="spaces">
+        {spaces.map((item) => (
+          <div class="space"><span class="bar" style={`width: var(${item.name})`} /><span class="mono">{item.name} {item.value}</span></div>
+        ))}
+      </div>
+      <div class="radii">
+        {radii.map((item) => (
+          <div class="radius"><span class="box" style={`border-radius: var(${item.name})`} /><span class="mono">{item.name}</span></div>
+        ))}
+      </div>
+      <ul class="motion">
+        {motion.map((item) => <li class="mono">{item.name}: {item.value}</li>)}
+      </ul>
+    </section>
+
+    <section aria-labelledby="sg-components">
+      <h2 class="h-sub" id="sg-components">Components</h2>
+      <div class="row">
+        <a class="btn btn-primary" href="#sg-components">Primary <Icon name="arrow" size={14} /></a>
+        <a class="btn btn-secondary" href="#sg-components">Secondary</a>
+        <button type="button" class="btn btn-secondary" disabled>Disabled</button>
+        <kbd>⌘K</kbd>
+      </div>
+      <InstallCommand placement="styleguide" />
+      <CodeBlock code={code} file="api.ts" numbers highlightLines={[routeLine]} />
+      <Terminal lines={lines} title="bun test" label="Example terminal output" />
+      <div class="syntax">
+        {syntax.map((item) => (
+          <span class="mono" style={`color: var(${item.name})`}>{item.name.replace("--shiki-token-", "")}</span>
+        ))}
+      </div>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .sg {
+    display: grid;
+    gap: var(--space-16);
+    padding-block: var(--space-16) var(--space-24);
+  }
+
+  .sg-head {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  section {
+    display: grid;
+    gap: var(--space-6);
+    padding-top: var(--space-10);
+    border-top: 1px solid var(--line);
+  }
+
+  .note {
+    max-width: 44rem;
+    color: var(--text-2);
+  }
+
+  .logos {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .tile {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 10;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    color: var(--accent);
+  }
+
+  .tile.light {
+    background: oklch(0.985 0.004 85);
+  }
+
+  .app-icon {
+    border-radius: 22%;
+  }
+
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-xl);
+    font-weight: 600;
+    letter-spacing: var(--tracking-heading);
+    color: var(--text);
+  }
+
+  .wordmark {
+    gap: var(--space-1);
+  }
+
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: var(--space-3);
+  }
+
+  .swatch {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .chip {
+    height: 2.5rem;
+    margin-bottom: var(--space-2);
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .name {
+    font-size: var(--text-xs);
+    color: var(--text);
+  }
+
+  .val {
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+  }
+
+  .scale {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .step {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: baseline;
+  }
+
+  .meta {
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+  }
+
+  .sample {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .headings {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-8);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    justify-items: start;
+  }
+
+  .spaces {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .space {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .space .bar {
+    height: 0.75rem;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+
+  .radii {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-5);
+  }
+
+  .radius {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: center;
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .box {
+    width: 4rem;
+    height: 4rem;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+  }
+
+  .motion {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .syntax {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--code-bg);
+    font-size: var(--text-sm);
+  }
+
+  @media (max-width: 760px) {
+    .logos {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .step {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+  }
+</style>

@@ -1,0 +1,124 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import CrashDemo from "../../components/CrashDemo.astro";
+import Feature from "../../components/Feature.astro";
+import Icon from "../../components/Icon.astro";
+import Module from "../../layouts/Module.astro";
+import { sample } from "../../lib/samples";
+
+const fulfil = sample("crash/fulfil.ts", "workflow");
+const checkout = sample("modules/workflow.ts", "workflow");
+const sleep = sample("modules/workflow-sleep.ts", "sleep");
+
+const more = [
+  { name: "Cancel and resume", text: "Cancel a running execution, or resume a failed one from the step that failed.", href: "/docs/workflow#cancel-an-execution" },
+  { name: "Events for metrics", text: "Hooks on every start, retry, completion and failure, ready for your metrics.", href: "/docs/workflow#emit-metrics-from-events" },
+  { name: "List executions", text: "Find executions by workflow name, status or both.", href: "/docs/workflow#list-executions" },
+  { name: "Retention", text: "Keep finished executions for a time or a count. The default is 24 hours.", href: "/docs/workflow#keep-terminal-history" },
+];
+---
+<Module module="workflow">
+  <Feature title="Another process finishes the run." id="recovery" stack>
+    <p>Process A runs the first steps, then exits halfway through <code>print-label</code>. Process B skips the steps A finished and resumes from <code>print-label</code>.</p>
+    <p>Any process registered for the workflow can pick the run up. Recovery needs no call from you.</p>
+    <div slot="demo" class="stack">
+      <CrashDemo />
+      <CodeBlock code={fulfil} file="fulfil.ts" />
+    </div>
+  </Feature>
+
+  <Feature title="Undo what already happened." id="compensate">
+    <p>A step can register a <code>compensate</code> function. When the run fails, every step that started gets its compensation called, newest first.</p>
+    <p><code>fail()</code> ends the run without retries, for errors that will not fix themselves, such as a declined card.</p>
+    <p>Errors listed in <code>errors</code> come back as instances of their class, so <code>instanceof</code> works on the result.</p>
+    <CodeBlock slot="demo" code={checkout} file="checkout.ts" />
+  </Feature>
+
+  <Feature title="Sleep for twelve days." id="sleep">
+    <p><code>sleep()</code> is saved in Redis like a step, so deploys and restarts do not reset the clock. Until it is due, no process holds the run.</p>
+    <p><code>releaseSlot: true</code> frees the run's concurrency slot while it sleeps, so thousands of trials waiting on a reminder never hold up new sign-ups.</p>
+    <CodeBlock slot="demo" code={sleep} file="trial.ts" />
+  </Feature>
+
+  <Feature title="More in the reference." id="more" stack>
+    <ul class="more" slot="demo">
+      {more.map((item) => (
+        <li>
+          <a href={item.href}>
+            <span class="name">{item.name}<Icon name="arrow" size={12} class="go" /></span>
+            <span class="text">{item.text}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </Feature>
+</Module>
+
+<style>
+  .stack {
+    display: grid;
+    gap: var(--space-8);
+  }
+
+  .more {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .more a {
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+    height: 100%;
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    transition: border-color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  }
+
+  .more a:hover,
+  .more a:focus-visible {
+    border-color: var(--line-strong);
+    background: var(--surface-hover);
+  }
+
+  .name {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .name :global(.go) {
+    color: var(--text-4);
+    transition: transform var(--duration-2) var(--ease-out), color var(--duration-2) var(--ease-out);
+  }
+
+  .more a:hover :global(.go),
+  .more a:focus-visible :global(.go) {
+    color: var(--text);
+    transform: translateX(2px);
+  }
+
+  .text {
+    font-size: var(--text-sm);
+    color: var(--text-2);
+    line-height: 1.55;
+  }
+
+  @media (max-width: 1100px) {
+    .more {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 560px) {
+    .more {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

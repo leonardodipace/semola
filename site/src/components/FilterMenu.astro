@@ -1,0 +1,314 @@
+---
+import Icon from "./Icon.astro";
+
+// A select-only combobox (WAI-ARIA APG pattern): focus stays on the button, and
+// aria-activedescendant points at the highlighted option. The choice is kept in the
+// URL under `param`, and every change fires a bubbling "filter-change" event whose
+// detail is the chosen value ("" for the first option).
+type Option = { value: string; label: string; count?: number };
+type Props = { id: string; label: string; param: string; options: Option[] };
+const { id, label, param, options } = Astro.props;
+---
+<div class="filter-menu" data-filter-menu data-param={param}>
+  <span class="label" id={`${id}-label`}>{label}</span>
+  <div class="anchor">
+    <button
+      type="button"
+      class="trigger"
+      id={`${id}-button`}
+      role="combobox"
+      aria-haspopup="listbox"
+      aria-expanded="false"
+      aria-controls={`${id}-list`}
+      aria-labelledby={`${id}-label`}
+    >
+      <span class="value" data-value>{options[0]!.label}</span>
+      <Icon name="chevron" size={13} class="chevron" />
+    </button>
+    <ul class="list" id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} tabindex="-1" hidden>
+      {options.map((option, index) => (
+        <li
+          role="option"
+          id={`${id}-option-${index}`}
+          data-value={option.value}
+          data-label={option.label}
+          aria-selected={index === 0 ? "true" : "false"}
+        >
+          <span class="tick" aria-hidden="true"><Icon name="check" size={13} /></span>
+          <span class="name">{option.label}</span>
+          {option.count !== undefined && <span class="count tnum" aria-hidden="true">{option.count}</span>}
+        </li>
+      ))}
+    </ul>
+  </div>
+</div>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-filter-menu]")) {
+    const button = root.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    const list = root.querySelector<HTMLElement>('[role="listbox"]')!;
+    const shown = root.querySelector<HTMLElement>("[data-value]")!;
+    const options = [...list.querySelectorAll<HTMLElement>('[role="option"]')];
+    const param = root.dataset.param ?? "";
+    let active = 0;
+    let typed = "";
+    let typedAt = 0;
+
+    const selected = () => Math.max(0, options.findIndex((option) => option.getAttribute("aria-selected") === "true"));
+    const isOpen = () => !list.hidden;
+
+    const highlight = (index: number) => {
+      active = Math.min(options.length - 1, Math.max(0, index));
+      options.forEach((option, at) => option.classList.toggle("active", at === active));
+      button.setAttribute("aria-activedescendant", options[active]!.id);
+      options[active]!.scrollIntoView({ block: "nearest" });
+    };
+
+    const open = (index = selected()) => {
+      list.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      highlight(index);
+    };
+
+    const close = () => {
+      list.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      button.removeAttribute("aria-activedescendant");
+    };
+
+    const choose = (index: number, updateUrl = true) => {
+      options.forEach((option, at) => option.setAttribute("aria-selected", String(at === index)));
+      const option = options[index]!;
+      const value = option.dataset.value ?? "";
+      shown.textContent = option.dataset.label ?? "";
+      root.classList.toggle("is-filtered", value !== "");
+      if (updateUrl && param) {
+        const url = new URL(location.href);
+        if (value) url.searchParams.set(param, value);
+        else url.searchParams.delete(param);
+        history.replaceState(null, "", url);
+      }
+      root.dispatchEvent(new CustomEvent("filter-change", { detail: value, bubbles: true }));
+    };
+
+    // Type a few letters to jump to the option that starts with them.
+    const jumpTo = (key: string) => {
+      const now = performance.now();
+      typed = now - typedAt > 700 ? key : typed + key;
+      typedAt = now;
+      const start = typed.length === 1 ? active + 1 : active;
+      const order = [...options.slice(start), ...options.slice(0, start)];
+      const match = order.find((option) => (option.dataset.value || option.dataset.label || "").toLowerCase().startsWith(typed));
+      if (match) highlight(options.indexOf(match));
+    };
+
+    button.addEventListener("click", () => (isOpen() ? close() : open()));
+
+    button.addEventListener("keydown", (event) => {
+      const { key } = event;
+
+      if (!isOpen()) {
+        if (key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " ") {
+          event.preventDefault();
+          open();
+        } else if (key === "Home" || key === "End") {
+          event.preventDefault();
+          open(key === "Home" ? 0 : options.length - 1);
+        } else if (key.length === 1 && /\S/.test(key) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          open();
+          jumpTo(key.toLowerCase());
+        }
+        return;
+      }
+
+      if (key === "ArrowDown" || key === "ArrowUp") {
+        event.preventDefault();
+        if (event.altKey && key === "ArrowUp") {
+          choose(active);
+          close();
+          return;
+        }
+        highlight(active + (key === "ArrowDown" ? 1 : -1));
+      } else if (key === "Home" || key === "End" || key === "PageUp" || key === "PageDown") {
+        event.preventDefault();
+        if (key === "Home") highlight(0);
+        if (key === "End") highlight(options.length - 1);
+        if (key === "PageUp") highlight(active - 8);
+        if (key === "PageDown") highlight(active + 8);
+      } else if (key === "Enter" || key === " ") {
+        event.preventDefault();
+        choose(active);
+        close();
+      } else if (key === "Escape") {
+        event.preventDefault();
+        close();
+      } else if (key === "Tab") {
+        close();
+      } else if (key.length === 1 && /\S/.test(key) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        jumpTo(key.toLowerCase());
+      }
+    });
+
+    // Keep focus on the button while the pointer picks an option.
+    list.addEventListener("mousedown", (event) => event.preventDefault());
+    list.addEventListener("click", (event) => {
+      const option = (event.target as HTMLElement).closest<HTMLElement>('[role="option"]');
+      if (!option) return;
+      choose(options.indexOf(option));
+      close();
+      button.focus();
+    });
+    list.addEventListener("pointermove", (event) => {
+      const option = (event.target as HTMLElement).closest<HTMLElement>('[role="option"]');
+      if (option && options.indexOf(option) !== active) highlight(options.indexOf(option));
+    });
+
+    button.addEventListener("blur", close);
+    document.addEventListener("pointerdown", (event) => {
+      if (isOpen() && !root.contains(event.target as Node)) close();
+    });
+
+    const initial = param ? new URL(location.href).searchParams.get(param) : null;
+    const initialIndex = options.findIndex((option) => option.dataset.value === initial);
+    if (initial && initialIndex > 0) choose(initialIndex, false);
+  }
+</script>
+
+<style>
+  .filter-menu {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .label {
+    color: var(--text-3);
+  }
+
+  .anchor {
+    position: relative;
+  }
+
+  .trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 2rem;
+    max-width: 100%;
+    padding: 0 var(--space-3) 0 var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--surface-1);
+    box-shadow: var(--shadow-sm);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    transition: border-color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  }
+
+  .trigger:hover,
+  .trigger[aria-expanded="true"] {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+  }
+
+  .is-filtered .trigger {
+    border-color: color-mix(in oklch, var(--text) 30%, transparent);
+  }
+
+  .value {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+
+  .trigger :global(.chevron) {
+    flex: none;
+    color: var(--text-3);
+    transition: transform var(--duration-2) var(--ease-out);
+  }
+
+  .trigger[aria-expanded="true"] :global(.chevron) {
+    transform: rotate(180deg);
+  }
+
+  .list {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 30;
+    width: max-content;
+    min-width: 15rem;
+    max-width: calc(100vw - 2 * var(--gutter, 1rem));
+    max-height: min(22rem, 60vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    box-shadow: var(--shadow-pop);
+    transform-origin: top left;
+    animation: menu-in var(--duration-2) var(--ease-out);
+  }
+
+  .list[hidden] {
+    display: none;
+  }
+
+  [role="option"] {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2rem;
+    padding: 0 var(--space-3) 0 var(--space-2);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+    cursor: pointer;
+    /* Forced-colors mode draws this outline; elsewhere the background marks the option. */
+    outline: 1px solid transparent;
+    outline-offset: -1px;
+  }
+
+  [role="option"].active {
+    background: var(--surface-active);
+    color: var(--text);
+    outline-color: var(--line-strong);
+  }
+
+  [role="option"][aria-selected="true"] {
+    color: var(--text);
+  }
+
+  .tick {
+    display: inline-flex;
+    visibility: hidden;
+    color: var(--text);
+  }
+
+  [aria-selected="true"] .tick {
+    visibility: visible;
+  }
+
+  .count {
+    color: var(--text-3);
+  }
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .list {
+      animation: none;
+    }
+  }
+</style>

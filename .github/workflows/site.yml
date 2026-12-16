@@ -1,0 +1,112 @@
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "docs/**", ".github/workflows/site.yml"]
+  pull_request:
+    paths: ["site/**", "docs/**", ".github/workflows/site.yml"]
+  schedule:
+    # Rebuild daily so stars, the latest version and the changelog stay current.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: site
+
+jobs:
+  samples:
+    name: Code samples
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      REDIS_URL: redis://localhost:6379
+      POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      # Every sample the site shows is a region of a file under examples/.
+      - name: Type-check every sample
+        run: bun run check
+
+      - name: Run every sample's tests
+        run: bun test examples
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.18.0
+
+      # Needs Node: it re-runs examples/node/runtimes.ts.
+      - name: Transcripts on the site match a fresh run
+        run: bun run transcripts:check
+
+      - name: Modules the site says run on Node, on Node 22.18
+        run: node examples/node/runtimes.ts
+
+      - name: The quickstart on Node, with node:test
+        run: node --test examples/node/quickstart/api.test.ts
+
+      - name: The quickstart server.ts on Node, called over HTTP
+        run: |
+          PORT=3210 node examples/node/quickstart/server.ts &
+          for i in $(seq 1 50); do curl -sf localhost:3210/hello/node && exit 0; sleep 0.2; done
+          exit 1
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: samples
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      # Fails if GitHub or npm cannot be reached, or if the installed semola
+      # is not the latest release on npm.
+      - name: Build
+        run: bun run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site/dist
+
+      - name: Deploy to Cloudflare
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: bunx wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

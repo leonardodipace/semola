@@ -1,0 +1,53 @@
+---
+import { GROUPS, MODULES } from "../lib/site";
+import ModuleCard from "./ModuleCard.astro";
+
+const idOf = (group: string) => `group-${group.replace(/\W+/g, "-")}`;
+---
+<div class="index">
+  {GROUPS.map((group) => (
+    <section class="group" aria-labelledby={idOf(group)}>
+      <h3 id={idOf(group)}>{group}</h3>
+      <ul>
+        {MODULES.filter((module) => module.group === group).map((module) => (
+          <li><ModuleCard name={module.name} variant="row" /></li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</div>
+
+<style>
+  /* Open columns under a top rule: groups of different lengths end where
+     they end, with no box to make the difference look like a gap. */
+  .index {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-8);
+  }
+
+  .group {
+    border-top: 1px solid var(--line-strong);
+  }
+
+  h3 {
+    padding: var(--space-4) 0 var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-3);
+    letter-spacing: var(--tracking-label);
+  }
+
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0 calc(-1 * var(--space-3));
+  }
+
+  @media (max-width: 960px) {
+    .index {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--space-6);
+    }
+  }
+</style>

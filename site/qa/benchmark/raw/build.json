@@ -1,0 +1,60 @@
+{
+  "old": {
+    "site": "old",
+    "at": "2026-12-16T11:30:22.398Z",
+    "command": "fumadocs-mdx && opennextjs-cloudflare build (runs next build)",
+    "seconds": 37.855948600000005,
+    "output": {
+      "dir": "apps/docs/.open-next",
+      "bytes": 89655509,
+      "files": 2199,
+      "staticAssetsBytes": 1777422,
+      "staticAssetsFiles": 50,
+      "serverBytes": 87878087
+    },
+    "deps": {
+      "direct": 8,
+      "directNames": [
+        "@opennextjs/cloudflare",
+        "fumadocs-core",
+        "fumadocs-mdx",
+        "fumadocs-ui",
+        "lucide-react",
+        "next",
+        "react",
+        "react-dom"
+      ],
+      "transitive": 485
+    },
+    "workerUpload": {
+      "bytes": 31254476.8,
+      "gzipBytes": 5820016.64,
+      "note": "from wrangler deploy --dry-run run right after the timed build"
+    }
+  },
+  "new": {
+    "site": "new",
+    "at": "2026-12-16T11:31:31.087Z",
+    "command": "bun scripts/clear-content-cache.ts && astro build && bun scripts/postbuild.ts",
+    "seconds": 25.0722156,
+    "output": {
+      "dir": "site/dist",
+      "bytes": 9588244,
+      "files": 126,
+      "staticAssetsBytes": 9588244,
+      "staticAssetsFiles": 126,
+      "serverBytes": 0
+    },
+    "deps": {
+      "direct": 5,
+      "directNames": [
+        "@astrojs/sitemap",
+        "astro",
+        "semola",
+        "shiki",
+        "zod"
+      ],
+      "transitive": 178
+    }
+  }
+}

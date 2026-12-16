@@ -1,0 +1,40 @@
+{
+  "tables": {
+    "users": {
+      "name": "users",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "string",
+          "isNullable": false,
+          "isPrimaryKey": true,
+          "isUnique": false,
+          "sqlType": "uuid"
+        },
+        "email": {
+          "name": "email",
+          "type": "string",
+          "isNullable": false,
+          "isPrimaryKey": false,
+          "isUnique": true
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "string",
+          "isNullable": false,
+          "isPrimaryKey": false,
+          "isUnique": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "date",
+          "isNullable": false,
+          "isPrimaryKey": false,
+          "isUnique": false
+        }
+      },
+      "indexes": {},
+      "checks": {}
+    }
+  }
+}

@@ -69,7 +69,7 @@ Never use Opus for scouting, greps, or running commands. Never use haiku for rev
 Read-only. For this task, find in the repo:
 1. The closest existing precedent in `src/lib/` (path + why it is the closest).
 2. The test files covering the touched code, and the closest existing test case to copy.
-3. Every caller of anything that will change, including docs examples and `apps/docs`.
+3. Every caller of anything that will change, including docs examples and the website (`site/`).
 4. Existing helpers, error classes, types, or stdlib APIs the task should reuse, and the related `docs/<module>.md`.
 Return a table: path:line | what it is | why relevant. Max 15 rows. No suggestions.
 ```
@@ -103,7 +103,7 @@ Ask the user to approve. Do not implement until they do. If they change it, upda
 1. Bugs: reproduce first with a failing test in the colocated `*.test.ts`; run it and see it fail. Features: a failing test per acceptance item, run and seen failing.
 2. Write the smallest change that passes, copying the nearest precedent's shape and `AGENTS.md` style. No new helpers or files unless a precedent owns that shape. No comments unless the code cannot be made clear by naming; then one line at most, saying why, not what.
 3. Update docs per `AGENTS.md` Documentation.
-4. Green gates: `bun test src/lib/<module>` (plus modules whose callers changed), then `bun check`. Outside `src/lib` (docs site, CI, skills): `bun check` plus whatever runs that surface (example: build `apps/docs`), and the adversary and QA target that surface instead of a module.
+4. Green gates: `bun test src/lib/<module>` (plus modules whose callers changed), then `bun check`. Outside `src/lib` (docs site, CI, skills): `bun check` plus whatever runs that surface (example: `cd site && bun run check && bun test examples`), and the adversary and QA target that surface instead of a module.
 5. Before round 1, deslop and simplify your own diff against `AGENTS.md` "Code Style" (diff base `origin/main`). Subagents should find what you could not, not what you skipped.
 
 ## 4. Loop
@@ -132,7 +132,7 @@ If nothing survives, return exactly: NO FINDINGS
 ```text
 Read-only. Do not run repo tests. Review every file in `git diff origin/main`: code, tests, docs, skills, config. Read full files, not hunks.
 1. Check each acceptance item is met by the code, not only by a test.
-2. Grep every caller of each changed export, type, or behavior (src, tests, docs, apps/docs) and confirm none breaks: signatures, return shapes, error types, defaults.
+2. Grep every caller of each changed export, type, or behavior (src, tests, docs, site) and confirm none breaks: signatures, return shapes, error types, defaults.
 3. Trace the unhappy paths: missing input, external call failure, partial writes, cleanup after errors.
 Report only what you traced to a concrete break.
 List every claim the code or its comments rely on ("never", "always", "cannot both match", "runs first") and try to break each.

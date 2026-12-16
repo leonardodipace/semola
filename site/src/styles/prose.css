@@ -1,0 +1,178 @@
+/* Long-form text: docs reference and the essay. */
+.prose {
+  font-size: var(--text-md);
+  line-height: var(--leading-relaxed);
+  color: var(--text-2);
+}
+
+.prose > * + * {
+  margin-top: var(--space-5);
+}
+
+/* A code block and the output under it read as one pair. */
+.prose > :is(.code, .terminal) + :is(.code, .terminal) {
+  margin-top: var(--space-3);
+}
+
+.prose h2 {
+  margin-top: var(--space-16);
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-heading);
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.prose h3 {
+  margin-top: var(--space-10);
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-tight);
+  color: var(--text);
+}
+
+.prose h4 {
+  margin-top: var(--space-8);
+  font-size: var(--text-md);
+  color: var(--text);
+}
+
+.prose h2 + *,
+.prose h3 + *,
+.prose h4 + * {
+  margin-top: var(--space-3);
+}
+
+.prose strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.prose a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color var(--duration-1) var(--ease-out);
+}
+
+.prose a:hover {
+  text-decoration-color: var(--text);
+}
+
+.prose ul,
+.prose ol {
+  padding-left: var(--space-5);
+}
+
+.prose li + li {
+  margin-top: var(--space-2);
+}
+
+.prose li::marker {
+  color: var(--text-3);
+}
+
+.prose blockquote {
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin-block: var(--space-12);
+}
+
+/* Two-column tables (the docs index's "You need… / Start here") are narrow
+   enough to span the column; wider ones scroll inside a block. */
+.prose table:not(:has(:is(th, td):nth-child(3))) {
+  display: table;
+}
+
+.prose table:not(:has(:is(th, td):nth-child(3))) th:first-child {
+  width: 60%;
+}
+
+.prose table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.prose th,
+.prose td {
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose th {
+  color: var(--text);
+  font-weight: 550;
+  font-size: var(--text-xs);
+}
+
+.prose td code {
+  white-space: nowrap;
+}
+
+.prose :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.prose .pre-wrap {
+  position: relative;
+}
+
+.prose pre {
+  background: var(--code-bg) !important;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--highlight-top);
+}
+
+.prose pre .line {
+  padding-inline: var(--space-4) var(--space-10);
+}
+
+.pre-copy {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  border: 1px solid var(--line);
+}
+
+.prose .code pre,
+.prose .terminal pre {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent !important;
+}
+
+/* Reference blocks have no file name, so no header bar: the copy button
+   floats top-right, as on terminals, on the code's own background. */
+.prose .pre-copy {
+  background: var(--code-bg);
+  border-color: var(--line);
+  color: var(--text-3);
+}
+
+/* Phones: long first lines scroll under the button, so the code fades
+   into it instead of being cut at its edge. */
+@media (max-width: 640px) {
+  .prose .pre-copy {
+    box-shadow: -14px 0 10px 2px var(--code-bg);
+  }
+}
+
+.prose .pre-copy:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}

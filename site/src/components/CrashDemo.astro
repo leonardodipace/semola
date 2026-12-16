@@ -1,0 +1,857 @@
+---
+import transcripts from "../data/transcripts.json";
+import Terminal from "./Terminal.astro";
+
+type Props = {
+  /** Show both processes' terminal output under the diagram. */
+  transcript?: boolean;
+};
+const { transcript = true } = Astro.props;
+
+type Line = { text: string };
+const { first, second } = transcripts.crash;
+const steps = ["reserve-stock", "charge-card", "print-label", "notify-customer"];
+const pidOf = (lines: Line[]) => lines.map((line) => line.text.match(/\[pid (\d+)\]/)?.[1]).find(Boolean)!;
+const crashedAt = [...first].reverse().find((line) => /\] [a-z-]+$/.test(line.text))?.text.split("] ")[1];
+const crash = Math.max(0, steps.indexOf(crashedAt!));
+const position = (index: number) => (index + 0.5) / steps.length;
+
+// The HTML is the final state, which is also what reduced motion and no-JS show.
+const lanes = [
+  {
+    key: "a",
+    label: "Process A",
+    pid: pidOf(first),
+    state: "killed",
+    progress: position(crash),
+    nodes: steps.map((_, index) => (index < crash ? "done" : index === crash ? "dead" : "idle")),
+  },
+  {
+    key: "b",
+    label: "Process B",
+    pid: pidOf(second),
+    state: "done",
+    progress: 1,
+    nodes: steps.map((_, index) => (index < crash ? "replay" : "done")),
+  },
+];
+
+const chips = [
+  { state: "idle", text: "Idle" },
+  { state: "run", text: "Running" },
+  { state: "killed", text: "Killed" },
+  { state: "wait", text: "Claiming", lease: true },
+  { state: "done", text: "Completed" },
+];
+
+const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is killed during ${steps[crash]}. Process B claims the run, replays ${steps.slice(0, crash).join(" and ")} from history and runs ${steps.slice(crash).join(" and ")}.`;
+---
+<div class="crash-demo">
+  <figure class="wf" data-wf data-status="done" data-crash={crash} data-steps={steps.length} style={`--steps: ${steps.length}`}>
+    <figcaption class="sr-only">{summary}</figcaption>
+
+    <div class="wf-head" aria-hidden="true">
+      <span class="wf-title">
+        <svg class="wf-icon" viewBox="0 0 16 16" width="14" height="14"><path d="M2.5 4.5h4m3 0h4M2.5 11.5h4m3 0h4" /><circle cx="8" cy="4.5" r="1.5" /><circle cx="8" cy="11.5" r="1.5" /></svg>
+        <span class="mono">fulfil-order</span>
+        <span class="mono faint">order-1</span>
+      </span>
+      <span class="wf-status">
+        <span class="dot"></span>
+        <span data-s="a">Running</span>
+        <span data-s="lost">Process A killed</span>
+        <span data-s="b">Resumed on process B</span>
+        <span data-s="done">Completed</span>
+      </span>
+    </div>
+
+    <div class="wf-body" aria-hidden="true">
+      <div class="steps">
+        {steps.map((step, index) => <span class="step"><span class="n tnum">{index + 1}</span><span class="mono">{step}</span></span>)}
+      </div>
+
+      {lanes.map((lane) => (
+        <div class="lane" data-lane={lane.key} data-state={lane.state}>
+          <div class="lane-label">
+            <span class="who">{lane.label}<span class="pid mono">pid {lane.pid}</span></span>
+            <span class="chip">
+              {chips.map((chip) => (
+                <span data-c={chip.state}>{chip.text}{chip.lease && <span class="lease" />}</span>
+              ))}
+            </span>
+          </div>
+          <div class="track" style={`--p: ${lane.progress}`}>
+            <span class="rail" />
+            <span class="fill" />
+            <span class="head" />
+            {lane.nodes.map((state) => (
+              <span class="cell">
+                <span class="node" data-state={state}>
+                  <svg viewBox="0 0 16 16" width="16" height="16">
+                    <path class="g-ok" pathLength="1" d="M4.5 8.25l2.25 2.25 4.75-5" />
+                    <path class="g-x" pathLength="1" d="M5.5 5.5l5 5m0-5l-5 5" />
+                    <path class="g-re" d="M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8" />
+                  </svg>
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <div class="wf-legend" aria-hidden="true">
+      <span><span class="node" data-state="done"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-ok" pathLength="1" d="M4.5 8.25l2.25 2.25 4.75-5" /></svg></span>Ran</span>
+      <span><span class="node" data-state="replay"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-re" d="M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8" /></svg></span>Replayed from history</span>
+      <span><span class="node" data-state="dead"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-x" pathLength="1" d="M5.5 5.5l5 5m0-5l-5 5" /></svg></span>Killed mid-step</span>
+    </div>
+  </figure>
+
+  {transcript && (
+    <div class="terminals">
+      <Terminal lines={first} title={`Process A, pid ${lanes[0]!.pid}`} label="Process A output" />
+      <Terminal lines={second} title={`Process B, pid ${lanes[1]!.pid}`} label="Process B output" />
+    </div>
+  )}
+
+  <p class="note">
+    <code>{steps[crash]}</code> runs on both processes, because steps are at-least-once.
+    <a class="link" href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
+  </p>
+</div>
+
+<script>
+  type Lane = { root: HTMLElement; track: HTMLElement; nodes: HTMLElement[] };
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-wf]")) {
+    const crash = Number(root.dataset.crash);
+    const count = Number(root.dataset.steps);
+    const at = (index: number) => (index + 0.5) / count;
+    const lane = (key: string): Lane => {
+      const element = root.querySelector<HTMLElement>(`[data-lane="${key}"]`)!;
+      return { root: element, track: element.querySelector<HTMLElement>(".track")!, nodes: [...element.querySelectorAll<HTMLElement>(".track .node")] };
+    };
+    const a = lane("a");
+    const b = lane("b");
+
+    const move = (target: Lane, progress: number, ms: number) => {
+      target.track.style.setProperty("--dur", `${ms}ms`);
+      target.track.style.setProperty("--p", String(progress));
+    };
+
+    const reset = () => {
+      for (const target of [a, b]) {
+        target.root.dataset.state = "idle";
+        for (const node of target.nodes) node.dataset.state = "idle";
+        move(target, 0, 0);
+      }
+      root.dataset.status = "a";
+      void root.offsetWidth;
+    };
+
+    // One pass of the story as [time, action] pairs, built from the step count.
+    const script = () => {
+      const frames: [number, () => void][] = [];
+      let t = 500;
+      const add = (delay: number, action: () => void) => {
+        t += delay;
+        frames.push([t, action]);
+      };
+
+      add(0, () => (a.root.dataset.state = "run"));
+      for (let index = 0; index < count; index++) {
+        add(index === 0 ? 0 : 120, () => move(a, at(index), 520));
+        add(520, () => (a.nodes[index]!.dataset.state = "run"));
+        if (index === crash) break;
+        add(520, () => (a.nodes[index]!.dataset.state = "done"));
+      }
+      add(900, () => {
+        a.nodes[crash]!.dataset.state = "dead";
+        a.root.dataset.state = "killed";
+        root.dataset.status = "lost";
+      });
+      add(700, () => (b.root.dataset.state = "wait"));
+      add(1400, () => {
+        b.root.dataset.state = "run";
+        root.dataset.status = "b";
+      });
+      for (let index = 0; index < count; index++) {
+        if (index < crash) {
+          add(index === 0 ? 0 : 60, () => move(b, at(index), 240));
+          add(240, () => (b.nodes[index]!.dataset.state = "replay"));
+          continue;
+        }
+        add(index === crash ? 200 : 120, () => move(b, at(index), 520));
+        add(520, () => (b.nodes[index]!.dataset.state = "run"));
+        add(520, () => (b.nodes[index]!.dataset.state = "done"));
+      }
+      add(120, () => move(b, 1, 420));
+      add(420, () => {
+        b.root.dataset.state = "done";
+        root.dataset.status = "done";
+      });
+      add(2800, () => root.classList.add("is-fading"));
+      add(450, () => {
+        root.classList.remove("is-fading");
+        reset();
+      });
+      return { frames, length: t + 500 };
+    };
+
+    let timers: number[] = [];
+    let playing = false;
+
+    const stop = () => {
+      for (const timer of timers) window.clearTimeout(timer);
+      timers = [];
+      playing = false;
+      root.classList.remove("is-fading");
+    };
+
+    const play = () => {
+      stop();
+      playing = true;
+      reset();
+      const { frames, length } = script();
+      for (const [time, action] of frames) timers.push(window.setTimeout(action, time));
+      timers.push(window.setTimeout(play, length));
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (reduced.matches) return;
+        if (entry?.isIntersecting && !playing) play();
+        if (!entry?.isIntersecting && playing) stop();
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(root);
+  }
+</script>
+
+<style>
+  .crash-demo {
+    display: grid;
+    gap: var(--space-5);
+    container-type: inline-size;
+  }
+
+  .wf {
+    --wf-bg: var(--surface-1);
+    --row: 3.75rem;
+    container-type: inline-size;
+    margin: 0;
+    background: var(--wf-bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--highlight-top), var(--shadow-md);
+    overflow: hidden;
+    transition: opacity 400ms var(--ease-out);
+  }
+
+  .wf:global(.is-fading) {
+    opacity: 0.35;
+  }
+
+  /* Header: the run and its status. */
+  .wf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: 2.75rem;
+    padding-inline: var(--space-4);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-xs);
+  }
+
+  .wf-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text);
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .wf-icon {
+    flex: none;
+  }
+
+  .wf-icon {
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+  }
+
+  .wf-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .wf-status [data-s] {
+    display: none;
+  }
+
+  .wf[data-status="a"] [data-s="a"],
+  .wf[data-status="lost"] [data-s="lost"],
+  .wf[data-status="b"] [data-s="b"],
+  .wf[data-status="done"] [data-s="done"] {
+    display: inline;
+  }
+
+  .wf[data-status="lost"] .wf-status {
+    color: var(--danger);
+  }
+
+  .wf-status .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  .wf[data-status="a"] .dot,
+  .wf[data-status="b"] .dot {
+    animation: beat 1.2s var(--ease-in-out) infinite;
+  }
+
+  .wf[data-status="lost"] .dot {
+    background: var(--danger);
+  }
+
+  @keyframes beat {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  /* Body: step names across the top, one lane per process. */
+  .wf-body {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    grid-template-rows: auto var(--row) var(--row);
+    padding: var(--space-4) var(--space-5) var(--space-3);
+    column-gap: var(--space-4);
+  }
+
+  .lane {
+    display: contents;
+  }
+
+  .steps {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+    padding-bottom: var(--space-2);
+  }
+
+  .step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .step .n {
+    font-size: var(--text-2xs);
+    color: var(--text-4);
+  }
+
+  .lane-label {
+    grid-column: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    border-top: 1px solid var(--line);
+  }
+
+  .track {
+    grid-column: 2;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+  }
+
+  [data-lane="a"] > * {
+    grid-row: 2;
+  }
+
+  [data-lane="b"] > * {
+    grid-row: 3;
+  }
+
+  .who {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 550;
+    color: var(--text);
+    white-space: nowrap;
+    transition: color var(--duration-3) var(--ease-out);
+  }
+
+  .pid {
+    font-size: var(--text-2xs);
+    font-weight: 400;
+    color: var(--text-3);
+  }
+
+  .lane[data-state="idle"] .who {
+    color: var(--text-3);
+  }
+
+  /* Lane status chip: one label per state. */
+  .chip {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  .chip [data-c] {
+    display: none;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .lane[data-state="idle"] [data-c="idle"],
+  .lane[data-state="run"] [data-c="run"],
+  .lane[data-state="killed"] [data-c="killed"],
+  .lane[data-state="wait"] [data-c="wait"],
+  .lane[data-state="done"] [data-c="done"] {
+    display: inline-flex;
+  }
+
+  .lane[data-state="run"] .chip {
+    color: var(--text-2);
+  }
+
+  .lane[data-state="killed"] .chip {
+    color: var(--danger);
+  }
+
+  .lease {
+    position: relative;
+    width: 2.5rem;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--line-strong);
+    overflow: hidden;
+  }
+
+  .lease::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--text-2);
+    transform-origin: left;
+    transform: scaleX(0);
+  }
+
+  .lane[data-state="wait"] .lease::after {
+    animation: lease 1.4s linear forwards;
+  }
+
+  @keyframes lease {
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  /* The track: a rail, the part already traveled, and the pulse at its head. */
+  .rail,
+  .fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    margin-top: -0.5px;
+  }
+
+  .rail {
+    background: var(--line-strong);
+  }
+
+  .fill {
+    height: 2px;
+    margin-top: -1px;
+    background: var(--text);
+    transform-origin: left;
+    transform: scaleX(var(--p, 0));
+    transition: transform var(--dur, 0ms) var(--ease-in-out), background-color 600ms var(--ease-out);
+  }
+
+  .lane[data-state="killed"] .fill {
+    background: var(--text-4);
+  }
+
+  .lane[data-state="idle"] .fill,
+  .lane[data-state="wait"] .fill {
+    opacity: 0;
+  }
+
+  .head {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--p, 0) * 100%);
+    z-index: 0;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: var(--text);
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--text) 14%, transparent), 0 0 16px 2px color-mix(in oklch, var(--text) 30%, transparent);
+    opacity: 0;
+    transition:
+      left var(--dur, 0ms) var(--ease-in-out),
+      top var(--dur, 0ms) var(--ease-in-out),
+      opacity var(--duration-2) var(--ease-out),
+      background-color var(--duration-2) var(--ease-out);
+  }
+
+  .lane[data-state="run"] .head {
+    opacity: 1;
+  }
+
+  .lane[data-state="killed"] .head {
+    background: var(--danger);
+    transition: opacity 700ms var(--ease-out) 150ms, background-color 80ms linear;
+  }
+
+  .cell {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+  }
+
+  /* Nodes: idle, running, ran, killed, replayed. */
+  .node {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.5px solid var(--line-strong);
+    background: var(--wf-bg);
+    transition:
+      background-color var(--duration-2) var(--ease-out),
+      border-color var(--duration-2) var(--ease-out),
+      transform var(--duration-3) var(--ease-snap);
+  }
+
+  .node svg {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    fill: none;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .node path {
+    opacity: 0;
+    transition: opacity var(--duration-2) var(--ease-out);
+  }
+
+  .g-ok,
+  .g-x {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: opacity var(--duration-1) var(--ease-out), stroke-dashoffset var(--duration-3) var(--ease-out) 60ms;
+  }
+
+  .node[data-state="run"] {
+    border-color: var(--text);
+  }
+
+  .node[data-state="run"]::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  .node[data-state="run"]::after {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--text);
+    animation: ring 1s var(--ease-out) infinite;
+  }
+
+  @keyframes ring {
+    from {
+      opacity: 0.6;
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.9);
+    }
+  }
+
+  .node[data-state="done"] {
+    background: var(--text);
+    border-color: var(--text);
+  }
+
+  .node[data-state="done"] .g-ok {
+    opacity: 1;
+    stroke: var(--wf-bg);
+    stroke-dashoffset: 0;
+  }
+
+  .node[data-state="dead"] {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .node[data-state="dead"] .g-x {
+    opacity: 1;
+    stroke: var(--danger);
+    stroke-dashoffset: 0;
+  }
+
+  /* The kill: one ring out, once. */
+  .lane[data-state="killed"] .node[data-state="dead"]::after {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--danger);
+    opacity: 0;
+    animation: kill 900ms var(--ease-out);
+  }
+
+  @keyframes kill {
+    from {
+      opacity: 0.9;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(2.6);
+    }
+  }
+
+  .node[data-state="replay"] {
+    border-color: var(--text-3);
+  }
+
+  .node[data-state="replay"] .g-re {
+    opacity: 1;
+    stroke: var(--text-2);
+    stroke-width: 1.5;
+  }
+
+  .track .node[data-state="replay"] {
+    animation: pop var(--duration-3) var(--ease-snap);
+  }
+
+  @keyframes pop {
+    from {
+      transform: scale(0.7);
+    }
+  }
+
+  /* Steps after the crash never ran on A: fade them back. */
+  .lane[data-state="killed"] .node[data-state="idle"] {
+    opacity: 0.5;
+  }
+
+  .wf-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+    padding: var(--space-3) var(--space-5);
+    border-top: 1px solid var(--line);
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .wf-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .wf-legend .node {
+    width: 14px;
+    height: 14px;
+    border-width: 1px;
+  }
+
+  .wf-legend svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .terminals {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-4);
+  }
+
+  .note {
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    color: var(--text-3);
+    max-width: 72ch;
+  }
+
+  @container (max-width: 760px) {
+    .wf-body {
+      grid-template-columns: 7.5rem minmax(0, 1fr);
+      padding-inline: var(--space-4);
+    }
+
+    .step .mono {
+      font-size: var(--text-2xs);
+    }
+  }
+
+  /* Narrow: steps run down the left, one column per process. */
+  @container (max-width: 34rem) {
+    .wf {
+      --row: 3rem;
+    }
+
+    .wf-title .faint {
+      display: none;
+    }
+
+    .wf-body {
+      grid-template-columns: minmax(0, 1fr) 5.25rem 5.25rem;
+      grid-template-rows: auto auto;
+      column-gap: var(--space-2);
+      padding: var(--space-3) var(--space-4) var(--space-2);
+    }
+
+    .steps {
+      grid-column: 1;
+      grid-row: 2;
+      grid-template-columns: none;
+      grid-template-rows: repeat(var(--steps), var(--row));
+      padding: 0;
+    }
+
+    .step {
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .step .mono {
+      font-size: var(--text-xs);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .step .n {
+      width: 1ch;
+    }
+
+    [data-lane="a"] > *,
+    [data-lane="b"] > * {
+      grid-row: auto;
+    }
+
+    [data-lane="a"] > .lane-label {
+      grid-area: 1 / 2;
+    }
+
+    [data-lane="a"] > .track {
+      grid-area: 2 / 2;
+    }
+
+    [data-lane="b"] > .lane-label {
+      grid-area: 1 / 3;
+    }
+
+    [data-lane="b"] > .track {
+      grid-area: 2 / 3;
+    }
+
+    .lane-label {
+      align-items: center;
+      padding-bottom: var(--space-2);
+      border-top: 0;
+      text-align: center;
+    }
+
+    .who {
+      font-size: var(--text-xs);
+    }
+
+    .pid {
+      display: none;
+    }
+
+    .chip {
+      font-size: var(--text-2xs);
+    }
+
+    .lease {
+      width: 1.5rem;
+    }
+
+    .track {
+      grid-template-columns: none;
+      grid-template-rows: repeat(var(--steps), var(--row));
+      border-top: 0;
+    }
+
+    .rail,
+    .fill {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      right: auto;
+      width: 1px;
+      height: auto;
+      margin: 0 0 0 -0.5px;
+    }
+
+    .fill {
+      width: 2px;
+      margin-left: -1px;
+      transform-origin: top;
+      transform: scaleY(var(--p, 0));
+    }
+
+    .head {
+      left: 50%;
+      top: calc(var(--p, 0) * 100%);
+    }
+
+    .wf-legend {
+      padding-inline: var(--space-4);
+      gap: var(--space-2) var(--space-4);
+    }
+  }
+
+  @container (max-width: 760px) {
+    .terminals {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

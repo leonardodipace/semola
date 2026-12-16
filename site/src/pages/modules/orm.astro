@@ -1,0 +1,131 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+import { raw, sample } from "../../lib/samples";
+import { readdirSync } from "node:fs";
+
+const tables = sample("modules/orm-queries.ts", "tables");
+const queries = sample("modules/orm-queries.ts", "queries");
+const migration = readdirSync("examples/modules/blog/migrations").find((name) => name.endsWith("_create_blog"))!;
+const upSql = raw(`examples/modules/blog/migrations/${migration}/up.sql`).trim();
+const config = `import { defineConfig } from "semola";
+
+export default defineConfig({
+  orm: { schema: "./db.ts" },
+});`;
+const commands = `bunx --bun semola orm migrations create "create_blog"
+bunx --bun semola orm migrations apply`;
+
+const clients = [
+  { client: "Bun.SQL", db: "SQLite, Postgres", pass: "new Bun.SQL(url)" },
+  { client: "node:sqlite", db: "SQLite", pass: "fromNodeSqlite(new DatabaseSync(path))" },
+  { client: "pg", db: "Postgres", pass: "fromPg(new pg.Pool(…))" },
+  { client: "postgres.js", db: "Postgres", pass: "fromPostgresJs(postgres(url))" },
+];
+
+---
+<Module module="orm">
+  <Feature title="Columns, keys and relations in one place." id="tables">
+    <p>A table is a name and its columns. Each column builder sets the SQL type, and modifiers such as <code>notNull()</code> and <code>references()</code> set the constraints and the TypeScript type together.</p>
+    <p>Relations are declared next to the client, so <code>include</code> knows how to join.</p>
+    <CodeBlock slot="demo" code={tables} file="db.ts" />
+  </Feature>
+
+  <Feature title="Queries typed from the columns." id="queries">
+    <p><code>where</code> takes operators that fit the column type, <code>orderBy</code> only accepts the table's columns, and <code>include</code> adds the related row to the result type.</p>
+    <p><code>$transaction</code> gives you a client scoped to one transaction. If the function throws, everything in it rolls back.</p>
+    <CodeBlock slot="demo" code={queries} file="posts.ts" />
+  </Feature>
+
+  <Feature title="Migrations are SQL files." id="migrations" stack>
+    <p>The CLI compares your tables with the last migration and writes the difference as <code>up.sql</code> and <code>down.sql</code>. Review them like any other code, and edit them if you need to.</p>
+    <p>Here is the migration for the two tables above. The CLI finds your tables through <code>semola.config.ts</code>. Apply migrations with the CLI, or with <code>applyMigrations()</code> at boot.</p>
+    <div slot="demo" class="stack">
+      <CodeBlock code={config} file="semola.config.ts" />
+      <CodeBlock code={commands} lang="sh" file="terminal" />
+      <CodeBlock code={upSql} lang="sql" file={`migrations/${migration}/up.sql`} />
+    </div>
+  </Feature>
+
+  <Feature title="Bring the client you already use." id="clients">
+    <p>Semola does not depend on any database driver. It takes a client you construct, and the adapters in the table wrap it.</p>
+    <p>Connection pooling stays with the client: set pool size and timeouts where you create it.</p>
+    <div slot="demo" class="table-wrap">
+      <table class="clients">
+        <caption class="sr-only">Supported database clients</caption>
+        <thead>
+          <tr><th scope="col">Client</th><th scope="col">Database</th><th scope="col">Pass to createOrm</th></tr>
+        </thead>
+        <tbody>
+          {clients.map((row) => (
+            <tr><th scope="row" class="mono">{row.client}</th><td>{row.db}</td><td class="mono">{row.pass}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </Feature>
+</Module>
+
+<style>
+  .stack {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  @media (min-width: 1024px) {
+    :global(#migrations) .stack {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+      align-items: start;
+    }
+
+    :global(#migrations) .stack > :global(:last-child) {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .clients {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .clients th,
+  .clients td {
+    padding: var(--space-3) var(--space-4);
+    text-align: left;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  .clients tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  .clients thead th {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-3);
+    background: var(--surface-1);
+  }
+
+  .clients tbody th {
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .clients td {
+    color: var(--text-2);
+  }
+
+  .clients td.mono {
+    font-size: var(--text-xs);
+  }
+</style>

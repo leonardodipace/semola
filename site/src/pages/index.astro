@@ -1,0 +1,300 @@
+---
+import CrashDemo from "../components/CrashDemo.astro";
+import Footprint from "../components/Footprint.astro";
+import HeroShowcase from "../components/HeroShowcase.astro";
+import Icon from "../components/Icon.astro";
+import InstallCommand from "../components/InstallCommand.astro";
+import ModuleGrid from "../components/ModuleGrid.astro";
+import RuntimeMatrix from "../components/RuntimeMatrix.astro";
+import Toolkit from "../components/Toolkit.astro";
+import live from "../data/live.json";
+import Base from "../layouts/Base.astro";
+import { formatDate, MODULE_COUNT_TITLE, SITE } from "../lib/site";
+import footprint from "../data/footprint.json";
+
+const releasedOn = formatDate(live.npm.publishedAt);
+const assembled = footprint.stacks.find((stack) => stack.id === "assembled")!;
+const lean = footprint.stacks.find((stack) => stack.id === "assembled-no-workflow")!;
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    name: "Semola",
+    description: SITE.description,
+    codeRepository: SITE.repo,
+    programmingLanguage: "TypeScript",
+    runtimePlatform: ["Bun", "Node.js"],
+    license: "https://opensource.org/licenses/MIT",
+    version: SITE.version,
+    url: SITE.url,
+    targetProduct: { "@type": "SoftwareApplication", name: "semola", applicationCategory: "DeveloperApplication", operatingSystem: "Any" },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Semola",
+    url: SITE.url,
+  },
+];
+---
+<Base
+  title="Semola: a TypeScript backend toolkit with zero runtime dependencies"
+  ogTitle="A TypeScript backend toolkit with zero runtime dependencies"
+  description="Typed routes with OpenAPI, Redis queues, durable workflows, a SQL ORM, cache, pub/sub, cron and more in one TypeScript package with zero runtime dependencies. Optimized for Bun."
+  jsonLd={jsonLd}
+>
+  <section class="hero">
+    <div class="container hero-inner">
+      <a class="release enter" href="/changelog">
+        <span class="tag mono">v{SITE.version}</span>
+        <span>Released {releasedOn}</span>
+        <Icon name="arrow" size={12} />
+      </a>
+
+      <h1 class="h-display enter" style="--enter: 1">A TypeScript backend toolkit with zero runtime dependencies.</h1>
+
+      <p class="hero-lead enter" style="--enter: 2">
+        Routes, queues, durable workflows, an ORM, cache, pub/sub, cron and more, in one package.
+        Import the modules you use. The rest never loads.
+      </p>
+
+      <div class="hero-row enter" style="--enter: 3">
+        <div class="actions">
+          <a class="btn btn-primary" href="/docs/getting-started" data-event="Get Started Clicked" data-event-props='{"placement":"hero"}'>
+            Get started
+          </a>
+          <InstallCommand placement="hero" />
+        </div>
+      </div>
+
+      <div class="stage enter">
+        <HeroShowcase />
+      </div>
+    </div>
+  </section>
+
+  <section class="section defer" id="toolkit" aria-labelledby="toolkit-title">
+    <div class="container">
+      <div class="section-head" data-reveal>
+        <a class="eyebrow" href="/modules"><span class="idx">01</span>Toolkit<Icon name="arrow" size={12} class="go" /></a>
+        <h2 class="h-section" id="toolkit-title">One package from request to receipt.</h2>
+        <p class="lead">
+          A route takes the order, a workflow ships it and a queue sends the receipt. Rename a field and
+          <code>tsc</code> fails everywhere it is used.
+        </p>
+      </div>
+      <div data-reveal><Toolkit /></div>
+    </div>
+  </section>
+
+  <section class="section major defer" id="footprint" aria-labelledby="footprint-title">
+    <div class="container">
+      <div class="section-head" data-reveal>
+        <a class="eyebrow" href="/why#footprint"><span class="idx">02</span>Footprint<Icon name="arrow" size={12} class="go" /></a>
+        <h2 class="h-section" id="footprint-title">Nothing underneath it you didn't choose.</h2>
+        <p class="lead">
+          Semola installs as one package. Doing the same jobs with single-purpose libraries installs {lean.packageCount} to
+          {assembled.packageCount} packages.
+        </p>
+      </div>
+      <div data-reveal><Footprint /></div>
+    </div>
+  </section>
+
+  <section class="section band major defer" id="durability" aria-labelledby="durability-title">
+    <div class="container">
+      <div class="section-head" data-reveal>
+        <a class="eyebrow" href="/modules/workflow#recovery"><span class="idx">03</span>Durability<Icon name="arrow" size={12} class="go" /></a>
+        <h2 class="h-section" id="durability-title">Kill the process. The workflow picks up where it died.</h2>
+        <p class="lead">
+          Each step's result is saved to Redis before the next one starts. If the process dies, another one
+          skips the finished steps and runs the rest.
+        </p>
+      </div>
+      <div data-reveal><CrashDemo transcript={false} /></div>
+    </div>
+  </section>
+
+  <section class="section defer" id="modules" aria-labelledby="modules-title">
+    <div class="container">
+      <div class="section-head" data-reveal>
+        <a class="eyebrow" href="/modules"><span class="idx">04</span>Modules<Icon name="arrow" size={12} class="go" /></a>
+        <h2 class="h-section" id="modules-title">{MODULE_COUNT_TITLE} modules, loaded only when imported.</h2>
+        <p class="lead">
+          Each module is its own subpath, from <code>semola/api</code> to <code>semola/prompts</code>. Start with one and
+          add the rest when you need them. <a class="link" href="/modules">All modules</a>.
+        </p>
+      </div>
+      <div data-reveal><ModuleGrid /></div>
+    </div>
+  </section>
+
+  <section class="section quiet defer" id="runtimes" aria-labelledby="runtimes-title">
+    <div class="container">
+      <div class="section-head" data-reveal>
+        <a class="eyebrow" href="/docs/getting-started#on-node"><span class="idx">05</span>Runtimes<Icon name="arrow" size={12} class="go" /></a>
+        <h2 class="h-section" id="runtimes-title">Optimized for Bun. Not tied to it.</h2>
+        <p class="lead">
+          On Bun, Semola uses the built-in server, SQL and Redis clients, so there is no driver to install.
+          On Node, the same modules take Node drivers.
+        </p>
+      </div>
+      <div data-reveal><RuntimeMatrix /></div>
+    </div>
+  </section>
+
+  <section class="section cta" aria-labelledby="cta-title">
+    <div class="container cta-inner" data-reveal>
+      <h2 class="h-section" id="cta-title">Install one package.<br /><span class="soft">Add a route, a queue or a workflow when you need it.</span></h2>
+      <div class="actions">
+        <a class="btn btn-primary" href="/docs/getting-started" data-event="Get Started Clicked" data-event-props='{"placement":"footer-cta"}'>
+          Get started
+        </a>
+        <InstallCommand placement="footer-cta" />
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .hero {
+    position: relative;
+    padding-block: clamp(var(--space-12), 8vw, 7.5rem) var(--space-8);
+    isolation: isolate;
+    overflow: hidden;
+  }
+
+  /* Entrance: headline, lead, actions, then the product shot. */
+  :global(.js) .enter {
+    animation: enter 700ms var(--ease-out) both;
+    animation-delay: calc(var(--enter, 0) * 80ms);
+  }
+
+  :global(.js) .stage.enter {
+    animation-name: enter-rise;
+    animation-duration: 900ms;
+    animation-delay: 300ms;
+  }
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  @keyframes enter-rise {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+
+  .hero-inner {
+    position: relative;
+  }
+
+  h1 {
+    max-width: 15em;
+  }
+
+  .hero-lead {
+    margin-top: var(--space-6);
+    max-width: 36rem;
+    font-size: clamp(var(--text-md), 0.9rem + 0.4vw, var(--text-lg));
+    line-height: 1.6;
+    letter-spacing: var(--tracking-tight);
+    color: var(--text-3);
+  }
+
+  .hero-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-6);
+    margin-top: var(--space-10);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .release {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: 1.875rem;
+    margin-bottom: var(--space-6);
+    padding: 0 var(--space-3) 0 0.25rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+    transition: border-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+  }
+
+  .release:hover {
+    color: var(--text);
+    border-color: var(--line-strong);
+  }
+
+  .release .tag {
+    display: inline-flex;
+    align-items: center;
+    height: 1.375rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: var(--text-xs);
+  }
+
+  /* The product shot: one surface, lit from above, fading into the page. */
+  .stage {
+    position: relative;
+    margin-top: clamp(var(--space-12), 7vw, 5.5rem);
+  }
+
+  /* The light stays inside its own box, so it has no edges. */
+  .stage::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -12rem -15% 35%;
+    background: radial-gradient(closest-side at 50% 55%, color-mix(in oklch, var(--text) 8%, transparent), transparent);
+    pointer-events: none;
+  }
+
+  .hero-row {
+    position: relative;
+    z-index: 1;
+  }
+
+  :global([data-theme="light"]) .stage::before {
+    display: none;
+  }
+
+  .cta-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+
+  @media (max-width: 520px) {
+    .actions {
+      flex-direction: column;
+      align-items: stretch;
+      width: 100%;
+    }
+
+    .actions .btn {
+      width: 100%;
+    }
+  }
+</style>

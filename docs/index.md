@@ -3,7 +3,7 @@ title: Introduction
 description: Semola replaces a stack of backend libraries with one zero-dependency TypeScript package - typed APIs, queues, ORM, workflows, and more
 ---
 
-Most backends start as a pile of packages: a router, a queue, an ORM, a validator, maybe an OpenAPI generator. Types almost line up. Semola is the alternative - one TypeScript package with an empty dependencies field. Install once, import only what you need:
+Most backends start as a pile of packages: a router, a queue, an ORM, a validator, maybe an OpenAPI generator. Types almost line up. Semola is the alternative - one TypeScript package with no runtime dependencies. Install once, import only what you need:
 
 ```typescript
 import { Api } from "semola/api";
@@ -11,7 +11,7 @@ import { mightThrow } from "semola/errors";
 import { Queue } from "semola/queue";
 ```
 
-Validation works with [`semola/schema`](/docs/schema) or any [Standard Schema](https://standardschema.dev/) library (Zod, Valibot, ArkType, and others).
+Validation works with [`semola/schema`](/docs/schema) or any [Standard Schema](https://standardschema.dev/) library (Zod, Valibot, ArkType, and others). OpenAPI generation reads schemas that also implement Standard JSON Schema, such as `semola/schema`, Zod 4 and ArkType.
 
 ## What you can build with
 

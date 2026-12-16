@@ -1,0 +1,60 @@
+---
+import type { DecorationItem } from "shiki";
+import { highlight } from "../lib/highlight";
+import Icon from "./Icon.astro";
+
+type Props = {
+  code: string;
+  lang?: string;
+  file?: string;
+  numbers?: boolean;
+  highlightLines?: number[];
+  decorations?: DecorationItem[];
+  copy?: boolean;
+  class?: string;
+  label?: string;
+};
+
+const { code, lang = "ts", file, numbers = false, highlightLines, decorations, copy = true, class: className, label } = Astro.props;
+const html = await highlight(code, lang, { highlightLines, decorations });
+const capped = className?.split(/\s+/).includes("capped") ?? false;
+---
+<figure class:list={["code", { "has-numbers": numbers }, className]} aria-label={label ?? file}>
+  {(file || copy) && (
+    <figcaption class="code-head">
+      {file && <span class="file"><Icon name="file" size={13} />{file}</span>}
+      <span class="spacer" />
+      {copy && (
+        <button type="button" class="copy-btn" data-copy={code} aria-label={`Copy ${file ?? "code"}`}>
+          <span class="idle"><Icon name="copy" size={13} /></span>
+          <span class="done"><Icon name="check" size={13} /></span>
+        </button>
+      )}
+    </figcaption>
+  )}
+  <Fragment set:html={html} />
+  {capped && <button type="button" class="expand-btn" data-expand aria-expanded="false">Expand</button>}
+</figure>
+
+<script>
+  // Type hovers for samples that import semola (see lib/highlight.ts).
+  import "../scripts/twoslash.ts";
+</script>
+
+<style>
+  .copy-btn :global(span) {
+    display: inline-flex;
+  }
+
+  .copy-btn :global(.done) {
+    display: none;
+  }
+
+  .copy-btn:global(.is-copied) :global(.idle) {
+    display: none;
+  }
+
+  .copy-btn:global(.is-copied) :global(.done) {
+    display: inline-flex;
+  }
+</style>

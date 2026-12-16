@@ -1,0 +1,538 @@
+---
+/*
+  semola/cron, animated: CronDistributed on two replicas over four daily ticks.
+  At each tick both replicas fire and send SET key value PX ttl NX for that tick's
+  key. The first to arrive gets OK and runs the handler; the other gets nil and
+  skips. The key holds the tick's time, so every tick is a new race and either
+  replica can win it. Matches runIfLeader() in src/lib/cron/core/index.ts.
+*/
+import DemoFrame from "./DemoFrame.astro";
+import { at, lines, ride } from "./demo";
+
+const LOOP = 20;
+// The clock line crosses the board at a steady 5% a second, so a tick at x% fires at x / 5 seconds.
+const SPEED = 5;
+const EXPRESSION = "0 0 * * *";
+const LOCK_TTL = 300_000;
+
+const ROWS = { a: 38, lock: 63, b: 88 };
+const RACE = 0.55;
+const RUN = 1.65;
+const TRAIL = [0, 0.05, 0.1];
+
+type Replica = "a" | "b";
+
+const ticks = [
+  { x: 10, day: 15, winner: "a" },
+  { x: 30, day: 16, winner: "b" },
+  { x: 50, day: 17, winner: "b" },
+  { x: 70, day: 18, winner: "a" },
+].map((tick) => {
+  const time = tick.x / SPEED;
+  const winner = tick.winner as Replica;
+  const loser: Replica = winner === "a" ? "b" : "a";
+  const ms = Date.UTC(2026, 11, tick.day);
+
+  return {
+    ...tick,
+    winner,
+    loser,
+    time,
+    label: `Dec ${tick.day}`,
+    key: `cron:daily-report:${EXPRESSION}:${ms}`,
+    // The winner's SET reaches Redis first.
+    leaves: { [winner]: time + 0.08, [loser]: time + 0.28 } as Record<Replica, number>,
+    locked: time + 0.08 + RACE,
+    refused: time + 0.28 + RACE,
+    ran: time + 0.08 + RACE + RUN,
+  };
+});
+const NEXT = { x: 90, label: "Dec 19" };
+
+const name = (replica: Replica) => `replica ${replica.toUpperCase()}`;
+const last = ticks.at(-1)!;
+
+const status = lines([
+  { at: 0, text: `Next tick ${ticks[0]!.label} 00:00` },
+  ...ticks.flatMap((tick) => [
+    { at: tick.time, text: `${tick.label} 00:00. Both replicas fire` },
+    { at: tick.locked, text: `Replica ${tick.winner.toUpperCase()} took the lock. ${tick.loser.toUpperCase()} skips` },
+    { at: tick.ran, text: `Ran once, on ${name(tick.winner)}` },
+  ]),
+  { at: last.ran + 0.8, text: "4 ticks, 4 runs, one replica each" },
+]);
+
+const log = ticks.map((tick, index) => ({ ...tick, until: ticks[index + 1]?.locked }));
+
+const icons = {
+  lock: "M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7M4.5 7h7v5.5h-7z",
+  check: "M4.5 8.25l2.25 2.25 4.75-5",
+};
+
+const summary = `Two replicas run CronDistributed for daily-report, scheduled @daily. At each of four midnights both replicas fire and race to set that tick's Redis lock. Replica A wins on December 15, replica B on the 16th and 17th, and replica A on the 18th. The winner runs the handler and the other skips, so each tick runs exactly once.`;
+---
+<DemoFrame name="daily-report" meta={`@daily = ${EXPRESSION}`} summary={summary} loop={LOOP} icon="M8 8m-5.5 0a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M8 5v3l2 1.5" class="cron-demo">
+  <Fragment slot="status">
+    {status.map((line) => (
+      <span {...at("", line.at, line.until)}><span class="dot" />{line.text}</span>
+    ))}
+  </Fragment>
+
+  <div class="board">
+    <span class="row-label" style={`--y: ${ROWS.a}%`}>Replica A</span>
+    <span class="row-label lock-label" style={`--y: ${ROWS.lock}%`}>Redis lock</span>
+    <span class="row-label" style={`--y: ${ROWS.b}%`}>Replica B</span>
+
+    <div class="field">
+      <span class="rail" style={`--y: ${ROWS.a}%`} />
+      <span class="rail" style={`--y: ${ROWS.b}%`} />
+
+      {[...ticks, NEXT].map((tick) => (
+        <span class:list={["tick", { next: tick === NEXT }]} style={`--x: ${tick.x}%`}>
+          <span class="when">
+            {tick === NEXT ? <span class="mono">next()</span> : <span>{tick.label}</span>}
+            <span class="hour">{tick === NEXT ? tick.label : "00:00"}</span>
+          </span>
+        </span>
+      ))}
+
+      <span class="now"><span /></span>
+
+      {ticks.map((tick) =>
+        (["a", "b"] as const).flatMap((replica) =>
+          TRAIL.map((lag) => {
+            const from = `M${tick.x} ${ROWS[replica]} L${tick.x} ${ROWS.lock}`;
+            return (
+              <span class="rider" style={ride(tick.leaves[replica] + lag, from, from, RACE)}>
+                <span><span class:list={["bead", { ghost: lag > 0 }]} /></span>
+              </span>
+            );
+          }),
+        ),
+      )}
+
+      {ticks.map((tick) => (
+        <>
+          <span class="run grow" style={`--in: ${tick.locked}s; --d: ${RUN}s; --x: ${tick.x}%; --y: ${ROWS[tick.winner]}%`} />
+
+          {(["a", "b"] as const).map((replica) => (
+            <span class="slot" style={`--x: ${tick.x}%; --y: ${ROWS[replica]}%`}>
+              <span class="node" />
+              <span {...at("node fired", tick.leaves[replica], replica === tick.winner ? tick.locked : tick.refused)} />
+              {replica === tick.winner ? (
+                <>
+                  <span {...at("node running", tick.locked, tick.ran)} />
+                  <span {...at("node ran", tick.ran, undefined, "--from: scale(0.6)")}>
+                    <svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.check} /></svg>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span class="burst" style={`--in: ${tick.refused}s`} />
+                  <span {...at("node skipped", tick.refused)} />
+                  <span {...at("skip", tick.refused)}>skip</span>
+                </>
+              )}
+            </span>
+          ))}
+
+          <span class="slot bump" style={`--x: ${tick.x}%; --y: ${ROWS.lock}%; --in: ${tick.refused}s; --push: ${tick.loser === "a" ? 2 : -2}px`}>
+            <span {...at("lock", tick.locked, undefined, "--from: scale(0.6)")}>
+              <svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.lock} /></svg>
+              {tick.winner.toUpperCase()}
+            </span>
+            <span {...at("lock hot", tick.locked, tick.ran + 0.6)}>
+              <svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.lock} /></svg>
+              {tick.winner.toUpperCase()}
+              <span class="ttl"><span class="drain" style={`--in: ${tick.locked}s; --d: ${RUN + 0.6}s`} /></span>
+            </span>
+            <span {...at(`nil ${tick.loser}`, tick.refused, tick.refused + 1)}>nil</span>
+          </span>
+        </>
+      ))}
+    </div>
+  </div>
+
+  <div class="log">
+    <span class="log-label">Redis</span>
+    <span class="log-lines">
+      {log.map((tick) => (
+        <span {...at("entry", tick.locked, tick.until)}>
+          <span class="cmd">SET {tick.key} replica-{tick.winner} PX {LOCK_TTL} NX</span><span class="reply ok">OK</span>
+        </span>
+      ))}
+      {log.map((tick) => (
+        <span {...at("entry second", tick.refused, tick.until)}>
+          <span class="cmd">SET {tick.key} replica-{tick.loser} PX {LOCK_TTL} NX</span><span class="reply">(nil)</span>
+        </span>
+      ))}
+    </span>
+  </div>
+
+  <Fragment slot="legend">
+    <span><span class="node ran sample"><svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.check} /></svg></span>Ran the handler</span>
+    <span><span class="node skipped sample" />Lost the race and skipped</span>
+    <span><span class="lock sample"><svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.lock} /></svg></span>Lock for that tick, gone after lockTTL</span>
+  </Fragment>
+</DemoFrame>
+
+<style>
+  .board {
+    position: relative;
+    height: 14rem;
+    margin: var(--space-3) var(--space-5) 0;
+  }
+
+  .row-label {
+    position: absolute;
+    left: 0;
+    top: var(--y);
+    translate: 0 -50%;
+    font-size: var(--text-sm);
+    font-weight: 550;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .lock-label {
+    font-weight: 400;
+    color: var(--text-2);
+  }
+
+  .field {
+    position: absolute;
+    inset: 0 0 0 8rem;
+  }
+
+  .rail {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: var(--y);
+    height: 1px;
+    background: var(--line-strong);
+  }
+
+  /* Ticks: a date on the axis and a faint rule down through the lanes. */
+  .tick {
+    position: absolute;
+    left: var(--x);
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: linear-gradient(to bottom, transparent 22%, var(--line) 22%);
+  }
+
+  .when {
+    position: absolute;
+    left: 0;
+    top: 0;
+    translate: -50% 0;
+    display: grid;
+    justify-items: center;
+    font-size: var(--text-xs);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .hour {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+  }
+
+  .tick.next {
+    background: linear-gradient(to bottom, transparent 22%, var(--line) 22%) 0 0 / 1px 6px;
+  }
+
+  .tick.next .when {
+    color: var(--text-3);
+  }
+
+  /* The clock. */
+  .now {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .now span {
+    position: absolute;
+    left: 0;
+    top: 20%;
+    bottom: 0;
+    width: 1px;
+    background: linear-gradient(to bottom, transparent, var(--text) 30%, var(--text));
+    box-shadow: 0 0 12px var(--glow);
+  }
+
+  :global(.demo[data-play]) .now {
+    opacity: 1;
+    animation: cron-sweep var(--loop) linear both;
+  }
+
+  @keyframes cron-sweep {
+    from {
+      translate: 0 0;
+    }
+    to {
+      translate: 100% 0;
+    }
+  }
+
+  /* Each replica's node at a tick, and the lock between them. */
+  .slot {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: 0;
+    height: 0;
+  }
+
+  .slot > * {
+    position: absolute;
+    left: 0;
+    top: 0;
+    translate: -50% -50%;
+  }
+
+  .node {
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid var(--line-strong);
+    background: var(--demo-bg);
+  }
+
+  .node svg,
+  .lock svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .node.fired {
+    border-color: var(--text);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--text) 10%, transparent);
+  }
+
+  .node.running {
+    border-color: var(--text);
+    box-shadow: 0 0 14px var(--glow);
+  }
+
+  .node.running::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  .node.ran {
+    width: 18px;
+    height: 18px;
+    color: var(--demo-bg);
+    background: var(--text);
+    border-color: var(--text);
+  }
+
+  .node.skipped {
+    border: 1.5px dashed var(--text-3);
+  }
+
+  .burst {
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid var(--text-3);
+    border-radius: 50%;
+  }
+
+  .slot > .skip {
+    translate: 0.75rem -50%;
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+  }
+
+  .run {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: 11%;
+    height: 3px;
+    margin-top: -1.5px;
+    border-radius: 2px;
+    background: var(--text);
+  }
+
+  .lock {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px 2px 5px;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--text-2);
+    background: var(--demo-bg);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-full);
+  }
+
+  .lock.hot {
+    color: var(--text);
+    border-color: var(--text);
+    box-shadow: 0 0 16px var(--glow);
+  }
+
+  .ttl {
+    position: absolute;
+    left: 7px;
+    right: 7px;
+    bottom: -1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .ttl .drain {
+    position: absolute;
+    inset: 0;
+    background: var(--text);
+  }
+
+  .nil {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+  }
+
+  .slot > .nil.a {
+    translate: 0.75rem -1.6rem;
+  }
+
+  .slot > .nil.b {
+    translate: 0.75rem 0.8rem;
+  }
+
+  /* The losing SET bumps into a lock that is already taken. */
+  :global(.demo[data-play]) .bump {
+    animation: cron-bump 420ms var(--ease-out) var(--in) both;
+  }
+
+  @keyframes cron-bump {
+    30% {
+      translate: 0 var(--push);
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+
+  /* The two SET commands of the latest tick, in the order Redis took them. */
+  .log {
+    display: flex;
+    align-items: baseline;
+    margin: var(--space-2) var(--space-5) 0;
+    padding: var(--space-3) 0 var(--space-4);
+    font-size: var(--text-2xs);
+    border-top: 1px solid var(--line);
+  }
+
+  .log-label {
+    width: 8rem;
+    flex: none;
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .log-lines {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    font-family: var(--font-mono);
+    line-height: 1.8;
+  }
+
+  .entry {
+    --lag: 0.2s;
+    grid-area: 1 / 1;
+    display: flex;
+    gap: var(--space-3);
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .entry.second {
+    grid-area: 2 / 1;
+  }
+
+  .cmd {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-2);
+  }
+
+  .reply {
+    flex: none;
+    color: var(--text-3);
+  }
+
+  .reply.ok {
+    color: var(--text);
+  }
+
+  .sample {
+    position: relative;
+    translate: none;
+  }
+
+  .node.ran.sample {
+    width: 16px;
+    height: 16px;
+  }
+
+  @container demo (max-width: 44rem) {
+    .board {
+      height: 13rem;
+      margin-inline: var(--space-3);
+    }
+
+    .field {
+      left: 4.25rem;
+      right: 0.5rem;
+    }
+
+    .row-label {
+      font-size: var(--text-2xs);
+    }
+
+    .lock-label {
+      white-space: normal;
+      width: 3rem;
+      line-height: 1.2;
+    }
+
+    .when {
+      font-size: var(--text-2xs);
+    }
+
+    .skip,
+    .nil {
+      display: none;
+    }
+
+    .log {
+      margin-inline: var(--space-3);
+    }
+
+    .log-label {
+      width: 4.25rem;
+    }
+  }
+</style>

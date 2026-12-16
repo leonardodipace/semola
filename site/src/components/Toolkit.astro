@@ -1,0 +1,231 @@
+---
+import { highlight } from "../lib/highlight";
+import { sample } from "../lib/samples";
+import { MODULES } from "../lib/site";
+import Icon from "./Icon.astro";
+
+const code = sample("home/toolkit.ts", "toolkit");
+const lines = code.split("\n");
+
+// The modules the sample uses, in the order a request meets them.
+const used = [
+  { name: "api", text: "Validates the body, types the handler and adds the route to the OpenAPI document." },
+  { name: "schema", text: "Declares the body once, for the validator, the handler type and the docs." },
+  { name: "orm", text: "Inserts the order and returns a typed row." },
+  { name: "workflow", text: "Saves each step in Redis. After a crash, another process resumes at the step that did not finish." },
+  { name: "queue", text: "Sends the receipt on its own workers, with retries." },
+  { name: "pubsub", text: "Tells every subscriber the order shipped." },
+];
+const rest = MODULES.filter((module) => !used.some((item) => item.name === module.name));
+const restCount = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen"][rest.length] ?? String(rest.length);
+
+// Tag each line with the modules it belongs to, so hovering a module in the
+// list lights its lines: a definition block, then every line that calls it.
+const tags = lines.map(() => new Set<string>());
+const blocks: [RegExp, string][] = [
+  [/new Queue</, "queue"],
+  [/new PubSub</, "pubsub"],
+  [/defineWorkflow</, "workflow"],
+  [/api\.defineRoute\(/, "api"],
+];
+for (const [pattern, name] of blocks) {
+  const start = lines.findIndex((line) => pattern.test(line));
+  const end = lines.findIndex((line, index) => index > start && line === "});");
+  for (let index = start; index <= end; index++) tags[index]!.add(name);
+}
+const calls: [RegExp, string][] = [
+  [/\breceipts\.|^type Receipt\b/, "queue"],
+  [/^type Receipt\b/, "workflow"],
+  [/\bshipped\./, "pubsub"],
+  [/\bfulfil\./, "workflow"],
+  [/\bdb[.,]/, "orm"],
+  [/\bobject\(|\bstring\(\)|\bemail\(\)/, "schema"],
+  [/new Api\(|\bc\.(json|req)\b/, "api"],
+];
+lines.forEach((line, index) => {
+  const subpath = line.match(/from "semola\/(\w+)"/)?.[1];
+  if (subpath) tags[index]!.add(subpath);
+  for (const [pattern, name] of calls) if (pattern.test(line)) tags[index]!.add(name);
+});
+
+let row = 0;
+const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () => {
+  const names = [...tags[row++]!].join(" ");
+  return names ? `<span class="line" data-m="${names}">` : `<span class="line">`;
+});
+---
+<div class="toolkit">
+  <figure class="code" aria-label="orders.ts">
+    <figcaption class="code-head">
+      <span class="file"><Icon name="file" size={13} />orders.ts</span>
+      <span class="spacer" />
+      <button type="button" class="copy-btn" data-copy={code} aria-label="Copy orders.ts">
+        <span class="idle"><Icon name="copy" size={13} /></span>
+        <span class="done"><Icon name="check" size={13} /></span>
+      </button>
+    </figcaption>
+    <Fragment set:html={html} />
+  </figure>
+
+  <div class="side">
+    <ol class="used">
+      {used.map((item) => (
+        <li>
+          <a href={`/modules/${item.name}`} data-mod={item.name}>
+            <span class="name mono">{item.name}</span>
+            <span class="text">{item.text}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
+    <div class="rest">
+      <p>{restCount} more in the same package</p>
+      <ul>
+        {rest.map((module) => <li><a class="mono" href={module.page}>{module.name}</a></li>)}
+      </ul>
+    </div>
+  </div>
+</div>
+
+<style>
+  .toolkit {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: clamp(var(--space-8), 4vw, var(--space-16));
+    align-items: start;
+  }
+
+  .copy-btn span {
+    display: inline-flex;
+  }
+
+  .copy-btn .done {
+    display: none;
+  }
+
+  .copy-btn:global(.is-copied) .idle {
+    display: none;
+  }
+
+  .copy-btn:global(.is-copied) .done {
+    display: inline-flex;
+  }
+
+  .code :global(.line) {
+    transition: opacity var(--duration-2) var(--ease-out), background-color var(--duration-2) var(--ease-out);
+  }
+
+  /* Hovering or focusing a module in the list dims every line that is not its own. */
+  .toolkit:has([data-mod]:is(:hover, :focus-visible)) .code :global(.line) {
+    opacity: 0.28;
+  }
+
+  .toolkit:has([data-mod="api"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="api"]),
+  .toolkit:has([data-mod="schema"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="schema"]),
+  .toolkit:has([data-mod="orm"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="orm"]),
+  .toolkit:has([data-mod="workflow"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="workflow"]),
+  .toolkit:has([data-mod="queue"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="queue"]),
+  .toolkit:has([data-mod="pubsub"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="pubsub"]) {
+    opacity: 1;
+    background: var(--code-line-highlight);
+  }
+
+  .side {
+    display: grid;
+    gap: var(--space-8);
+    position: sticky;
+    top: calc(var(--nav-height) + var(--space-6));
+  }
+
+  .used {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .used a {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-3);
+    margin-inline: calc(-1 * var(--space-3));
+    border-top: 1px solid var(--line);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--text-2);
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+    transition: background-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+  }
+
+  .used li:first-child a {
+    border-top-color: transparent;
+  }
+
+  .used li + li a {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .used a:hover,
+  .used a:focus-visible {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .used .name {
+    color: var(--text);
+    font-size: var(--text-sm);
+  }
+
+  .rest p {
+    font-size: var(--text-sm);
+    color: var(--text-3);
+    margin-bottom: var(--space-3);
+  }
+
+  .rest ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .rest a {
+    display: inline-flex;
+    align-items: center;
+    height: 1.75rem;
+    padding-inline: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+    text-decoration: none;
+    transition: border-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+  }
+
+  .rest a:hover {
+    color: var(--text);
+    border-color: var(--line-strong);
+  }
+
+  @media (max-width: 960px) {
+    .toolkit {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .side {
+      position: static;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .used a {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+  }
+</style>

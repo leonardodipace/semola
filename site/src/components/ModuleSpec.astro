@@ -1,0 +1,207 @@
+---
+import { importLine, pageOf } from "../lib/modules";
+import { bundleOf, kb, MODULES } from "../lib/site";
+import Icon from "./Icon.astro";
+import ModuleGlyph from "./ModuleGlyph.astro";
+
+type Props = { module: string; class?: string };
+
+const { module, class: className } = Astro.props;
+const page = pageOf(module);
+const info = MODULES.find((item) => item.name === module)!;
+const size = kb(bundleOf(module).gzipBytes);
+const line = importLine(module);
+
+const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+---
+<aside class:list={["spec", className]} aria-label={`semola/${module} at a glance`}>
+  <div class="spec-head">
+    <ModuleGlyph name={module} size="lg" />
+    <div class="spec-title">
+      <span class="spec-name mono">semola/{module}</span>
+      <span class="spec-group">{info.group}</span>
+    </div>
+  </div>
+
+  <div class="spec-import">
+    <code class="mono">
+      <span class="k">import</span> <span class="p">{"{"}</span> {page.imports.join(", ")} <span class="p">{"}"}</span> <span class="k">from</span> <span class="s">"semola/{module}"</span><span class="p">;</span>
+    </code>
+    <button type="button" class="spec-copy" data-copy={line} aria-label={`Copy the import for semola/${module}`}>
+      <span class="idle"><Icon name="copy" size={14} /></span>
+      <span class="done"><Icon name="check" size={14} /></span>
+    </button>
+  </div>
+
+  <dl class="chips">
+    <div class="chip">
+      <dt>Runs on</dt>
+      <dd>{list(page.runtimes)}</dd>
+    </div>
+    <div class="chip">
+      <dt>Needs</dt>
+      <dd>{page.requires ?? "No services"}</dd>
+    </div>
+    <div class="chip quiet">
+      <dt>Size</dt>
+      <dd class="mono tnum">{size}<span class="unit"> gzip</span></dd>
+    </div>
+  </dl>
+</aside>
+
+<style>
+  .spec {
+    position: relative;
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-6);
+    border: 1px solid color-mix(in oklch, var(--text) 12%, transparent);
+    border-radius: var(--radius-xl);
+    background:
+      radial-gradient(120% 80% at 0% 0%, color-mix(in oklch, var(--text) 5%, transparent), transparent 60%),
+      var(--surface-1);
+    box-shadow: var(--highlight-top), var(--shadow-lg);
+    min-width: 0;
+  }
+
+  .spec-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  .spec-title {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .spec-name {
+    font-size: var(--text-md);
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .spec-group {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .spec-import {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--code-bg);
+  }
+
+  .spec-import code {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    font-size: var(--text-xs);
+    line-height: 1.6;
+    color: var(--code-fg);
+    overflow-wrap: anywhere;
+  }
+
+  .k {
+    color: var(--shiki-token-keyword);
+  }
+
+  .s {
+    color: var(--shiki-token-string);
+  }
+
+  .p {
+    color: var(--shiki-token-punctuation);
+  }
+
+  .spec-copy {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--radius-sm);
+    color: var(--text-3);
+    transition: color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  }
+
+  .spec-copy:hover,
+  .spec-copy:focus-visible {
+    color: var(--text);
+    background: var(--surface-active);
+  }
+
+  .spec-copy span {
+    display: inline-flex;
+  }
+
+  .spec-copy .done,
+  .spec-copy:global(.is-copied) .idle {
+    display: none;
+  }
+
+  .spec-copy:global(.is-copied) .done {
+    display: inline-flex;
+    color: var(--ok);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: 5px var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--surface-hover);
+    font-size: var(--text-xs);
+    line-height: 1.4;
+  }
+
+  .chip dt {
+    color: var(--text-3);
+  }
+
+  .chip dd {
+    margin: 0;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .chip.quiet {
+    background: none;
+  }
+
+  .chip.quiet dd {
+    color: var(--text-2);
+    font-weight: 400;
+  }
+
+  .unit {
+    color: var(--text-3);
+  }
+
+  /* Phones: keep the whole import line in view. */
+  @media (max-width: 480px) {
+    .spec {
+      padding: var(--space-4);
+    }
+
+    .spec-import {
+      padding-left: var(--space-3);
+    }
+  }
+</style>

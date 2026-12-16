@@ -1,0 +1,469 @@
+---
+/*
+  The card around the queue, pub/sub and cron diagrams, in CrashDemo's style:
+  a header with the name and a live status line, the drawing, and a legend.
+
+  Motion is CSS only. Each moving part carries its times in seconds as
+  custom properties (see lib in demo.ts), and the keyframes below play them
+  once. The script restarts the pass every `loop` seconds while the figure is
+  on screen. Without it, offscreen and with reduced motion, the base styles
+  show the last frame of the story.
+*/
+type Props = {
+  /** Mono name in the header: the queue, channel or job. */
+  name: string;
+  meta?: string;
+  /** What the drawing shows, for screen readers. The drawing is hidden from them. */
+  summary: string;
+  /** Seconds in one pass of the story. */
+  loop: number;
+  /** A 16x16 stroke icon path for the header. */
+  icon: string;
+  class?: string;
+};
+
+const { name, meta, summary, loop, icon, class: className } = Astro.props;
+---
+<figure class:list={["demo", className]} data-demo data-loop={loop} style={`--loop: ${loop}s`}>
+  <figcaption class="sr-only">{summary}</figcaption>
+
+  <div class="demo-head" aria-hidden="true">
+    <span class="demo-title">
+      <svg class="demo-icon" viewBox="0 0 16 16" width="14" height="14"><path d={icon} /></svg>
+      <span class="mono">{name}</span>
+      {meta && <span class="mono faint meta">{meta}</span>}
+    </span>
+    <span class="demo-status"><slot name="status" /></span>
+  </div>
+
+  <div class="demo-body" aria-hidden="true"><slot /></div>
+
+  {Astro.slots.has("legend") && <div class="demo-legend" aria-hidden="true"><slot name="legend" /></div>}
+</figure>
+
+<script>
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  for (const demo of document.querySelectorAll<HTMLElement>("[data-demo]")) {
+    const loop = Number(demo.dataset.loop) * 1000;
+    let timer = 0;
+
+    // Dropping the attribute and setting it again after a reflow restarts every animation.
+    const play = () => {
+      demo.removeAttribute("data-play");
+      void demo.offsetWidth;
+      demo.setAttribute("data-play", "");
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        window.clearInterval(timer);
+        if (entry?.isIntersecting && !reduced.matches) {
+          play();
+          timer = window.setInterval(play, loop);
+          return;
+        }
+        demo.removeAttribute("data-play");
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(demo);
+  }
+</script>
+
+<style>
+  .demo {
+    --demo-bg: var(--surface-1);
+    --glow: color-mix(in oklch, var(--text) 26%, transparent);
+    container: demo / inline-size;
+    margin: 0;
+    background: var(--demo-bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--highlight-top), var(--shadow-md);
+    overflow: hidden;
+  }
+
+  /* Header: the name and the status line. */
+  .demo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-xs);
+  }
+
+  .demo-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .demo-icon {
+    flex: none;
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Every line of the status sits in one cell, so the longest sets the width. */
+  .demo-status {
+    display: grid;
+    justify-items: end;
+    color: var(--text-2);
+    text-align: right;
+  }
+
+  /* A line fades in once the one before it has mostly gone. */
+  .demo-status > :global(*) {
+    --lag: 0.2s;
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: nowrap;
+  }
+
+  .demo-status :global(.dot) {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  .demo[data-play] .demo-status :global(.dot) {
+    animation: demo-beat 1.2s var(--ease-in-out) infinite;
+  }
+
+  .demo-status :global(.bad) {
+    color: var(--danger);
+  }
+
+  .demo-status :global(.bad .dot) {
+    background: var(--danger);
+  }
+
+  @keyframes demo-beat {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  .demo-body {
+    position: relative;
+  }
+
+  /* Icons keep their size inside shrink-to-fit pills and chips. */
+  .demo :global(svg) {
+    flex: none;
+    max-width: none;
+  }
+
+  /* The pass fades out at its end and back in as it restarts, like CrashDemo. */
+  .demo[data-play] .demo-body {
+    animation:
+      demo-wake 450ms var(--ease-out) both,
+      demo-dim 450ms var(--ease-out) calc(var(--loop) - 0.6s) forwards;
+  }
+
+  @keyframes demo-wake {
+    from {
+      opacity: 0.35;
+    }
+  }
+
+  @keyframes demo-dim {
+    to {
+      opacity: 0.35;
+    }
+  }
+
+  .demo-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+    padding: var(--space-3) var(--space-5);
+    border-top: 1px solid var(--line);
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .demo-legend > :global(*) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* Narrow: the status line goes under the name. */
+  @container demo (max-width: 34rem) {
+    .demo-head {
+      flex-direction: column;
+      align-items: start;
+      gap: var(--space-1);
+    }
+
+    .demo-status {
+      justify-items: start;
+      text-align: left;
+    }
+
+    .meta {
+      display: none;
+    }
+
+    .demo-legend {
+      padding-inline: var(--space-4);
+      gap: var(--space-2) var(--space-4);
+    }
+  }
+
+  /*
+    Timeline primitives, shared by the diagrams.
+    .t      appears at --in. It is part of the last frame, so it shows at rest.
+    .t.o    appears at --in and leaves at --out. Hidden at rest.
+            --lag delays the entrance, for lines that replace each other in place.
+    .grow   a bar that fills to --to over --d from --in.
+    .drain  a bar that empties over --d from --in.
+    .flash  lights up and fades once at --in.
+    .burst  a ring that flares once at --in.
+    .rider  a light that runs along a wire from --at.
+  */
+  .demo :global(.t.o),
+  .demo :global(.grow.o),
+  .demo :global(.burst) {
+    opacity: 0;
+  }
+
+  .demo[data-play] :global(.t) {
+    animation: demo-in var(--fade, 280ms) var(--ease-out) calc(var(--in, 0s) + var(--lag, 0s)) both;
+  }
+
+  .demo[data-play] :global(.t.o) {
+    animation:
+      demo-in var(--fade, 280ms) var(--ease-out) calc(var(--in, 0s) + var(--lag, 0s)) both,
+      demo-out 220ms var(--ease-out) var(--out) forwards;
+  }
+
+  @keyframes demo-in {
+    from {
+      opacity: 0;
+      transform: var(--from, none);
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes demo-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  .demo :global(.grow) {
+    transform-origin: left center;
+    transform: scaleX(var(--to, 1));
+  }
+
+  .demo[data-play] :global(.grow) {
+    animation: demo-grow var(--d) linear var(--in) both;
+  }
+
+  /* Hidden at rest like .t.o, shown while it plays until demo-out takes it away. */
+  .demo[data-play] :global(.grow.o) {
+    opacity: 1;
+    animation:
+      demo-grow var(--d) linear var(--in) both,
+      demo-out 220ms var(--ease-out) var(--out) forwards;
+  }
+
+  @keyframes demo-grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  .demo :global(.drain) {
+    transform-origin: left center;
+    transform: scaleX(0);
+  }
+
+  .demo[data-play] :global(.drain) {
+    animation: demo-drain var(--d) linear var(--in) both;
+  }
+
+  @keyframes demo-drain {
+    from {
+      transform: scaleX(1);
+    }
+  }
+
+  .demo :global(.flash) {
+    opacity: 0;
+  }
+
+  .demo[data-play] :global(.flash) {
+    animation: demo-flash 900ms var(--ease-out) var(--in) both;
+  }
+
+  @keyframes demo-flash {
+    15% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  .demo[data-play] :global(.burst) {
+    animation: demo-burst 900ms var(--ease-out) var(--in) forwards;
+  }
+
+  @keyframes demo-burst {
+    from {
+      opacity: 0.9;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(var(--burst, 2.6));
+    }
+  }
+
+  /* Riders: a light that runs along a wire. demo.ts ride() gives each its start and its
+     wire for both layouts; x and y move on separate layers so the light follows the curve. */
+  .demo :global(.rider) {
+    --x0: var(--wx0);
+    --y0: var(--wy0);
+    --x1: var(--wx1);
+    --y1: var(--wy1);
+    --ex: var(--wex);
+    --ey: var(--wey);
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    translate: var(--x1) 0;
+  }
+
+  .demo :global(.rider > span) {
+    position: absolute;
+    inset: 0;
+    translate: 0 var(--y1);
+  }
+
+  /* What a rider carries: a bead of light, or anything else centered on the wire. */
+  .demo :global(.rider > span > *) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    translate: -50% -50%;
+    opacity: 0;
+  }
+
+  .demo :global(.bead) {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text);
+    box-shadow:
+      0 0 0 3px color-mix(in oklch, var(--text) 12%, transparent),
+      0 0 14px 2px var(--glow);
+  }
+
+  .demo :global(.bead.ghost) {
+    scale: 0.7;
+    box-shadow: none;
+  }
+
+  .demo[data-play] :global(.rider) {
+    animation: demo-rx var(--d, 460ms) var(--ex) var(--at) both;
+  }
+
+  .demo[data-play] :global(.rider > span) {
+    animation: demo-ry var(--d, 460ms) var(--ey) var(--at) both;
+  }
+
+  .demo[data-play] :global(.rider > span > *) {
+    animation: demo-ride var(--d, 460ms) linear var(--at) both;
+  }
+
+  .demo[data-play] :global(.bead.ghost) {
+    animation-name: demo-trail;
+  }
+
+  @keyframes demo-rx {
+    from {
+      translate: var(--x0) 0;
+    }
+    to {
+      translate: var(--x1) 0;
+    }
+  }
+
+  @keyframes demo-ry {
+    from {
+      translate: 0 var(--y0);
+    }
+    to {
+      translate: 0 var(--y1);
+    }
+  }
+
+  @keyframes demo-ride {
+    0% {
+      opacity: 0;
+    }
+    12%,
+    82% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes demo-trail {
+    0% {
+      opacity: 0;
+    }
+    15%,
+    70% {
+      opacity: 0.35;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  /* The wire a rider is on glows while it passes. */
+  .demo :global(.lit) {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* Narrow: every diagram switches to its top to bottom layout here. */
+  @container demo (max-width: 56rem) {
+    .demo :global(.rider) {
+      --x0: var(--nx0);
+      --y0: var(--ny0);
+      --x1: var(--nx1);
+      --y1: var(--ny1);
+      --ex: var(--nex);
+      --ey: var(--ney);
+    }
+  }
+</style>

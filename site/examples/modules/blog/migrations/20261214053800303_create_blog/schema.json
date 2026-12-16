@@ -1,0 +1,74 @@
+{
+  "tables": {
+    "authors": {
+      "name": "authors",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "string",
+          "isNullable": false,
+          "isPrimaryKey": true,
+          "isUnique": false,
+          "sqlType": "uuid"
+        },
+        "name": {
+          "name": "name",
+          "type": "string",
+          "isNullable": false,
+          "isPrimaryKey": false,
+          "isUnique": false
+        }
+      },
+      "indexes": {},
+      "checks": {}
+    },
+    "posts": {
+      "name": "posts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "string",
+          "isNullable": false,
+          "isPrimaryKey": true,
+          "isUnique": false,
+          "sqlType": "uuid"
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "string",
+          "isNullable": false,
+          "isPrimaryKey": false,
+          "isUnique": false,
+          "sqlType": "uuid",
+          "references": {
+            "table": "authors",
+            "column": "id"
+          }
+        },
+        "title": {
+          "name": "title",
+          "type": "string",
+          "isNullable": false,
+          "isPrimaryKey": false,
+          "isUnique": false
+        },
+        "views": {
+          "name": "views",
+          "type": "number",
+          "isNullable": false,
+          "isPrimaryKey": false,
+          "isUnique": false
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "date",
+          "isNullable": true,
+          "isPrimaryKey": false,
+          "isUnique": false
+        }
+      },
+      "indexes": {},
+      "checks": {}
+    }
+  }
+}

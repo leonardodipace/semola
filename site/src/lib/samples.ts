@@ -1,0 +1,68 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { TwoslashInput } from "./twoslash";
+
+const EXAMPLES = join(process.cwd(), "examples");
+
+type SampleOptions = {
+  /** Remove `// @ts-expect-error` lines (used where the page shows the error itself). */
+  stripExpectError?: boolean;
+};
+
+const dedent = (lines: string[]) => {
+  const indents = lines.filter((line) => line.trim() !== "").map((line) => line.match(/^ */)![0].length);
+  const min = Math.min(...indents);
+  return lines.map((line) => line.slice(min));
+};
+
+const isRegionMarker = (line: string) => /^\s*\/\/ #(end)?region/.test(line);
+
+/**
+ * Where each sample came from, keyed by the code `sample()` returned.
+ * `highlight()` looks a sample up here to compile it inside its file and
+ * add type hovers.
+ */
+const sources = new Map<string, TwoslashInput>();
+
+export const sampleSource = (code: string) => sources.get(code);
+
+/**
+ * Reads a region of a compiled, tested example file. Every code sample the
+ * site authors goes through here, so a sample cannot exist without a file
+ * that `tsc` and `bun test` have checked.
+ */
+export const sample = (file: string, region?: string, options: SampleOptions = {}) => {
+  const source = readFileSync(join(EXAMPLES, file), "utf8").replace(/\r/g, "");
+  const all = source.split("\n");
+  let lines = all;
+  let before: string[] = [];
+  let after: string[] = [];
+
+  if (region) {
+    const start = all.findIndex((line) => line.trim() === `// #region ${region}`);
+    const end = all.findIndex((line, index) => index > start && line.trim() === "// #endregion");
+    if (start === -1 || end === -1) {
+      throw new Error(`Region "${region}" not found in examples/${file}`);
+    }
+    lines = all.slice(start + 1, end);
+    before = all.slice(0, start).filter((line) => !isRegionMarker(line));
+    after = all.slice(end + 1).filter((line) => !isRegionMarker(line));
+  }
+
+  lines = lines.filter((line) => !isRegionMarker(line));
+
+  if (options.stripExpectError) {
+    lines = lines.filter((line) => !line.includes("@ts-expect-error"));
+  }
+
+  const code = dedent(lines).join("\n").trim();
+
+  // Samples with lines removed no longer compile as shown, so they get no hovers.
+  if (!options.stripExpectError) {
+    sources.set(code, { file, before, shown: code, after });
+  }
+
+  return code;
+};
+
+export const raw = (path: string) => readFileSync(join(process.cwd(), path), "utf8").replace(/\r/g, "");

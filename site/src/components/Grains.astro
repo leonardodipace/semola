@@ -1,0 +1,30 @@
+---
+// The brand mark: three grains of semolina, the ones resting in the 404 sieve.
+// Gold is reserved for measured data and this mark (DECISIONS.md).
+type Props = { class?: string };
+const { class: className } = Astro.props;
+const grains = [
+  { cx: 7.5, cy: 12, rx: 5.4, ry: 3.45, r: -18 },
+  { cx: 18, cy: 11.4, rx: 4.95, ry: 3.3, r: 12 },
+  { cx: 12.9, cy: 5.1, rx: 4.95, ry: 3.3, r: -24 },
+];
+---
+<svg class:list={["grains", className]} width="33" height="18" viewBox="0 0 33 18" aria-hidden="true">
+  {grains.map((g) => (
+    <g transform={`rotate(${g.r} ${g.cx} ${g.cy})`}>
+      <ellipse class="shade" cx={g.cx + 0.6} cy={g.cy + 0.6} rx={g.rx} ry={g.ry} />
+      <ellipse cx={g.cx} cy={g.cy} rx={g.rx} ry={g.ry} />
+    </g>
+  ))}
+</svg>
+
+<style>
+  .grains {
+    flex: none;
+    fill: var(--brand);
+  }
+
+  .shade {
+    fill: color-mix(in oklch, var(--brand) 70%, black);
+  }
+</style>

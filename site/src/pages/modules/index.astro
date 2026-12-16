@@ -1,0 +1,126 @@
+---
+import ModuleCard from "../../components/ModuleCard.astro";
+import Base from "../../layouts/Base.astro";
+import { GROUPS, MODULE_COUNT_TITLE, MODULE_COUNT_WORD, MODULES } from "../../lib/site";
+
+const idOf = (group: string) => `g-${group.replace(/\W+/g, "-")}`;
+const blurbs: Record<(typeof GROUPS)[number], string> = {
+  "HTTP and jobs": "Routes, background work, schedules and messages.",
+  "Data and auth": "Tables, caching, validation, permissions and translations.",
+  Utilities: "Errors, logs, telemetry, retries and the terminal.",
+};
+---
+<Base
+  title={`Modules: ${MODULE_COUNT_WORD} subpath exports in one package`}
+  description="Semola's modules cover typed HTTP routes, Redis queues, durable workflows, a SQL ORM, cache, pub/sub, cron, policies, i18n, validation, logging, OpenTelemetry, CLI and prompts. One import path each."
+  breadcrumbs={[{ name: "Modules", path: "/modules" }]}
+>
+  <header class="page-hero container">
+    <span class="eyebrow">Modules</span>
+    <h1 class="h-display">{MODULE_COUNT_TITLE} modules, one import path each.</h1>
+    <p class="lead">Import a module, such as <code>semola/queue</code>, and your bundle carries only that module. Sizes are minified and gzipped. <a class="link" href="/why#bundles">How we measure</a>.</p>
+  </header>
+
+  <div class="container groups">
+    {GROUPS.map((group) => {
+      const items = MODULES.filter((module) => module.group === group);
+      return (
+        <section class="group" aria-labelledby={idOf(group)}>
+          <div class="group-head">
+            <h2 id={idOf(group)}>{group}<span class="count tnum">{items.length}</span></h2>
+            <p>{blurbs[group]}</p>
+          </div>
+          <ul class="cards">
+            {items.map((module) => (
+              <li><ModuleCard name={module.name} /></li>
+            ))}
+          </ul>
+        </section>
+      );
+    })}
+  </div>
+</Base>
+
+<script>
+  // Modules used to be rows on this page. Send old links such as /modules#cron to the module's own page.
+  const name = decodeURIComponent(location.hash.slice(1));
+  if (/^[a-z0-9]+$/.test(name) && document.querySelector(`a[href="/modules/${name}"]`)) {
+    location.replace(`/modules/${name}`);
+  }
+</script>
+
+<style>
+  .page-hero {
+    display: grid;
+    gap: var(--space-5);
+    justify-items: start;
+    padding-block: clamp(var(--space-12), 7vw, var(--space-20)) var(--space-12);
+  }
+
+  .page-hero h1 {
+    max-width: 22ch;
+  }
+
+  .groups {
+    display: grid;
+    gap: var(--space-16);
+    padding-bottom: var(--space-24);
+  }
+
+  .group {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .group-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-6);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .group-head h2 {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    font-size: var(--text-lg);
+    font-weight: 560;
+    letter-spacing: var(--tracking-tight);
+    color: var(--text);
+  }
+
+  .count {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-3);
+  }
+
+  .group-head p {
+    font-size: var(--text-sm);
+    color: var(--text-3);
+  }
+
+  .cards {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  @media (max-width: 1024px) {
+    .cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 600px) {
+    .cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

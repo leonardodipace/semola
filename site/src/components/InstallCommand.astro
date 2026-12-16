@@ -1,0 +1,173 @@
+---
+import Icon from "./Icon.astro";
+
+type Props = {
+  placement: string;
+  size?: "md" | "lg";
+  /** Show tabs for bun, npm, pnpm and yarn. Off by default: one `bun add semola` with a copy button. */
+  managers?: boolean;
+};
+const { placement, size = "md", managers: showManagers = false } = Astro.props;
+
+const managers = [
+  { id: "bun", command: "bun add semola" },
+  { id: "npm", command: "npm install semola" },
+  { id: "pnpm", command: "pnpm add semola" },
+  { id: "yarn", command: "yarn add semola" },
+];
+const command = managers[0]!.command;
+---
+<div class:list={["install", size, { single: !showManagers }]} data-install>
+  {showManagers && (
+    <div class="pm" role="group" aria-label="Package manager">
+      {managers.map((manager, index) => (
+        <button type="button" data-pm={manager.id} data-command={manager.command} aria-pressed={index === 0 ? "true" : "false"}>{manager.id}</button>
+      ))}
+    </div>
+  )}
+  <code class="cmd"><span class="dollar" aria-hidden="true">$</span><span data-install-text>{command}</span></code>
+  <button
+    type="button"
+    class="copy"
+    data-copy={command}
+    data-event="Install Copied"
+    data-event-props={JSON.stringify({ placement })}
+    aria-label="Copy install command" title="Copy (C)"
+    aria-keyshortcuts="c"
+  >
+    <span class="idle"><Icon name="copy" size={14} /></span>
+    <span class="done"><Icon name="check" size={14} /></span>
+  </button>
+</div>
+
+<style>
+  .install {
+    display: inline-flex;
+    align-items: center;
+    height: 2.5rem;
+    max-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--surface-1);
+    font-size: var(--text-sm);
+  }
+
+  .pm {
+    display: flex;
+    align-self: stretch;
+    padding: 4px;
+    gap: 2px;
+    border-right: 1px solid var(--line);
+  }
+
+  .pm button {
+    padding-inline: 0.625rem;
+    border-radius: var(--radius-full);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+    transition: color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  }
+
+  .pm button:hover {
+    color: var(--text);
+  }
+
+  .pm button[aria-pressed="true"] {
+    color: var(--text);
+    background: var(--surface-active);
+  }
+
+  .cmd {
+    display: inline-flex;
+    gap: 0.6em;
+    padding: 0 var(--space-3) 0 var(--space-4);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--text);
+    background: none;
+    border: 0;
+    white-space: nowrap;
+    min-width: 13.5em;
+  }
+
+  .single .cmd {
+    min-width: 0;
+    padding-left: var(--space-5);
+    padding-right: var(--space-4);
+  }
+
+  .dollar {
+    color: var(--text-3);
+  }
+
+  .copy {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    align-self: stretch;
+    padding-inline: var(--space-3);
+    border-left: 1px solid var(--line);
+    color: var(--text-3);
+    padding-right: var(--space-4);
+    border-radius: 0 var(--radius-full) var(--radius-full) 0;
+    transition: color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  }
+
+  .copy:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+
+  .copy span {
+    display: inline-flex;
+  }
+
+  .copy .done {
+    display: none;
+    color: var(--ok);
+  }
+
+  .copy:global(.is-copied) .idle {
+    display: none;
+  }
+
+  .copy:global(.is-copied) .done {
+    display: inline-flex;
+  }
+
+  @media (max-width: 520px) {
+    .install {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      height: auto;
+      width: 100%;
+      border-radius: var(--radius-lg);
+    }
+
+    .copy {
+      border-radius: 0 0 var(--radius-lg) 0;
+    }
+
+    .single .copy {
+      border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+    }
+
+    .pm {
+      grid-column: 1 / -1;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      height: 2.25rem;
+    }
+
+    .pm button {
+      flex: 1;
+    }
+
+    .cmd {
+      height: 2.75rem;
+      align-items: center;
+      min-width: 0;
+    }
+  }
+</style>

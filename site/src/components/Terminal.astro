@@ -1,0 +1,43 @@
+---
+type Line = { prompt?: string; text: string };
+type Props = { lines: Line[]; title?: string; class?: string; label?: string };
+
+const { lines, title, class: className, label } = Astro.props;
+
+const classify = (text: string) => {
+  if (/^\(pass\)|^ \d+ pass|completed$|^Listening/.test(text)) return "pass";
+  if (/^\(fail\)|exit code [1-9]|^ [1-9]\d* fail/.test(text)) return "fail";
+  if (/^ 0 fail|expect\(\) calls|^Ran \d+ tests|\.test\.ts:$/.test(text)) return "dim";
+  return "";
+};
+---
+<figure class:list={["terminal", className]} aria-label={label ?? title ?? "Terminal output"}>
+  {title && <figcaption class="terminal-head">{title}</figcaption>}
+  <pre tabindex="0"><code>{lines.map((line) => (
+    line.prompt
+      ? <span class="row"><span class="prompt" aria-hidden="true">{line.prompt} </span><span class="cmd">{line.text}</span>{"\n"}</span>
+      : <span class:list={["row", classify(line.text)]}>{line.text}{"\n"}</span>
+  ))}</code></pre>
+</figure>
+
+<style>
+  .terminal-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 2.25rem;
+    padding-inline: var(--space-4);
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .terminal-head::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-4);
+  }
+</style>

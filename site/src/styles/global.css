@@ -1,0 +1,663 @@
+@import "./tokens.css";
+@import "./prose.css";
+
+/* Reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* No component's display rule may beat the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--nav-height) + var(--space-6));
+  hanging-punctuation: first;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  font-feature-settings: "cv11", "ss03", "calt";
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+img,
+svg,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+figure {
+  margin: 0;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: 560;
+  text-wrap: balance;
+}
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+::selection {
+  background: var(--selection);
+  color: var(--text);
+}
+
+/* Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-hover);
+}
+
+/* Focus: visible, consistent, never removed */
+:focus-visible {
+  outline: 2px solid var(--line-focus);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Skip link */
+.skip-link {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 100;
+  padding: var(--space-2) var(--space-4);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  font-size: var(--text-base);
+  border-radius: var(--radius-sm);
+  transform: translateY(-200%);
+  transition: transform var(--duration-2) var(--ease-out);
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Layout */
+.container {
+  width: 100%;
+  max-width: calc(var(--container) + var(--gutter) * 2);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.container-narrow {
+  width: 100%;
+  max-width: calc(var(--container-narrow) + var(--gutter) * 2);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+main {
+  display: block;
+}
+
+/* Section rhythm */
+.section {
+  padding-block: clamp(5rem, 9vw, 8.5rem);
+}
+
+.section + .section {
+  border-top: 1px solid var(--line);
+}
+
+.section-head {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 46rem;
+  margin-bottom: clamp(var(--space-10), 5vw, var(--space-16));
+}
+
+/* A grid stretches its items: keep the eyebrow link (and its focus ring) to its label. */
+.section-head > .eyebrow {
+  justify-self: start;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--text-3);
+}
+
+
+/* Numbered eyebrows on home link to the page that goes deeper. */
+a.eyebrow {
+  text-decoration: none;
+  transition: color var(--duration-1) var(--ease-out);
+}
+
+a.eyebrow:hover {
+  color: var(--text);
+}
+
+a.eyebrow .go {
+  color: var(--text-4);
+  transition: transform var(--duration-2) var(--ease-out), color var(--duration-1) var(--ease-out);
+}
+
+a.eyebrow:hover .go,
+a.eyebrow:focus-visible .go {
+  color: var(--text-2);
+  transform: translateX(2px);
+}
+
+.eyebrow .idx {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
+.h-display {
+  font-size: var(--text-5xl);
+  line-height: 1.04;
+  letter-spacing: var(--tracking-display);
+  font-weight: 520;
+}
+
+.h-section {
+  font-size: var(--text-4xl);
+  line-height: 1.1;
+  letter-spacing: var(--tracking-display);
+  font-weight: 520;
+}
+
+/* A heading that continues in grey: the first sentence states, the rest explains. */
+.h-section .soft,
+.h-display .soft {
+  color: var(--text-3);
+}
+
+.h-sub {
+  font-size: var(--text-2xl);
+  line-height: var(--leading-snug);
+  letter-spacing: var(--tracking-heading);
+  font-weight: 540;
+}
+
+.lead {
+  font-size: var(--text-md);
+  line-height: 1.6;
+  color: var(--text-2);
+  max-width: 60ch;
+  letter-spacing: var(--tracking-tight);
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.faint {
+  color: var(--text-3);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-feature-settings: "calt" 0, "liga" 0;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inline code in running text */
+/* Inline code is a quiet tint in the surrounding colour, not a box. */
+:not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.05em 0.3em;
+  border-radius: var(--radius-xs);
+  background: color-mix(in oklch, var(--text) 6%, transparent);
+  color: inherit;
+  overflow-wrap: break-word;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  font-feature-settings: "calt" 0;
+}
+
+/* In leads and footnotes the monospace face is enough. */
+:is(.lead, .footnote, .legend, .method, .note, .caption, .section-head p) code:not(pre code) {
+  background: none;
+  padding: 0;
+  color: inherit;
+}
+
+/* Links inside running text, wherever they sit: one style. */
+:where(p, dd, figcaption, td) a:not([class]) {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  transition: text-decoration-color var(--duration-1) var(--ease-out);
+}
+
+:where(p, dd, figcaption, td) a:not([class]):hover {
+  text-decoration-color: var(--text);
+}
+
+/* Text links */
+.link {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  transition: text-decoration-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+}
+
+.link:hover {
+  text-decoration-color: var(--text);
+}
+
+.arrow-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  color: var(--text);
+  font-weight: 500;
+  font-size: var(--text-base);
+}
+
+.arrow-link svg {
+  transition: transform var(--duration-2) var(--ease-out);
+}
+
+.arrow-link:hover svg {
+  transform: translateX(2px);
+}
+
+/* Buttons */
+.btn {
+  --btn-h: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--btn-h);
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-full);
+  font-size: var(--text-base);
+  font-weight: 520;
+  letter-spacing: var(--tracking-tight);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-1) var(--ease-out),
+    border-color var(--duration-1) var(--ease-out),
+    color var(--duration-1) var(--ease-out),
+    transform var(--duration-1) var(--ease-out),
+    box-shadow var(--duration-2) var(--ease-out);
+}
+
+.btn:active {
+  transform: translateY(0.5px) scale(0.99);
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-secondary {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+.btn-secondary:hover {
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+}
+
+.btn-sm {
+  --btn-h: 2rem;
+  padding-inline: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-full);
+  color: var(--text-3);
+  transition: background-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+}
+
+.icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35em;
+  height: 1.35em;
+  padding-inline: 0.3em;
+  font-family: var(--font-sans);
+  font-size: 0.75em;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+}
+
+/* Cards / surfaces */
+.surface {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--highlight-top);
+}
+
+/* Reveal on scroll. Content is visible without JS and in reduced motion, and
+   what is on screen at load is never hidden: site.ts marks it visible, then
+   arms the rest (.reveal-armed), which is below the fold by then. */
+.reveal-armed [data-reveal].is-visible {
+  transition:
+    opacity var(--duration-4) var(--ease-out),
+    transform var(--duration-4) var(--ease-out);
+  transition-delay: calc(var(--reveal-index, 0) * 60ms);
+}
+
+.reveal-armed [data-reveal]:not(.is-visible) {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal-armed [data-reveal]:not(.is-visible) {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-pop);
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.toast.is-shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.toast-mark {
+  flex: none;
+  fill: var(--brand);
+}
+
+.toast code {
+  font-size: 0.9em;
+  background: none;
+  padding: 0;
+}
+
+.toast-mark .shade {
+  fill: color-mix(in oklch, var(--brand) 70%, black);
+}
+
+/* The pill lands first (150ms), then each grain drops about 6 css px and settles,
+   one after another. The whole entrance takes 350ms. */
+.toast.is-shown .drop {
+  animation: grain-drop 180ms var(--ease-snap) 90ms both;
+}
+
+.toast.is-shown .drop:nth-child(2) {
+  animation-delay: 130ms;
+}
+
+.toast.is-shown .drop:nth-child(3) {
+  animation-delay: 170ms;
+}
+
+@keyframes grain-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast.is-shown .drop {
+    animation: none;
+  }
+}
+
+/* Code inside headings: type only, no chip. */
+:is(h1, h2, h3, h4) code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 0.9em;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.container-wide {
+  width: 100%;
+  max-width: calc(var(--container) + var(--gutter) * 2);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+@media (max-width: 640px) {
+  /* Long inline code (a fetch wrapper, a key pattern) wraps on phones. */
+  :not(pre) > code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Long sections below the fold skip layout and paint until they come near the
+   viewport (this keeps mobile TBT low on home and the module pages, whose highlighted
+   code is a large DOM; the changelog has none and renders in full). Until a
+   section renders, the browser uses the estimate below for its content height
+   (padding not included), so each kind gets its measured mean content height
+   at three widths (1440, 768, 375; iteration 8). A single 900 px guess made the scrollbar jump by up to 3,000 px. */
+.defer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--ci-l, 900px);
+}
+
+@media (max-width: 1024px) {
+  .defer {
+    contain-intrinsic-size: auto var(--ci-m, var(--ci-l, 900px));
+  }
+}
+
+@media (max-width: 640px) {
+  .defer {
+    contain-intrinsic-size: auto var(--ci-s, var(--ci-m, var(--ci-l, 900px)));
+  }
+}
+
+.section.defer { --ci-l: 750px; --ci-m: 1200px; --ci-s: 1520px; }
+.section.defer.short { --ci-l: 600px; --ci-m: 740px; --ci-s: 1050px; }
+.feature.defer { --ci-l: 640px; --ci-m: 860px; --ci-s: 1050px; }
+.related.defer { --ci-l: 160px; --ci-m: 340px; --ci-s: 410px; }
+
+/* Wide screens: heading on the left, lead on the right, bottoms aligned. */
+@media (min-width: 1024px) {
+  .section-head:has(> .lead) {
+    max-width: none;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: var(--space-16);
+    align-items: start;
+  }
+
+  .section-head:has(> .lead) > * {
+    grid-column: 1;
+  }
+
+  .section-head:has(> .lead) > .eyebrow {
+    grid-column: 1 / -1;
+  }
+
+  .section-head:has(> .lead) > .lead {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+  }
+
+  .h-display {
+    letter-spacing: -0.03em;
+  }
+}
+
+/* Sections vary by weight: major ones get more air, quiet ones less, and
+   one proof section per page may sit on a full-bleed sunken band. */
+.section.major {
+  padding-block: clamp(6rem, 11vw, 10rem);
+}
+
+.section.quiet {
+  padding-block: clamp(4rem, 6vw, 6rem);
+}
+
+.section.band {
+  --terminal-bg: var(--surface-1);
+  background: var(--bg-sunken);
+  border-block: 1px solid var(--line);
+}
+
+/* In dark, a sunken band barely differs from the page: raise it and light its top. */
+:root:not([data-theme="light"]) .section.band {
+  background:
+    radial-gradient(60% 160px at 50% 0, color-mix(in oklch, var(--text) 5%, transparent), transparent),
+    oklch(0.17 0.004 265);
+}
+
+.section.band + .section {
+  border-top: 0;
+}
+
+/* Keyboard hints mean nothing on a touch screen. */
+@media (hover: none) and (pointer: coarse) {
+  kbd,
+  .kbd {
+    display: none !important;
+  }
+}

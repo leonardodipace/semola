@@ -1,0 +1,164 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import QueueDemo from "../../components/QueueDemo.astro";
+import Module from "../../layouts/Module.astro";
+import { sample } from "../../lib/samples";
+
+const queue = sample("modules/queue.ts", "queue");
+const timeout = sample("modules/queue-timeout.ts", "timeout");
+
+const keys = [
+  { key: "jobs", type: "list", text: "Waiting jobs. enqueue() pushes here." },
+  { key: "inflight", type: "sorted set", text: "Claimed jobs, scored by when the claim expires." },
+  { key: "retry", type: "sorted set", text: "Failed jobs, scored by when to try again." },
+];
+
+const moves = [
+  { from: "jobs", to: "inflight", when: "A worker claims the next job and sets its deadline to now plus visibilityTimeoutMs." },
+  { from: "inflight", to: "removed", when: "The handler returns. The job is acknowledged and deleted." },
+  { from: "inflight", to: "retry", when: "The handler throws or times out with retries left. It is scored by when the backoff ends." },
+  { from: "retry", to: "inflight", when: "The retry is due. A worker claims it like a new job." },
+  { from: "inflight", to: "jobs", when: "The deadline passed and nobody acknowledged it, because the worker died. Any worker puts it back." },
+];
+
+---
+<Module module="queue">
+  <Feature title="A queue is one constructor." id="usage">
+    <p>Give it a name, a Redis client and a handler. Constructing it starts <code>concurrency</code> workers, and every process that creates a queue with the same name shares the work.</p>
+    <p>Pass a <code>Bun.RedisClient</code>, or ioredis, node-redis or Valkey GLIDE through <a href="/modules/redis">semola/redis</a>.</p>
+    <CodeBlock slot="demo" code={queue} file="emails.ts" />
+  </Feature>
+
+  <Feature title="Where a job is at any moment." id="reclaim" stack>
+    <p>Three Redis keys hold every live job. Each arrow below is one Lua script, so a job is always in exactly one place, even if a process crashes mid-move.</p>
+    <p>When a worker dies holding a job, its claim expires and the next worker to poll puts the job back on the list. There is nothing to clean up.</p>
+    <div slot="demo" class="flow">
+      <QueueDemo />
+      <p class="prefix">Keys under <span class="mono">queue:welcome-emails:</span></p>
+      <ul class="keys" aria-label="Redis keys">
+        {keys.map((item) => (
+          <li>
+            <span class="mono key">{item.key}</span>
+            <span class="type">{item.type}</span>
+            <span class="what">{item.text}</span>
+          </li>
+        ))}
+      </ul>
+      <ol class="moves" aria-label="How a job moves between keys">
+        {moves.map((move) => (
+          <li>
+            <span class="route mono"><span>{move.from}</span><span class="arrow" aria-hidden="true">→</span><span class="sr-only">to</span><span>{move.to}</span></span>
+            <span class="when">{move.when}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </Feature>
+
+  <Feature title="Timeouts with an AbortSignal." id="timeouts">
+    <p>Each job gets an <code>AbortSignal</code>. After <code>timeout</code>, 30 seconds by default, the queue aborts it, so a <code>fetch</code> or database call that takes the signal stops cleanly.</p>
+    <p>On <code>SIGTERM</code>, <code>stop()</code> ends polling and waits for running handlers to finish.</p>
+    <CodeBlock slot="demo" code={timeout} file="thumbnails.ts" />
+  </Feature>
+</Module>
+
+<style>
+  .flow {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .keys {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .keys li {
+    display: grid;
+    gap: var(--space-1);
+    align-content: start;
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-1);
+  }
+
+  .prefix {
+    font-size: var(--text-sm);
+    color: var(--text-3);
+  }
+
+  .prefix .mono {
+    color: var(--text-2);
+  }
+
+  .key {
+    font-size: var(--text-sm);
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .type {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .what {
+    font-size: var(--text-sm);
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+
+  .moves {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .moves li {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .moves li + li {
+    border-top: 1px solid var(--line);
+  }
+
+  .route {
+    display: flex;
+    gap: var(--space-2);
+    color: var(--text);
+    font-size: var(--text-xs);
+    padding-top: 2px;
+  }
+
+  .arrow {
+    color: var(--text);
+  }
+
+  .when {
+    color: var(--text-2);
+    line-height: 1.55;
+  }
+
+  @media (max-width: 640px) {
+    .keys {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .moves li {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+  }
+</style>

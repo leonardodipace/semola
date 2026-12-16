@@ -1,0 +1,12 @@
+{
+  // Static assets only: no Worker script runs. Deploy with `bunx wrangler deploy`
+  // after `bun run build`. See LAUNCH.md.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "semola-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

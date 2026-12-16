@@ -1,0 +1,10 @@
+.astro
+.wrangler
+# QA output (screenshots, frames, reports). Only the benchmark is kept.
+qa/*
+!qa/benchmark/
+# Rendered video files. Re-render with `bun run video:x`.
+video/.frames
+video/*.mp4
+video/*-poster.png
+video/contact-sheet*.png

@@ -1,0 +1,52 @@
+import type { APIRoute } from "astro";
+import { getCollection } from "astro:content";
+import { docOrder } from "../lib/docs";
+import { MODULES, SITE } from "../lib/site";
+
+// https://llmstxt.org: a short, link-first summary for language models.
+export const GET: APIRoute = async () => {
+  const docs = new Map((await getCollection("docs")).map((doc) => [doc.id, doc.data]));
+  const reference = docOrder()
+    .map((link) => {
+      const data = docs.get(link.slug);
+      const module = MODULES.find((item) => item.name === link.slug);
+      const description =
+        link.slug === "getting-started"
+          ? "Install Semola, then run a first route, job, workflow or query."
+          : link.slug === "index"
+            ? "What Semola is and which module to start with."
+            : (module?.summary ?? data?.description);
+      // The quickstart is a site page, not a library doc, so it has no Markdown twin.
+      const href = link.slug === "getting-started" ? link.href : `${link.href}.md`;
+      return `- [${link.title}](${SITE.url}${href})${description ? `: ${description}` : ""}`;
+    })
+    .join("\n");
+
+  const modules = MODULES.map(
+    (module) => `- [\`semola/${module.name}\`](${SITE.url}/modules/${module.name}): ${module.summary}${module.needs ? ` Needs ${module.needs}.` : ""}`,
+  ).join("\n");
+
+  const text = `# Semola
+
+> ${SITE.description}
+
+Semola is one npm package (\`semola\`) with no runtime dependencies. Install it with \`bun add semola\` or \`npm install semola\`. Each module is a subpath export, for example \`import { Queue } from "semola/queue"\`, so an app bundles only the modules it imports. The modules share one set of types: a route schema validates the request, types the handler, feeds the OpenAPI document and types the client.
+
+Semola is built for Bun and runs on Node 22.18 and later. Redis modules work with \`Bun.RedisClient\`, and with ioredis, node-redis or Valkey GLIDE through \`semola/redis\`. The ORM supports SQLite and Postgres. Validation uses \`semola/schema\` or any Standard Schema library, such as Zod, Valibot or ArkType.
+
+## Modules
+
+${modules}
+
+## Docs
+
+${reference}
+
+## Optional
+
+- [Why Semola](${SITE.url}/why): install footprint, where each type comes from and bundle size per module.
+- [Changelog](${SITE.url}/changelog): new features, improvements and fixes in each release.
+- [Source](${SITE.repo}): the repository on GitHub.
+`;
+  return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+};

@@ -1,0 +1,100 @@
+{
+  "typescript": "5.9.3",
+  "semola": "0.6.11",
+  "leak": {
+    "code": 2345,
+    "line": 22,
+    "column": 24,
+    "length": 3,
+    "token": "row",
+    "message": [
+      "Argument of type '{ readonly id: string; readonly email: string; readonly passwordHash: string; readonly createdAt: Date; }' is not assignable to parameter of type '{ readonly id: string; readonly email: string; readonly passwordHash: never; readonly createdAt: never; }'.",
+      "  Types of property 'passwordHash' are incompatible.",
+      "    Type 'string' is not assignable to type 'never'."
+    ]
+  },
+  "completions": [
+    {
+      "name": "create",
+      "signature": "(property) create: (input: {\n    body: InferObjectOutput<{\n        email: StringSchema;\n        password: StringSchema;\n    }>;\n}) => Promise<InferObjectOutput<{\n    id: StringSchema;\n    email: StringSchema;\n}>>"
+    },
+    {
+      "name": "get",
+      "signature": "(property) get: (input: {\n    params: InferObjectOutput<{\n        id: StringSchema;\n    }>;\n}) => Promise<InferObjectOutput<{\n    id: StringSchema;\n    email: StringSchema;\n}>>"
+    }
+  ],
+  "fields": [
+    {
+      "name": "email",
+      "signature": "(property) email: string"
+    },
+    {
+      "name": "id",
+      "signature": "(property) id: string"
+    }
+  ],
+  "userType": "const user: InferObjectOutput<{\n    id: StringSchema;\n    email: StringSchema;\n}>",
+  "openapi": {
+    "openapi": "3.1.0",
+    "info": {
+      "title": "Accounts",
+      "version": "1.0.0"
+    },
+    "path": "/users/{id}",
+    "operation": {
+      "responses": {
+        "200": {
+          "description": "Response with status 200",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "id",
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Response with status 404",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "message"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    }
+  }
+}

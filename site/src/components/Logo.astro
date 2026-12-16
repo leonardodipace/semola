@@ -1,0 +1,31 @@
+---
+// The Semola logo (logo.png at the repository root), served at the sizes
+// scripts/assets.ts renders from it. Decorative by default: it always sits
+// next to the "semola" wordmark or a labelled link.
+import logo28 from "../assets/brand/logo-28.png?url";
+import logo56 from "../assets/brand/logo-56.png?url";
+import logo84 from "../assets/brand/logo-84.png?url";
+import logo256 from "../assets/brand/logo-256.png?url";
+
+type Props = { size?: number; class?: string; alt?: string; eager?: boolean };
+const { size = 28, class: className, alt = "", eager = true } = Astro.props;
+---
+<img
+  class:list={["logo", className]}
+  src={logo56}
+  srcset={`${logo28} 28w, ${logo56} 56w, ${logo84} 84w, ${logo256} 256w`}
+  sizes={`${size}px`}
+  width={size}
+  height={size}
+  alt={alt}
+  decoding="async"
+  loading={eager ? "eager" : "lazy"}
+/>
+
+<style>
+  .logo {
+    flex: none;
+    display: block;
+    object-fit: contain;
+  }
+</style>

@@ -1,0 +1,109 @@
+{
+  "measuredAt": "2026-12-14",
+  "method": "Non-blank, non-comment lines in src/lib/<module>, excluding tests and fixtures.",
+  "total": 21818,
+  "modules": [
+    {
+      "name": "orm",
+      "files": 52,
+      "lines": 9627,
+      "code": 7904
+    },
+    {
+      "name": "workflow",
+      "files": 8,
+      "lines": 3558,
+      "code": 2764
+    },
+    {
+      "name": "api",
+      "files": 13,
+      "lines": 3196,
+      "code": 2477
+    },
+    {
+      "name": "otel",
+      "files": 11,
+      "lines": 2107,
+      "code": 1744
+    },
+    {
+      "name": "schema",
+      "files": 5,
+      "lines": 2067,
+      "code": 1715
+    },
+    {
+      "name": "prompts",
+      "files": 7,
+      "lines": 1488,
+      "code": 1234
+    },
+    {
+      "name": "cli",
+      "files": 11,
+      "lines": 841,
+      "code": 655
+    },
+    {
+      "name": "cron",
+      "files": 7,
+      "lines": 778,
+      "code": 597
+    },
+    {
+      "name": "queue",
+      "files": 4,
+      "lines": 597,
+      "code": 493
+    },
+    {
+      "name": "logging",
+      "files": 7,
+      "lines": 614,
+      "code": 488
+    },
+    {
+      "name": "redis",
+      "files": 8,
+      "lines": 597,
+      "code": 432
+    },
+    {
+      "name": "policy",
+      "files": 3,
+      "lines": 453,
+      "code": 369
+    },
+    {
+      "name": "pubsub",
+      "files": 4,
+      "lines": 451,
+      "code": 333
+    },
+    {
+      "name": "extra",
+      "files": 4,
+      "lines": 373,
+      "code": 296
+    },
+    {
+      "name": "cache",
+      "files": 3,
+      "lines": 204,
+      "code": 157
+    },
+    {
+      "name": "i18n",
+      "files": 2,
+      "lines": 153,
+      "code": 125
+    },
+    {
+      "name": "errors",
+      "files": 2,
+      "lines": 41,
+      "code": 35
+    }
+  ]
+}

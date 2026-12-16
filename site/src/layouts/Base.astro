@@ -1,0 +1,138 @@
+---
+import interUrl from "../fonts/inter.woff2?url";
+import monoUrl from "../fonts/jetbrains-mono.woff2?url";
+import "../styles/global.css";
+import "../styles/code.css";
+import Footer from "../components/Footer.astro";
+import Nav from "../components/Nav.astro";
+import Search from "../components/Search.astro";
+import { SITE } from "../lib/site";
+
+type Crumb = { name: string; path: string };
+
+type Props = {
+  title: string;
+  description: string;
+  /** Title for the share card if it should differ from the page title. */
+  ogTitle?: string;
+  breadcrumbs?: Crumb[];
+  noindex?: boolean;
+  pageEvent?: string;
+  jsonLd?: Record<string, unknown>[];
+  bare?: boolean;
+  wide?: boolean;
+};
+
+const { title, description, ogTitle, breadcrumbs = [], noindex = false, pageEvent, jsonLd = [], bare = false, wide = false } = Astro.props;
+
+const path = Astro.url.pathname.replace(/\.html$/, "").replace(/\/index$/, "").replace(/\/$/, "") || "/";
+const canonical = new URL(path, SITE.url).href.replace(/\/$/, path === "/" ? "/" : "");
+const slug = path === "/" ? "home" : path.slice(1).replace(/\//g, "-");
+const ogImage = new URL(`/og/${slug}.png`, SITE.url).href;
+const fullTitle = path === "/" ? title : `${title} · Semola`;
+
+const structured: Record<string, unknown>[] = [
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "Semola",
+    url: SITE.url,
+    logo: new URL("/icon-512.png", SITE.url).href,
+    sameAs: [SITE.repo, SITE.npm],
+  },
+  ...(breadcrumbs.length
+    ? [
+        {
+          "@context": "https://schema.org",
+          "@type": "BreadcrumbList",
+          itemListElement: [{ name: "Semola", path: "/" }, ...breadcrumbs].map((crumb, position) => ({
+            "@type": "ListItem",
+            position: position + 1,
+            name: crumb.name,
+            item: new URL(crumb.path, SITE.url).href.replace(/\/$/, crumb.path === "/" ? "/" : ""),
+          })),
+        },
+      ]
+    : []),
+  ...jsonLd,
+];
+---
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        root.classList.add("js");
+        var stored = null;
+        try { stored = localStorage.getItem("theme"); } catch (e) {}
+        root.dataset.theme = stored || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      })();
+    </script>
+
+    <link rel="preload" href={interUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={monoUrl} as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#0e0e0d" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="alternate" type="application/rss+xml" title="Semola releases" href="/changelog.xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Semola" />
+    <meta property="og:title" content={ogTitle ?? fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogTitle ?? title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={ogTitle ?? fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <script type="application/ld+json" set:html={JSON.stringify(structured)} />
+
+    <script is:inline define:vars={{ domain: SITE.plausibleDomain }}>
+      if (location.hostname === domain) {
+        var s = document.createElement("script");
+        s.defer = true;
+        s.src = "https://plausible.io/js/script.js";
+        s.dataset.domain = domain;
+        document.head.appendChild(s);
+      }
+    </script>
+    <slot name="head" />
+  </head>
+  <body data-page-event={pageEvent}>
+    <a href="#main" class="skip-link">Skip to content</a>
+    {!bare && <Nav wide={wide} />}
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    {!bare && <Footer />}
+    <Search />
+    <script>
+      import "../scripts/site.ts";
+    </script>
+  </body>
+</html>
+
+<style>
+  main:focus {
+    outline: none;
+  }
+</style>
