@@ -68,7 +68,12 @@ import Base from "../layouts/Base.astro";
     return row[b.length]!;
   };
 
-  const path = decodeURIComponent(location.pathname).replace(/\.html$/, "").replace(/\/+$/, "").toLowerCase() || "/";
+  // A bad URL can carry a malformed escape such as /100%; show it as typed.
+  let decoded = location.pathname;
+  try {
+    decoded = decodeURIComponent(location.pathname);
+  } catch {}
+  const path = decoded.replace(/\.html$/, "").replace(/\/+$/, "").toLowerCase() || "/";
   const pathElement = document.querySelector("[data-path]");
   if (pathElement) pathElement.textContent = path;
 

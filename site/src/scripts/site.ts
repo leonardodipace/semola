@@ -218,6 +218,15 @@ let selected = 0;
 let lastQuery = "";
 let noResultTimer: number | undefined;
 
+// A malformed escape such as %E0%A4%A makes decodeURIComponent throw; keep the raw text.
+const safeDecode = (text: string) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -352,8 +361,15 @@ async function openSearch() {
   input?.select();
   track("Search Opened");
   if (!index) {
-    const response = await fetch("/search.json");
-    index = (await response.json()) as Entry[];
+    try {
+      const response = await fetch("/search.json");
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      index = (await response.json()) as Entry[];
+    } catch {
+      // Leave index unset so the next open tries again.
+      if (count) count.textContent = "Search could not load. Close it and try again.";
+      return;
+    }
   }
   render();
 }
@@ -447,7 +463,7 @@ for (const list of $$("[role=tablist]")) {
 document.addEventListener("click", (event) => {
   const link = (event.target as Element).closest?.<HTMLAnchorElement>("a[href*='#']");
   if (!link || link.pathname !== location.pathname || !link.hash) return;
-  const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+  const target = document.getElementById(safeDecode(link.hash.slice(1)));
   if (!target) return;
   const hidden = [target.closest<HTMLElement>("[data-reveal]"), ...target.querySelectorAll<HTMLElement>("[data-reveal]")];
   for (const element of hidden) {

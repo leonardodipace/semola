@@ -96,7 +96,12 @@ const changelog = releases
     const entries = [...body.matchAll(/^\* (.+?) by @([\w-]+(?:\[bot\])?) in (https:\/\/github\.com\/\S+\/pull\/(\d+))\s*$/gm)]
       .map(([, title, author, url, number]) => ({ title: title!.trim(), author: author!, url: url!, number: Number(number) }))
       .filter((entry) => !entry.author.endsWith("[bot]"))
-      .filter((entry) => !INTERNAL.some((pattern) => pattern.test(entry.title)))
+      .filter((entry) => {
+        const internal = INTERNAL.some((pattern) => pattern.test(entry.title));
+        // Logged so a user-facing change caught by a broad pattern is visible in the build.
+        if (internal) console.log(`fetch-live: left out of the changelog: #${entry.number} ${entry.title}`);
+        return !internal;
+      })
       .map((entry) => ({ ...entry, text: clean(entry.title), kind: kindOf(entry.title), module: moduleOf(entry.title) }));
     const fullChangelog = body.match(/\*\*Full Changelog\*\*: (\S+)/)?.[1] ?? null;
     return {
