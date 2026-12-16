@@ -6,8 +6,6 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 
-const INLINE_SCRIPT = /<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
-const DATA_SCRIPT = /\btype=["']?application\/(ld\+)?json/i;
 // A comment (skipped: the browser never runs what is in it), a whole script element
 // (only its start tag is read, so code inside it is not taken for markup) or a start tag.
 // Attribute values may be quoted or not; quoted ones can hold any text, including ">".
@@ -20,8 +18,7 @@ const NAMED_REFERENCES: Record<string, string> = { colon: ":", tab: "\t", newlin
 // The value as the browser reads it: character references decoded, then tabs, newlines and
 // other control characters dropped, as URL parsing does, so "java&#x09;script:" is caught.
 const urlValue = (raw: string) =>
-  raw
-    .replace(/^["']|["']$/g, "")
+  unquote(raw)
     .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
     .replace(/&#(\d+);?/g, (_, decimal: string) => String.fromCodePoint(Number.parseInt(decimal, 10)))
     .replace(/&([a-z]+);/gi, (match, name: string) => NAMED_REFERENCES[name.toLowerCase()] ?? match)
@@ -30,6 +27,9 @@ const urlValue = (raw: string) =>
 const URL_ATTRIBUTES = new Set(["href", "src", "action", "formaction", "xlink:href"]);
 
 const startTag = (element: string) => element.match(/^<[a-z][a-z0-9-]*(?:"[^"]*"|'[^']*'|[^>"'])*>/i)?.[0] ?? "";
+const attributesOf = (tag: string) =>
+  [...tag.matchAll(ATTRIBUTE)].map(([, name, value]) => ({ name: (name ?? "").toLowerCase(), value: value ?? "" }));
+const unquote = (value: string) => value.replace(/^["']|["']$/g, "");
 
 // A URL that runs code: javascript: and vbscript:, and data: unless it is an image
 // (the site inlines small PNGs, which an <img> displays and never runs).
@@ -40,10 +40,9 @@ const isScriptUrl = (value: string) => {
 
 // An on* attribute or a URL that runs code: a hashed script-src blocks both.
 const blockedAttribute = (tag: string) => {
-  for (const [, rawName, rawValue] of tag.matchAll(ATTRIBUTE)) {
-    const name = (rawName ?? "").toLowerCase();
+  for (const { name, value: rawValue } of attributesOf(tag)) {
     if (name.startsWith("on")) return name;
-    const value = urlValue(rawValue ?? "");
+    const value = urlValue(rawValue);
     if (URL_ATTRIBUTES.has(name) && isScriptUrl(value)) return `${name}=${value.slice(0, value.indexOf(":") + 1)}`;
   }
   return null;
@@ -58,6 +57,23 @@ const inlineHandler = (html: string) => {
   return null;
 };
 
+// The body of every script the browser runs inline: no src attribute and not a JSON data block.
+// Start tags are read with the same quote-aware patterns as above, so a ">" or "src=" inside
+// an attribute value does not change where the body starts or whether the script counts.
+const inlineScriptBodies = (html: string) => {
+  const bodies: string[] = [];
+  for (const [element] of html.matchAll(ELEMENT)) {
+    if (!/^<script\b/i.test(element)) continue;
+    const tag = startTag(element);
+    const attributes = attributesOf(tag);
+    if (attributes.some((attribute) => attribute.name === "src")) continue;
+    const type = attributes.find((attribute) => attribute.name === "type");
+    if (type && /^application\/(ld\+)?json$/i.test(unquote(type.value).trim())) continue;
+    bodies.push(element.slice(tag.length, element.search(/<\/script\b[^>]*>$/i)));
+  }
+  return bodies;
+};
+
 export const hashInlineScripts = async (dist: string) => {
   const hashes = new Set<string>();
   for await (const file of new Glob("**/*.html").scan(dist)) {
@@ -66,9 +82,8 @@ export const hashInlineScripts = async (dist: string) => {
     if (blocked) {
       throw new Error(`csp: ${file} has ${blocked}, which a hashed script-src blocks`);
     }
-    for (const [, attributes, body] of html.matchAll(INLINE_SCRIPT)) {
-      if (DATA_SCRIPT.test(attributes ?? "")) continue;
-      hashes.add(`'sha256-${createHash("sha256").update(body ?? "").digest("base64")}'`);
+    for (const body of inlineScriptBodies(html)) {
+      hashes.add(`'sha256-${createHash("sha256").update(body).digest("base64")}'`);
     }
   }
 

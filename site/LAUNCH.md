@@ -114,7 +114,7 @@ The site loads Plausible only when the hostname is `semo.la`, so previews and lo
 
 | Goal | Fired when |
 | --- | --- |
-| `Install Copied` | The install command is copied (button or the `c` shortcut); prop `placement` |
+| `Install Copied` | The install command is copied; prop `placement` |
 | `Get Started Clicked` | A "Get started" button is clicked; prop `placement` |
 | `Quickstart Reached` | `/docs/getting-started` loads |
 | `Next From Quickstart` | A "where to go next" link on the quickstart is clicked; prop `target` |

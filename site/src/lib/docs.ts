@@ -46,4 +46,4 @@ export const neighbors = (slug: string) => {
 // frontmatter reads on the site without editing the files.
 const TITLE_FIXES: Record<string, string> = { Otel: "OTel", Cli: "CLI", Api: "API", Orm: "ORM" };
 export const displayTitle = (title: string) => TITLE_FIXES[title] ?? title;
-export const displayDescription = (text: string) => text.replace(/ - /g, ": ");
+export const displayDescription = (text: string) => text.replace(" - ", ": ");

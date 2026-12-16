@@ -221,14 +221,6 @@ document.addEventListener("keydown", (event) => {
     openSearch();
     return;
   }
-  if (event.key === "c") {
-    if (event.target instanceof Element && event.target.closest("button, a, summary")) return;
-    const install = $("[data-install] [data-copy]");
-    if (!install?.dataset.copy) return;
-    void copy(install.dataset.copy).then((copied) => {
-      if (copied) track("Install Copied", { via: "shortcut" });
-    });
-  }
 });
 
 /* Mobile menu */
