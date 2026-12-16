@@ -6,6 +6,13 @@ import { join, relative } from "node:path";
 import satori from "satori";
 
 // Longer titles get a smaller size so they fit in two or three lines.
+const shorten = (text: string) => {
+  if (text.length <= 125) return text;
+  let cut = text.lastIndexOf(" ", 122);
+  if (cut <= 0) cut = 122;
+  return `${text.slice(0, cut).replace(/[,.;:]$/, "")}…`;
+};
+
 const titleSize = (title: string) => {
   if (title.length > 70) return 50;
   if (title.length > 40) return 58;
@@ -79,7 +86,7 @@ const card = (title: string, description: string, label: string) =>
           title,
         ),
         description
-          ? h("div", { fontSize: 26, color: color.text2, lineHeight: 1.4, maxWidth: 960 }, description.length > 125 ? `${description.slice(0, description.lastIndexOf(" ", 122)).replace(/[,.;:]$/, "")}…` : description)
+          ? h("div", { fontSize: 26, color: color.text2, lineHeight: 1.4, maxWidth: 960 }, shorten(description))
           : h("div", {}, ""),
       ]),
       h("div", { display: "flex", position: "absolute", left: 80, right: 80, bottom: 56, justifyContent: "space-between", alignItems: "center", borderTop: `1px solid ${color.line}`, paddingTop: 28 }, [

@@ -291,8 +291,12 @@ const KINDS = {
   section: { label: "Sections", icon: '<path d="M6.25 2.5 5 13.5M11 2.5 9.75 13.5M2.75 5.75h11M2.25 10.25h11"/>' },
 } as const;
 type Kind = keyof typeof KINDS;
-const kindOf = (url: string): Kind =>
-  url.includes("#") ? "section" : url.startsWith("/docs") ? "doc" : url.startsWith("/modules/") ? "module" : "page";
+const kindOf = (url: string): Kind => {
+  if (url.includes("#")) return "section";
+  if (url.startsWith("/docs")) return "doc";
+  if (url.startsWith("/modules/")) return "module";
+  return "page";
+};
 const icon = (kind: Kind) =>
   `<svg class="kind" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KINDS[kind].icon}</svg>`;
 
