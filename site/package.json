@@ -7,7 +7,7 @@
     "data": "bun scripts/fetch-live.ts && bun scripts/measure-source.ts && bun scripts/build-artifacts.ts",
     "build": "bun run data && bun scripts/clear-content-cache.ts && astro build && bun scripts/postbuild.ts",
     "preview": "bun scripts/serve.ts",
-    "check": "tsc -p tsconfig.json",
+    "check": "astro sync && tsc -p tsconfig.json && tsc -p tsconfig.src.json",
     "test:samples": "bun test examples",
     "samples:node": "node examples/node/runtimes.ts",
     "transcripts": "bun scripts/capture-transcripts.ts",

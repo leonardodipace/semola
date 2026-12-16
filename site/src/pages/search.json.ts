@@ -16,16 +16,33 @@ const plain = (markdown: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+// The text under each ## or ### heading, ignoring heading-like lines in code fences.
+const sections = (markdown: string) => {
+  const parts: string[] = [];
+  let fence: string | null = null;
+  for (const line of markdown.replace(/\r/g, "").split("\n")) {
+    const fenceMark = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+    if (fenceMark && (fence === null || fenceMark.startsWith(fence))) fence = fence === null ? fenceMark.slice(0, 3) : null;
+    if (fence === null && !fenceMark && /^#{2,3} .+$/.test(line)) {
+      parts.push("");
+      continue;
+    }
+    if (parts.length > 0) parts[parts.length - 1] += `${line}\n`;
+  }
+  return parts;
+};
+
 const pages: Entry[] = [
   { t: "Home", u: "/", s: "Semola", x: "TypeScript backend toolkit with zero runtime dependencies. Typed routes, OpenAPI, queue, workflow, ORM." },
   { t: "Get started", u: "/docs/getting-started", s: "Docs", x: "Install Semola and pick a starting point: an HTTP route, a background job, a durable workflow or a database table. Quickstart." },
   { t: "Modules", u: "/modules", s: "Semola", x: "Every subpath export, its size and what it needs." },
-  { t: "Why Semola", u: "/why", s: "Semola", x: "Install footprint compared with Hono, Zod, BullMQ, Drizzle and Inngest. Bundle size per module. Trade-offs and alternatives." },
+  { t: "Why Semola", u: "/why", s: "Semola", x: "Install footprint compared with Hono, Zod, BullMQ, Drizzle and Inngest. Bundle size per module. One type system across modules. Adopting one module at a time." },
   { t: "Install footprint", u: "/why#footprint", s: "Why Semola", x: "Packages and megabytes added by npm install, measured. Dependencies supply chain." },
   { t: "Bundle size per module", u: "/why#bundles", s: "Why Semola", x: "Minified and gzipped size of each module bundled alone." },
-  { t: "When not to use Semola", u: "/why#trade-offs", s: "Why Semola", x: "Trade-offs. Pick the assembled stack when you need an ecosystem, MySQL or a dedicated orchestrator." },
+  { t: "One type system across modules", u: "/why#types", s: "Why Semola", x: "Where each type comes from: the route schema types validation, handlers, OpenAPI and the client." },
+  { t: "Adopt one module at a time", u: "/why#adopt", s: "Why Semola", x: "Start with one module next to your current stack and keep the clients you already run." },
   { t: "Manifesto", u: "/manifesto", s: "Semola", x: "Manifesto. Why Semola is one package: no dependencies, fewer places that describe your data, source small enough to read." },
-  { t: "Changelog", u: "/changelog", s: "Semola", x: "Releases, versions, what changed, breaking changes, upgrade notes, RSS." },
+  { t: "Changelog", u: "/changelog", s: "Semola", x: "Releases, versions, new features, improvements and fixes, RSS." },
 ];
 
 export const GET: APIRoute = async () => {
@@ -45,17 +62,19 @@ export const GET: APIRoute = async () => {
     entries.push({ t: displayTitle(doc.data.title), u: url, s: `Docs · ${section}`, x: `${displayDescription(doc.data.description)} ${plain(doc.body ?? "").slice(0, 400)}` });
 
     const { headings } = await render(doc);
-    const parts = (doc.body ?? "").replace(/\r/g, "").split(/^#{2,3} .+$/m).slice(1);
-    headings
-      .filter((heading) => heading.depth === 2 || heading.depth === 3)
-      .forEach((heading, index) => {
-        entries.push({
-          t: heading.text,
-          u: `${url}#${heading.slug}`,
-          s: `${displayTitle(doc.data.title)} reference`,
-          x: plain(parts[index] ?? "").slice(0, 280),
-        });
+    const parts = sections(doc.body ?? "");
+    const sectionHeadings = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+    if (parts.length !== sectionHeadings.length) {
+      throw new Error(`search.json: docs/${doc.id}.md has ${parts.length} sections but ${sectionHeadings.length} headings`);
+    }
+    sectionHeadings.forEach((heading, index) => {
+      entries.push({
+        t: heading.text,
+        u: `${url}#${heading.slug}`,
+        s: `${displayTitle(doc.data.title)} reference`,
+        x: plain(parts[index] ?? "").slice(0, 280),
       });
+    });
   }
 
   return new Response(JSON.stringify(entries), { headers: { "Content-Type": "application/json" } });

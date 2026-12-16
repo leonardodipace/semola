@@ -8,9 +8,9 @@ import type { ShikiTransformer } from "shiki";
 const icon: Element = {
   type: "element",
   tagName: "svg",
-  properties: { width: 13, height: 13, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.35, strokeLinecap: "round", strokeLinejoin: "round", ariaHidden: "true" },
+  properties: { width: "13", height: "13", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.35", strokeLinecap: "round", strokeLinejoin: "round", ariaHidden: "true" },
   children: [
-    { type: "element", tagName: "rect", properties: { x: 5.5, y: 5.5, width: 8, height: 8, rx: 1.5 }, children: [] },
+    { type: "element", tagName: "rect", properties: { x: "5.5", y: "5.5", width: "8", height: "8", rx: "1.5" }, children: [] },
     { type: "element", tagName: "path", properties: { d: "M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" }, children: [] },
   ],
 };
@@ -18,7 +18,7 @@ const icon: Element = {
 const check: Element = {
   type: "element",
   tagName: "svg",
-  properties: { width: 13, height: 13, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.35, strokeLinecap: "round", strokeLinejoin: "round", ariaHidden: "true" },
+  properties: { width: "13", height: "13", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.35", strokeLinecap: "round", strokeLinejoin: "round", ariaHidden: "true" },
   children: [{ type: "element", tagName: "path", properties: { d: "m3 8.5 3 3 7-7" }, children: [] }],
 };
 

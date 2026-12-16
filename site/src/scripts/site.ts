@@ -219,17 +219,22 @@ let lastQuery = "";
 let noResultTimer: number | undefined;
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-const mark = (text: string, terms: string[]) => {
-  let html = escapeHtml(text);
-  for (const term of terms) {
-    if (!term) continue;
-    html = html.replace(new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"), "<mark>$1</mark>");
-  }
-  return html;
-};
-
-// Matches start at a word: "orm" finds "ORM reference", not "formatters".
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const mark = (text: string, terms: string[]) => {
+  const words = terms.filter(Boolean).sort((a, b) => b.length - a.length);
+  if (words.length === 0) return escapeHtml(text);
+  const pattern = new RegExp(words.map(escapeRegExp).join("|"), "gi");
+  let html = "";
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    html += `${escapeHtml(text.slice(last, start))}<mark>${escapeHtml(match[0])}</mark>`;
+    last = start + match[0].length;
+  }
+  return html + escapeHtml(text.slice(last));
+};
+// Matches start at a word: "orm" finds "ORM reference", not "formatters".
 const atWord = (haystack: string, term: string) => new RegExp(`(^|[^a-z0-9])${escapeRegExp(term)}`).test(haystack);
 
 const score = (entry: Entry, terms: string[]) => {
