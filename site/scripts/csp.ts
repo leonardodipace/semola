@@ -16,13 +16,20 @@ const URL_ATTRIBUTES = new Set(["href", "src", "action", "formaction", "xlink:hr
 
 const startTag = (element: string) => element.match(/^<[a-z][a-z0-9-]*(?:"[^"]*"|'[^']*'|[^>"'])*>/i)?.[0] ?? "";
 
-// An on* attribute or a javascript: URL: a hashed script-src blocks both.
+// A URL that runs code: javascript: and vbscript:, and data: unless it is an image
+// (the site inlines small PNGs, which an <img> displays and never runs).
+const isScriptUrl = (value: string) => {
+  if (value.startsWith("javascript:") || value.startsWith("vbscript:")) return true;
+  return value.startsWith("data:") && !value.startsWith("data:image/");
+};
+
+// An on* attribute or a URL that runs code: a hashed script-src blocks both.
 const blockedAttribute = (tag: string) => {
   for (const [, rawName, rawValue] of tag.matchAll(ATTRIBUTE)) {
     const name = (rawName ?? "").toLowerCase();
     if (name.startsWith("on")) return name;
     const value = (rawValue ?? "").replace(/^["']|["']$/g, "").trim().toLowerCase();
-    if (URL_ATTRIBUTES.has(name) && value.startsWith("javascript:")) return `${name}=javascript:`;
+    if (URL_ATTRIBUTES.has(name) && isScriptUrl(value)) return `${name}=${value.slice(0, value.indexOf(":") + 1)}`;
   }
   return null;
 };
