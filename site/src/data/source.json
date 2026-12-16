@@ -1,6 +1,6 @@
 {
   "measuredAt": "2026-12-16",
-  "method": "Non-blank, non-comment lines in src/lib/<module>, excluding tests and fixtures.",
+  "method": "Non-blank, non-comment lines in src/lib/<module> for each module the package exports, excluding tests and fixtures.",
   "total": 21743,
   "modules": [
     {

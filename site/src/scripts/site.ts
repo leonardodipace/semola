@@ -222,6 +222,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.key === "c") {
+    if (event.target instanceof Element && event.target.closest("button, a, summary")) return;
     const install = $("[data-install] [data-copy]");
     if (!install?.dataset.copy) return;
     void copy(install.dataset.copy);
@@ -417,6 +418,7 @@ const openSearch = async () => {
 for (const trigger of $$("[data-search-open]")) trigger.addEventListener("click", () => void openSearch());
 input?.addEventListener("input", render);
 input?.addEventListener("keydown", (event) => {
+  if (event.isComposing) return;
   if (event.key === "Escape") {
     // A search input clears itself on the first Escape; the dialog says Esc closes it.
     event.preventDefault();
