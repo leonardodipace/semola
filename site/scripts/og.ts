@@ -5,6 +5,13 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { join, relative } from "node:path";
 import satori from "satori";
 
+// Longer titles get a smaller size so they fit in two or three lines.
+const titleSize = (title: string) => {
+  if (title.length > 70) return 50;
+  if (title.length > 40) return 58;
+  return 68;
+};
+
 const root = join(import.meta.dir, "..");
 const dist = join(root, "dist");
 const font = (path: string) => readFileSync(join(root, "node_modules", path));
@@ -68,7 +75,7 @@ const card = (title: string, description: string, label: string) =>
       h("div", { display: "flex", flexDirection: "column", justifyContent: "center", gap: 20, flexGrow: 1, paddingBottom: 90 }, [
         h(
           "div",
-          { fontSize: title.length > 70 ? 50 : title.length > 40 ? 58 : 68, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.06, maxWidth: 1000 },
+          { fontSize: titleSize(title), fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.06, maxWidth: 1000 },
           title,
         ),
         description

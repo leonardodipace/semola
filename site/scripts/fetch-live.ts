@@ -1,7 +1,8 @@
 // Pulls live facts at build time: GitHub stars, latest npm version, release
-// history. In CI it fails the build if any source is unreachable; locally it
-// keeps the committed src/data/live.json instead, so a build works offline or
-// without a GitHub token (60 requests an hour). Warns when
+// history. On pushes and the daily run it fails the build if any source is
+// unreachable; locally and on pull requests it keeps the committed
+// src/data/live.json instead, so a build works offline or without a GitHub
+// token (60 requests an hour). Warns when
 // the installed semola is not the latest release, so the samples get bumped
 // and checked against what `bun add semola` installs. Set
 // REQUIRE_LATEST_SEMOLA=1 to make that a failure.
@@ -12,7 +13,8 @@ const root = join(import.meta.dir, "..");
 const REPO = "leonardodipace/semola";
 const liveFile = join(root, "src/data/live.json");
 const fail = (message: string): never => {
-  if (!process.env.CI && existsSync(liveFile)) {
+  const fallback = !process.env.CI || process.env.GITHUB_EVENT_NAME === "pull_request";
+  if (fallback && existsSync(liveFile)) {
     console.warn(`fetch-live: ${message}. Keeping the committed src/data/live.json (CI fails here instead).`);
     process.exit(0);
   }
@@ -58,7 +60,7 @@ if (releases.length === 0) fail("no GitHub releases found");
 
 // Release notes are GitHub's generated "What's Changed" lists. Keep entries a
 // user of the package cares about; drop the repo's own tooling and website.
-const INTERNAL = [/apps\/docs/i, /\bskills?\b/i, /github workflow/i, /code-review/i, /docs (homepage|landing)/i, /marketing website/i, /switch (to )?(static )?search/i, /composition ui/i, /deploy via/i, /seo metadata/i, /^docs?[:(]/i, /^chore/i, /^merge pull request/i, /readme/i, /claude\.md/i, /^(fix )?pipeline$/i, /fumadocs/i, /documentation website/i, /\bci\b/i, /test coverage/i, /biome/i, /code scanning/i, /^bump next/i, /^add logo$/i, /automated (npm publishing|releases)/i, /switch actions/i, /^upgrade to bun/i, /actions to v\d/i, /beta releases/i, /typescript v\d/i, /internal modules/i, /tests after bun/i];
+const INTERNAL = [/apps\/docs/i, /^add skills$/i, /\bbuild skill\b/i, /github workflow/i, /code-review/i, /docs (homepage|landing)/i, /marketing website/i, /switch (to )?(static )?search/i, /composition ui/i, /deploy via/i, /seo metadata/i, /^docs?[:(]/i, /^chore/i, /^merge pull request/i, /^(improve|update|split) readme\b/i, /claude\.md/i, /^(fix )?pipeline$/i, /fumadocs/i, /documentation website/i, /^add ci workflow\b/i, /^add .*\btest coverage\b/i, /^(add|enforce|configure|update|upgrade)\b.*\bbiome\b/i, /code scanning/i, /^bump next/i, /^add logo$/i, /automated (npm publishing|releases)/i, /switch actions/i, /^upgrade to bun/i, /actions to v\d/i, /beta releases/i, /^switch to typescript v\d/i, /\bin internal modules$/i, /tests after bun/i];
 
 const MODULES = ["api", "queue", "pubsub", "cron", "workflow", "redis", "orm", "cache", "policy", "i18n", "schema", "errors", "logging", "otel", "prompts", "cli", "extra"];
 
@@ -90,7 +92,7 @@ const moduleOf = (title: string) => {
 
 const kindOf = (title: string) => {
   if (/^fix\b|^fix\(|^fix:|\bfix(es|ed)?\b(?!-)/i.test(title)) return "fixed";
-  if (/^feat|^add\b|^introduce|^support\b|\bnew\b/i.test(title)) return "added";
+  if (/^feat|^add\b|^introduce|^support\b|^new\b/i.test(title)) return "added";
   return "changed";
 };
 

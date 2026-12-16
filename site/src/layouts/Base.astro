@@ -104,7 +104,7 @@ const structured: Record<string, unknown>[] = [
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
 
-    <script type="application/ld+json" set:html={JSON.stringify(structured)} />
+    <script type="application/ld+json" set:html={JSON.stringify(structured).replace(/</g, "\\u003c")} />
 
     <script is:inline define:vars={{ domain: SITE.plausibleDomain }}>
       if (location.hostname === domain) {

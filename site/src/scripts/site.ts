@@ -35,9 +35,25 @@ if (pageEvent === "404") {
   track(pageEvent);
 }
 
+// Storage access can throw (blocked storage, sandboxed iframes, some private
+// modes). Reads then return null and writes are skipped.
+const readStorage = (storage: Storage, key: string) => {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const writeStorage = (storage: Storage, key: string, value: string) => {
+  try {
+    storage.setItem(key, value);
+  } catch {}
+};
+
 if (location.pathname.startsWith("/docs") && !location.pathname.startsWith("/docs/getting-started")) {
-  if (!sessionStorage.getItem("docs-entered")) {
-    sessionStorage.setItem("docs-entered", "1");
+  if (!readStorage(sessionStorage, "docs-entered")) {
+    writeStorage(sessionStorage, "docs-entered", "1");
     track("Docs Entered", { page: location.pathname });
   }
 }
@@ -85,12 +101,12 @@ for (const button of $$("[data-theme-toggle]")) {
   button.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("theme", next);
+    writeStorage(localStorage, "theme", next);
     syncThemeLabels();
   });
 }
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", (event) => {
-  if (localStorage.getItem("theme")) return;
+  if (readStorage(localStorage, "theme")) return;
   document.documentElement.dataset.theme = event.matches ? "light" : "dark";
   syncThemeLabels();
 });
@@ -161,12 +177,12 @@ const applyPackageManager = (pm: string) => {
     if (copyButton) copyButton.dataset.copy = command;
   }
 };
-const savedPm = localStorage.getItem("pm");
+const savedPm = readStorage(localStorage, "pm");
 if (savedPm) applyPackageManager(savedPm);
 document.addEventListener("click", (event) => {
   const option = (event.target as Element).closest<HTMLElement>("[data-pm]");
   if (!option?.dataset.pm) return;
-  localStorage.setItem("pm", option.dataset.pm);
+  writeStorage(localStorage, "pm", option.dataset.pm);
   applyPackageManager(option.dataset.pm);
 });
 
@@ -262,7 +278,9 @@ const score = (entry: Entry, terms: string[]) => {
   }
   // Pages and modules before the reference, the reference before its sections.
   const kind = kindOf(entry.u);
-  return total + (kind === "page" || kind === "module" ? 4 : kind === "doc" ? 2 : 0);
+  if (kind === "page" || kind === "module") return total + 4;
+  if (kind === "doc") return total + 2;
+  return total;
 };
 
 const KINDS = {
@@ -353,7 +371,7 @@ results?.addEventListener("pointermove", (event) => {
   if (index >= 0 && index !== selected) move(index - selected, false);
 });
 
-async function openSearch() {
+const openSearch = async () => {
   if (!search || search.open) return;
   menu?.close();
   search.showModal();
@@ -372,7 +390,7 @@ async function openSearch() {
     }
   }
   render();
-}
+};
 
 for (const trigger of $$("[data-search-open]")) trigger.addEventListener("click", () => void openSearch());
 input?.addEventListener("input", render);
