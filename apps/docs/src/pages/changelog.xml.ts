@@ -8,6 +8,7 @@ const escape = (text: string) =>
 
 export const GET: APIRoute = () => {
   const items = live.changelog
+    .filter((release) => release.entries.length > 0)
     .map((release) => {
       const list = groupEntries(release.entries)
         .map((group) => {

@@ -108,14 +108,17 @@ export const serve = (port = 4321) =>
     port,
     async fetch(request) {
       const url = new URL(request.url);
-      if (url.pathname.endsWith(".html") && url.pathname !== "/404.html") {
+      if (url.pathname === "/404.html") return respond(request, join(dist, "404.html"), 404);
+      if (url.pathname.endsWith(".html")) {
         // Collapse leading slashes so //host/x.html cannot redirect to another host.
         const path = `/${url.pathname.replace(/^\/+/, "").replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "")}`;
         return Response.redirect(new URL(path + url.search, url.origin).href, 307);
       }
       // auto-trailing-slash: a page that is a file (docs.html) lives at /docs, so /docs/ redirects there.
       const bare = url.pathname.replace(/\/+$/, "");
-      if (bare && bare !== url.pathname && !bare.startsWith("//") && existsSync(join(dist, `${decode(bare)?.slice(1)}.html`))) {
+      const decodedBare = decode(bare);
+      if (decodedBare === null) return respond(request, join(dist, "404.html"), 404);
+      if (bare && bare !== url.pathname && !bare.startsWith("//") && existsSync(join(dist, `${decodedBare.slice(1)}.html`))) {
         return Response.redirect(new URL(bare + url.search, url.origin).href, 307);
       }
       const redirect = redirectFor(url.pathname);

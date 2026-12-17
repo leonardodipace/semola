@@ -31,6 +31,7 @@ const blocks: [RegExp, string][] = [
 for (const [pattern, name] of blocks) {
   const start = lines.findIndex((line) => pattern.test(line));
   const end = lines.findIndex((line, index) => index > start && line === "});");
+  if (start === -1 || end === -1) throw new Error(`Toolkit: no ${pattern} block ending in "});" in examples/home/toolkit.ts`);
   for (let index = start; index <= end; index++) tags[index]!.add(name);
 }
 const calls: [RegExp, string][] = [

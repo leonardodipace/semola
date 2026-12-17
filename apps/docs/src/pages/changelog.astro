@@ -6,7 +6,8 @@ import Base from "../layouts/Base.astro";
 import { ENTRY_TYPES, entryHtml, groupEntries } from "../lib/changelog";
 import { formatDate, SITE } from "../lib/site";
 
-const releases = live.changelog.map((release) => ({ ...release, groups: groupEntries(release.entries) }));
+// A release made only of internal or dependency changes has nothing to show.
+const releases = live.changelog.filter((release) => release.entries.length > 0).map((release) => ({ ...release, groups: groupEntries(release.entries) }));
 const entries = live.changelog.flatMap((release) => release.entries);
 const modules = [...new Set(entries.flatMap((entry) => {
   if (!entry.module) return [];

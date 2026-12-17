@@ -13,6 +13,14 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "..");
 const REPO = "leonardodipace/semola";
 const liveFile = join(root, "src/data/live.json");
+const checkInstalled = (latest: string) => {
+  const installed = JSON.parse(readFileSync(join(root, "node_modules/semola/package.json"), "utf8")).version;
+  if (installed === latest) return;
+  const message = `installed semola ${installed} but npm latest is ${latest}. Run \`bun add semola@${latest}\` and fix any sample that breaks.`;
+  if (process.env.REQUIRE_LATEST_SEMOLA) fatal(message);
+  // On GitHub Actions this shows as a warning annotation on the run.
+  console.warn(process.env.GITHUB_ACTIONS ? `::warning title=semola is behind npm::${message}` : `fetch-live: ${message}`);
+};
 const fail = (message: string): never => {
   // Only GitHub Actions builds of main fail here: they have a token, and the daily run
   // there is what keeps live data fresh. Local builds, pull requests and Cloudflare
@@ -24,6 +32,8 @@ const fail = (message: string): never => {
     // On a pull request run, also annotate the run so the stale data is visible on the PR.
     if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Stale live data::${warning}`);
     else console.warn(warning);
+    // The version check still runs, against the last npm version the committed file saw.
+    checkInstalled(JSON.parse(readFileSync(liveFile, "utf8")).npm.latest);
     process.exit(0);
   }
   return fatal(message);
@@ -52,20 +62,14 @@ const getJson = async (url: string, headers: Record<string, string> = {}) => {
 const repo = await getJson(`https://api.github.com/repos/${REPO}`, githubHeaders);
 const npm = await getJson("https://registry.npmjs.org/semola");
 const releases: Array<Record<string, unknown>> = [];
-for (let page = 1; page < 10; page++) {
+for (let page = 1; ; page++) {
   const batch = await getJson(`https://api.github.com/repos/${REPO}/releases?per_page=100&page=${page}`, githubHeaders);
   releases.push(...batch);
   if (batch.length < 100) break;
 }
 
 const latest: string = npm["dist-tags"].latest;
-const installed = JSON.parse(readFileSync(join(root, "node_modules/semola/package.json"), "utf8")).version;
-if (installed !== latest) {
-  const message = `installed semola ${installed} but npm latest is ${latest}. Run \`bun add semola@${latest}\` and fix any sample that breaks.`;
-  if (process.env.REQUIRE_LATEST_SEMOLA) fatal(message);
-  // On GitHub Actions this shows as a warning annotation on the run.
-  console.warn(process.env.GITHUB_ACTIONS ? `::warning title=semola is behind npm::${message}` : `fetch-live: ${message}`);
-}
+checkInstalled(latest);
 if (typeof repo.stargazers_count !== "number") fatal("GitHub response has no stargazers_count");
 if (releases.length === 0) fatal("no GitHub releases found");
 
