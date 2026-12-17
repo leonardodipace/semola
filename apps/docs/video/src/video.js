@@ -1059,7 +1059,7 @@ window.videoReady = new Promise((resolve) => (resolveReady = resolve));
     const root = $("#s-toolkit");
     const cam = $("#toolkit-cam");
     // A selection of modules, not the full list: the last tile says "and more".
-    // Glyphs are copied from site/src/components/ModuleGlyph.astro.
+    // Glyphs are copied from apps/docs/src/components/ModuleGlyph.astro.
     const MODULES = [
       ["api", '<circle cx="5" cy="12" r="2"/><path d="M7 12h3m0 0c2.5 0 2.5-6 5-6h2.5M10 12h7.5M10 12c2.5 0 2.5 6 5 6h2.5"/><circle cx="19.75" cy="6" r="1.25"/><circle cx="19.75" cy="12" r="1.25"/><circle cx="19.75" cy="18" r="1.25"/>'],
       ["queue", '<rect x="2.75" y="8.25" width="5" height="7.5" rx="1.25"/><rect x="9.5" y="8.25" width="5" height="7.5" rx="1.25"/><path d="M17 12h4.25M19 9.75 21.25 12 19 14.25"/>'],

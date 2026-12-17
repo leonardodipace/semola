@@ -1,11 +1,12 @@
 // Clean production build of one site, timed, plus output size and dependency counts.
-// Usage: bun qa/benchmark/build.ts old|new   (from site/). Appends to qa/benchmark/raw/build.json.
+// Usage: bun qa/benchmark/build.ts old|new   (from the site folder). Appends to qa/benchmark/raw/build.json.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const site = join(import.meta.dir, "..", "..");
 const repo = join(site, "..");
 const docs = join(repo, "apps", "docs");
+// Written when the old Next.js site lived in apps/docs and this one in site/ (see run.ts).
 const rawDir = join(import.meta.dir, "raw");
 const which = process.argv[2];
 

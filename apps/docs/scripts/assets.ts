@@ -34,7 +34,7 @@ const INK = "#0e0e0d"; // oklch(0.155 0.004 85), the dark theme background
 
 // The logo is the project's own: logo.png at the repository root, also used by
 // the README. Every size the site needs is rendered from that one file.
-const logoPath = join(root, "..", "logo.png");
+const logoPath = join(root, "..", "..", "logo.png");
 const logo = readFileSync(logoPath);
 const logoHref = `data:image/png;base64,${logo.toString("base64")}`;
 

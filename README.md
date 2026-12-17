@@ -359,7 +359,7 @@ _Higher is better for req/sec, lower is better for latency._
 
 Full docs: **[https://semo.la](https://semo.la)** · Getting started: **[https://semo.la/docs/getting-started](https://semo.la/docs/getting-started)**
 
-Run locally: `bun run site:dev` (http://localhost:4321). The site lives in `site/`.
+Run locally: `bun run docs:dev` (http://localhost:4321). The site lives in `apps/docs/`.
 
 - [API Framework](https://semo.la/docs/api) - Type-safe REST API framework with OpenAPI
 - [Queue](https://semo.la/docs/queue) - Redis-backed job queue with timeouts & concurrency
@@ -387,8 +387,8 @@ Run locally: `bun run site:dev` (http://localhost:4321). The site lives in `site
 # Install dependencies
 bun install
 
-# Run the website (installs its dependencies in site/ first)
-bun run site:dev
+# Run the website (installs its dependencies in apps/docs/ first)
+bun run docs:dev
 
 # Run tests
 bun test

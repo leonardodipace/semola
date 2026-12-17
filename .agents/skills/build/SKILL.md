@@ -69,7 +69,7 @@ Never use Opus for scouting, greps, or running commands. Never use haiku for rev
 Read-only. For this task, find in the repo:
 1. The closest existing precedent in `src/lib/` (path + why it is the closest).
 2. The test files covering the touched code, and the closest existing test case to copy.
-3. Every caller of anything that will change, including docs examples and the website (`site/`).
+3. Every caller of anything that will change, including docs examples and the website (`apps/docs/`).
 4. Existing helpers, error classes, types, or stdlib APIs the task should reuse, and the related `docs/<module>.md`.
 Return a table: path:line | what it is | why relevant. Max 15 rows. No suggestions.
 ```

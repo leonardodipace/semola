@@ -1,6 +1,6 @@
 // Writes src/data.js: the code the video types out, highlighted with the
 // site's Shiki theme. It reads only compiled, tested examples in
-// site/examples/. Nothing comes from site/src/data/*.json, so rebuilding the
+// apps/docs/examples/. Nothing comes from apps/docs/src/data/*.json, so rebuilding the
 // site's measurements (counts, sizes, versions, transcripts) cannot change
 // the video. All other copy is fixed in src/index.html and src/video.js and
 // limited to claims that hold by design (one package, zero runtime

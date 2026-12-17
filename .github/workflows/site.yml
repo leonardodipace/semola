@@ -3,9 +3,9 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/**", "logo.png", ".github/workflows/site.yml"]
+    paths: ["apps/docs/**", "docs/**", "logo.png", ".github/workflows/site.yml"]
   pull_request:
-    paths: ["site/**", "docs/**", "logo.png", ".github/workflows/site.yml"]
+    paths: ["apps/docs/**", "docs/**", "logo.png", ".github/workflows/site.yml"]
   schedule:
     # Rebuild daily so stars, the latest version and the changelog stay current.
     - cron: "17 6 * * *"
@@ -16,7 +16,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: site
+    working-directory: apps/docs
 
 jobs:
   samples:
@@ -108,7 +108,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: site
-          path: site/dist
+          path: apps/docs/dist
 
       # Cloudflare Workers Builds deploys every push to main. This step only
       # redeploys the daily rebuild (and manual runs), which it cannot schedule.

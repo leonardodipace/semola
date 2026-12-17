@@ -31,7 +31,7 @@ const fonts = [
 // sRGB equivalents of the dark theme tokens (satori does not parse OKLCH).
 const color = { bg: "#0b0c0e", line: "#24262a", text: "#f4f5f7", text2: "#9a9ea6", text3: "#7c8087", accent: "#f4f5f7" };
 // The project logo (logo.png at the repository root).
-const logo = `data:image/png;base64,${readFileSync(join(root, "..", "logo.png")).toString("base64")}`;
+const logo = `data:image/png;base64,${readFileSync(join(root, "..", "..", "logo.png")).toString("base64")}`;
 
 const decode = (text: string) =>
   text.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");

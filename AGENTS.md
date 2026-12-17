@@ -51,7 +51,7 @@ Modules live in `src/lib/<name>/` and export via `semola/<name>`. Discover the c
 
 ## Code Style
 
-These rules cover the library (`src/`), which Biome lints. The website (`site/`) is outside Biome: its pages, components and build scripts keep the type rules (no `any`, no type predicates) but use ternaries where Astro templates and short expressions read better. The one-off tools in `site/qa/benchmark/` and `site/video/` read untyped browser and JSON data and are exempt.
+These rules cover the library (`src/`), which Biome lints. The website (`apps/docs/`) is outside Biome: its pages, components and build scripts keep the type rules (no `any`, no type predicates) but use ternaries where Astro templates and short expressions read better. The one-off tools in `apps/docs/qa/benchmark/` and `apps/docs/video/` read untyped browser and JSON data and are exempt.
 
 ### Clarity over compression
 
@@ -179,11 +179,11 @@ bun pm version prerelease --preid beta  # later betas (npm tag beta)
 ## Documentation
 
 - New modules need a doc at `docs/<module>.md` (match existing module docs in `/docs`).
-- Each doc page needs YAML frontmatter with `title` and `description` for the website (`site/`), which renders them at `/docs/<name>` and lists them in the order of `docs/meta.json`.
+- Each doc page needs YAML frontmatter with `title` and `description` for the website (`apps/docs/`), which renders them at `/docs/<name>` and lists them in the order of `docs/meta.json`.
 - Update `docs/meta.json` sidebar order (and section separators) when adding a page.
 - Update existing docs when public API, behavior, or usage changes.
 - Skip docs only for internal refactors with no user-facing change.
-- Website: `bun run site:dev`, source in `site/` (not part of the published package).
+- Website: `bun run docs:dev`, source in `apps/docs/` (not part of the published package).
 - Write what the API does today. Do not use roadmap voice ("in v1", "no X yet", "coming soon", "for now"). Protocol path segments like OTLP `/v1/traces` are fine when they are real URLs.
 
 ## Boundaries

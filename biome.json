@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!!**/dist", "!!**/site"]
+    "includes": ["**", "!!**/dist", "!!**/apps/docs"]
   },
   "formatter": {
     "enabled": true,

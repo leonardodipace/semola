@@ -1,4 +1,4 @@
-/* The site's own fonts (subset by site/scripts/assets.ts). */
+/* The site's own fonts (subset by apps/docs/scripts/assets.ts). */
 @font-face {
   font-family: "Inter";
   src: url("../../src/fonts/inter.woff2") format("woff2");
@@ -15,7 +15,7 @@
   font-display: block;
 }
 
-/* Dark-theme tokens from site/src/styles/tokens.css. */
+/* Dark-theme tokens from apps/docs/src/styles/tokens.css. */
 :root {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;

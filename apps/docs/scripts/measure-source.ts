@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
-const lib = join(root, "..", "src", "lib");
+const lib = join(root, "..", "..", "src", "lib");
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {

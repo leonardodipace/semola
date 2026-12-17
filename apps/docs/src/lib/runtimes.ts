@@ -1,5 +1,5 @@
 // What each module talks to instead of a runtime. RuntimeMatrix renders it on home.
-// Every entry is documented in ../docs (api.md, orm.md, redis.md).
+// Every entry is documented in ../../docs (api.md, orm.md, redis.md).
 export type RuntimeInterface = {
   title: string;
   modules: string[];

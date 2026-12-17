@@ -1,5 +1,5 @@
 // Renders the launch video: builds src/data.js from the repository, serves
-// site/ locally, screenshots every frame with Playwright at 60 fps, encodes
+// apps/docs/ locally, screenshots every frame with Playwright at 60 fps, encodes
 // with ffmpeg (Docker, or the repo's ffmpeg-static if Docker is down), then writes the poster frames and contact sheets.
 //
 //   bun video/render.ts                      both formats, full render
@@ -35,7 +35,7 @@ const workers = Number(option("workers") ?? 6);
 
 await $`bun ${join(VIDEO, "build-data.ts")}`;
 
-// Static server for site/, so the page can load the site's fonts and logo.
+// Static server for apps/docs/, so the page can load the site's fonts and logo.
 const server = Bun.serve({
   port: 0,
   async fetch(request) {

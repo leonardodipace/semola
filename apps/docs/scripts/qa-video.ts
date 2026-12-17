@@ -188,7 +188,7 @@ const builtPages = (dir: string): string[] =>
 
 // ------------------------------------------------------------------ the walkthrough
 await card(
-  `<img src="data:image/png;base64,${readFileSync(join(root, "..", "logo.png")).toString("base64")}" alt=""><br>semo.la, end to end`,
+  `<img src="data:image/png;base64,${readFileSync(join(root, "..", "..", "logo.png")).toString("base64")}" alt=""><br>semo.la, end to end`,
   `QA walkthrough of the production build · ${new Date().toISOString().slice(0, 10)}`,
   3200,
 );

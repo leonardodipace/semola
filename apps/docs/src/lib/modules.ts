@@ -3,7 +3,7 @@
 // sections, the rest render their examples from here.
 //
 // Copy rules: highlights stay under about 25 words, every claim matches
-// ../docs/<name>.md, and examples are regions of tested files in examples/.
+// ../../docs/<name>.md, and examples are regions of tested files in examples/.
 
 import { MODULES } from "./site";
 

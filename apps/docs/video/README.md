@@ -16,7 +16,7 @@ The video makes no claim that a release can change: no module count, package cou
 
 ## Re-render
 
-From `site/`:
+From `apps/docs/`:
 
 ```sh
 bun run video:x                            # both formats: frames, MP4s, posters, contact sheets
@@ -27,7 +27,7 @@ bun video/render.ts --skip-frames          # re-encode the frames already in vid
 
 ffmpeg runs in Docker (`linuxserver/ffmpeg`). If the Docker daemon is not running, or you pass `--local-ffmpeg`, it uses the `ffmpeg-static` binary that is already a site devDependency, so nothing is installed natively. It also needs the Playwright Chromium the site already uses. A full render takes about 20 minutes, most of it Chromium painting blur filters in software. Frames go to `video/.frames/` (gitignored; delete it afterwards, it is about 3 GB). The encoder starts at CRF 18 and steps up until the file is under 15 MB.
 
-To scrub by hand, serve `site/` with any static server and open `/video/src/index.html?w=1920&h=1080&t=14.1`. Use `w=1080&h=1350` for the 4:5 cut. In the console, `seek(seconds)` moves the clock.
+To scrub by hand, serve `apps/docs/` with any static server and open `/video/src/index.html?w=1920&h=1080&t=14.1`. Use `w=1080&h=1350` for the 4:5 cut. In the console, `seek(seconds)` moves the clock.
 
 ### How it is built
 
