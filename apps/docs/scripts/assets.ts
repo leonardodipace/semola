@@ -1,17 +1,14 @@
 // Generates static brand assets: subset fonts into src/fonts/ (Vite hashes
-// them), logo sizes, favicons, touch icons,
-// the web manifest, and the logo files in design/logo/.
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// them), logo sizes, favicons, touch icons and the web manifest.
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 import subsetFont from "subset-font";
 
 const root = join(import.meta.dir, "..");
 const pub = join(root, "public");
-const logoDir = join(root, "design/logo");
 const fontDir = join(root, "src/fonts");
 mkdirSync(fontDir, { recursive: true });
-mkdirSync(logoDir, { recursive: true });
 
 // Printable ASCII, Latin-1 letters for names, and the typographic marks the
 // copy uses. Variation axes (weight, optical size) are kept.
@@ -108,8 +105,4 @@ writeFileSync(
 `,
 );
 
-// design/logo: the source file and the derived app icon, for reference.
-for (const name of readdirSync(logoDir)) rmSync(join(logoDir, name));
-writeFileSync(join(logoDir, "logo.png"), logo);
-writeFileSync(join(logoDir, "app-icon-512.png"), png(tileSvg(512, 0.66), 512));
 console.log("assets: ok");

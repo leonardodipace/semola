@@ -82,4 +82,4 @@ scripts          build, measurement, OG, assets, QA
 public           _headers, _redirects, icons, manifest
 ```
 
-Brand assets come from `logo.png` at the repository root via `bun run assets`. Design decisions are in [DECISIONS.md](DECISIONS.md); deploy steps in [LAUNCH.md](LAUNCH.md).
+Brand assets come from `logo.png` at the repository root via `bun run assets`. Deploy steps are in [LAUNCH.md](LAUNCH.md).
