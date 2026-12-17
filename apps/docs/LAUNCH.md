@@ -11,7 +11,7 @@ Everything here needs credentials or decisions only the owner has. The site buil
 
 ### Library changes the review asked for (optional, not blockers)
 
-The engineer critiques (`qa/critiques/engineer-iter1.md` and `engineer-iter2.md`) found these in the library itself. The site now states each one as a limit, so none blocks launch. Fixing one means updating or removing its card.
+Engineering reviews of the site found these in the library itself. The site now states each one as a limit, so none blocks launch. Fixing one means updating or removing its card.
 
 - `semola/api` sends undeclared keys when a row was already narrowed to the response type, because output is checked but not stripped. Stripping by default would make the home page's type-safety claim true at runtime too.
 - A response that fails its own schema is a 400. A 500 with the detail logged would keep server bugs out of client-error metrics.
@@ -25,10 +25,6 @@ The engineer critiques (`qa/critiques/engineer-iter1.md` and `engineer-iter2.md`
 - Let `ApiClient` take the route types alone, through `import type` plus a path map or the OpenAPI document. Today it imports the server module, so it cannot go into a browser bundle.
 - Parse `date()` fields in client responses, or type them as `string`.
 - Make `getOpenApiSpec()` skip, or name, the route whose schema cannot be converted, instead of throwing for the whole document.
-- Fix the docs line in `docs/workflow.md` that still says "N Bun processes".
-
-Added after `engineer-iter3.md`:
-
 - **Back off after a capacity rejection in the workflow poll loop.** When every slot is taken and more runs are due, each free poller claims a run, finds no slot and claims the next with no pause. The review measured about 13,000 Redis commands a second from one process, against about 60 when idle. Waiting `pollInterval` after a rejection, or checking capacity before taking the lease, fixes it. The site states this as a limit without a number, because the figure comes from the review's probe, not from the build.
 - **Add a poll-error hook (`onPollError`) to queue and workflow workers, or log the first failure and each recovery.** With a wrong `REDIS_URL`, workers retry silently and nothing is logged.
 - **Pass `development: false` (or an `error` handler) to `Bun.serve` in `serve()`.** Without `NODE_ENV=production`, an uncaught error returns Bun's HTML page with the message and stack. Node returns a plain 500.
@@ -38,9 +34,6 @@ Added after `engineer-iter3.md`:
 - Make `semola/i18n` usable per request: a `translate(locale, key, params)` overload, or a cheap `forLocale()` view.
 - Document `concurrency: 0` as producer-only for queue and workflow (it works today, per the review's probe).
 - Publish any load number for queue and workflow. Until then the home page says there are none.
-
-Added after `engineer-iter4.md`:
-
 - **Warn when a SQLite migration rebuilds a table.** A change to a column's type, nullability or default emits `CREATE TABLE …__semola_tmp` from the ORM's snapshot, which silently drops hand-written `ON DELETE` clauses and expression indexes. Write a `-- warning: recreates table X from the schema` line into `up.sql`, and support `onDelete`/`onUpdate` in `references()`.
 - Library docs the site renders under /docs (change in `docs/*.md`):
   - `docs/workflow.md:6` says "crashed or stalled runs" are picked up after `lockTTL`. A step hung on an await keeps its heartbeat, so it is never picked up. Suggested: "crashed runs, or runs that block the event loop past their lease".
@@ -49,22 +42,14 @@ Added after `engineer-iter4.md`:
   - `docs/api.md:413,420` "deploy it as a Worker": handlers cannot see `env` or `ctx`.
   - `docs/workflow.md:494` (the `stop()` section) has no upgrade guidance. Suggested: "To upgrade Semola with runs in flight, register the workflow under a new name in the upgraded deploy and keep the old name registered only in a worker pinned to the old version. Any process that registers a name, on any version, can claim its runs."
 
-Added after `engineer-iter5.md`:
-
 - Let a migration opt out of its transaction (for example a `-- semola:no-transaction` first line), so `CREATE INDEX CONCURRENTLY` can live in `up.sql`, and say in `docs/orm.md` that migrations are transactional. The ORM page now tells readers to run it outside the runner.
 - Validate and document `concurrency: 0` for producer-only processes, then add "Pass `concurrency: 0` in processes that only enqueue or start runs" to /modules/queue, /modules/workflow and the `trial.ts` sample.
-
-Added after `engineer-iter7.md`:
-
 - Give `workflow.stop()` a deadline, for example `stop({ timeoutMs })`, that gives up and leaves the lease to expire. Today a step that ignores its signal, or a slow compensation, blocks shutdown until the platform kills the process. The step timeout above would cover most of this.
 - Queue `stop()` also waits for `onSuccess`, `onRetry` and `onError` hooks, so shutdown can take longer than `timeout`. Say so in `docs/queue.md` next to the `stop()` fixes above.
-
-Added after `engineer-iter10.md`:
-
 - A SQLite rebuild fails when a view reads the table (`error in view …: no such table`), because SQLite re-checks views at the rename. The migration rolls back, so nothing is lost. The rebuild could save the table's views (`SELECT sql FROM sqlite_master WHERE type = 'view'`), drop them first and re-create them after, or at least write a warning line. The ORM page tells readers to drop views by hand meanwhile.
 - `dbDefault(null)` on a NOT NULL column (only reachable through a cast) emits `ADD COLUMN … NOT NULL DEFAULT NULL`, which SQLite rejects. `diff.ts` could treat a `NULL` default on a NOT NULL column like no default.
-- `splitStatements` (`migrations/sql.ts:437`) splits inside `CREATE TRIGGER … BEGIN … END` (SQLite) and `BEGIN ATOMIC … END` (Postgres), so neither can be written in a migration. Track `BEGIN`/`END` depth after `CREATE TRIGGER` or `BEGIN ATOMIC`. A trigger on another table that mentions the rebuilt table also makes a SQLite rebuild fail, like a view, and `down.sql` rebuilds the same way. Any rebuild warning belongs in both files. (Added after `engineer-iter11.md`.)
-- Added after `engineer-iter12.md`: a `migrations create --empty` command, so hand-written SQL gets a migration of its own. The SQLite rebuild could drop and re-create the views and triggers that refer to the table itself, with `IF EXISTS`. `docs/orm.md` should say that a generated migration may be edited before it is applied. Until then, the ORM page tells readers to drop them by hand and re-create triggers after every migrate or rollback.
+- `splitStatements` (`migrations/sql.ts:437`) splits inside `CREATE TRIGGER … BEGIN … END` (SQLite) and `BEGIN ATOMIC … END` (Postgres), so neither can be written in a migration. Track `BEGIN`/`END` depth after `CREATE TRIGGER` or `BEGIN ATOMIC`. A trigger on another table that mentions the rebuilt table also makes a SQLite rebuild fail, like a view, and `down.sql` rebuilds the same way. Any rebuild warning belongs in both files.
+- Add a `migrations create --empty` command, so hand-written SQL gets a migration of its own. The SQLite rebuild could drop and re-create the views and triggers that refer to the table itself, with `IF EXISTS`. `docs/orm.md` should say that a generated migration may be edited before it is applied. Until then, the ORM page tells readers to drop them by hand and re-create triggers after every migrate or rollback.
 - Generated `up.sql` never writes `CREATE INDEX IF NOT EXISTS`, so an index built beforehand with `CONCURRENTLY` makes the next migration fail. The no-transaction opt-out above would remove the need for the workaround the ORM page gives.
 
 ## 2. Cloudflare

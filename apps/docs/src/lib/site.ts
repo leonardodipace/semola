@@ -12,7 +12,6 @@ export const SITE = {
   // The repository has no LICENSE file; package.json declares MIT, so link that.
   license: `${live.repo.url}/blob/main/package.json`,
   docsSource: `${live.repo.url}/blob/main/docs`,
-  siteSource: `${live.repo.url}/tree/main/site`,
   version: live.npm.latest,
   stars: live.repo.stars,
   plausibleDomain: "semo.la",
