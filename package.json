@@ -204,9 +204,6 @@
     "docs:dev": "cd apps/docs && bun install && bun run dev",
     "docs:build": "cd apps/docs && bun install && bun run build",
     "docs:preview": "cd apps/docs && bun run preview",
-    "docs:cf-build": "cd apps/docs && bun install --frozen-lockfile && bun run build",
-    "docs:cf-deploy": "cd apps/docs && bunx wrangler@4.174.0 deploy",
-    "docs:cf-preview": "cd apps/docs && bunx wrangler@4.174.0 preview",
     "prepublishOnly": "bun run build"
   },
   "keywords": [

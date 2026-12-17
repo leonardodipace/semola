@@ -6,7 +6,7 @@ Everything here needs credentials or decisions only the owner has. The site buil
 
 - [ ] **Add a LICENSE file to the repository.** `package.json` says MIT and the site says MIT, but there is no LICENSE file, so GitHub shows "No license". The footer links to the MIT text until then.
 - [x] **Retire `apps/docs`.** Removed in the same change that added this site. Old Markdown and sitemap URLs redirect (see `public/_redirects`).
-- [x] **Workers Builds.** The `semola` Worker builds from GitHub with the same settings as the old docs: path `/`, build command `bun run docs:cf-build`, deploy command `bun run docs:cf-deploy`, preview command `bun run docs:cf-preview`. Those root scripts now build and deploy `apps/docs`. Build variables `BUN_VERSION=1.4.5` and `NODE_VERSION=22.18.0` match CI. A `GITHUB_TOKEN` build variable (read-only, public repositories) keeps the build clear of GitHub's anonymous rate limit.
+- [x] **Workers Builds.** The `semola` Worker builds from GitHub with path `/apps/docs`, build command `bun run build`, and Cloudflare's default `npx wrangler deploy` and `npx wrangler preview`. Cloudflare installs dependencies from `apps/docs/bun.lock` before the build. The build variable `BUN_VERSION=1.4.5` matches CI. A `GITHUB_TOKEN` build variable (read-only, public repositories) keeps the build clear of GitHub's anonymous rate limit.
 - [ ] Merge `apps/docs` and `.github/workflows/site.yml` to `main`.
 
 ### Library changes the review asked for (optional, not blockers)
