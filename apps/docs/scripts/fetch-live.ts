@@ -1,6 +1,7 @@
 // Pulls live facts at build time: GitHub stars, latest npm version, release
-// history. On pushes and the daily run it fails the build if any source is
-// unreachable; locally and on pull requests it keeps the committed
+// history. On GitHub Actions pushes and the daily run it fails the build if any
+// source is unreachable; locally, on pull requests and on Cloudflare Workers
+// Builds it keeps the committed
 // src/data/live.json instead, so a build works offline or without a GitHub
 // token (60 requests an hour). Warns when
 // the installed semola is not the latest release, so the samples get bumped
@@ -13,9 +14,13 @@ const root = join(import.meta.dir, "..");
 const REPO = "leonardodipace/semola";
 const liveFile = join(root, "src/data/live.json");
 const fail = (message: string): never => {
-  const fallback = !process.env.CI || process.env.GITHUB_EVENT_NAME === "pull_request";
+  // Only GitHub Actions builds of main fail here: they have a token, and the daily run
+  // there is what keeps live data fresh. Local builds, pull requests and Cloudflare
+  // Workers Builds (whose shared IPs often hit GitHub's anonymous rate limit) keep the
+  // committed file.
+  const fallback = !process.env.GITHUB_ACTIONS || process.env.GITHUB_EVENT_NAME === "pull_request";
   if (fallback && existsSync(liveFile)) {
-    const warning = `fetch-live: ${message}. Keeping the committed src/data/live.json (CI fails here instead).`;
+    const warning = `fetch-live: ${message}. Keeping the committed src/data/live.json (GitHub Actions on main fails here instead).`;
     // On a pull request run, also annotate the run so the stale data is visible on the PR.
     if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Stale live data::${warning}`);
     else console.warn(warning);
