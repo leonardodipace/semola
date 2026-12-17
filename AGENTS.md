@@ -51,7 +51,7 @@ Modules live in `src/lib/<name>/` and export via `semola/<name>`. Discover the c
 
 ## Code Style
 
-These rules cover the library (`src/`), which Biome lints. The website (`apps/docs/`) is outside Biome: its pages, components and build scripts keep the type rules (no `any`, no type predicates) but use ternaries where Astro templates and short expressions read better. The launch-video tool in `apps/docs/video/` reads untyped browser data and is exempt.
+These rules cover the library (`src/`), which Biome lints. The website (`apps/docs/`) is outside Biome: its pages, components and build scripts keep the type rules (no `any`, no type predicates) but use ternaries where Astro templates and short expressions read better, and its build scripts, layouts and client scripts may open with a short comment on what they guarantee (for example, which Cloudflare behavior `scripts/serve.ts` reproduces). The launch-video tool in `apps/docs/video/` reads untyped browser data and is exempt.
 
 ### Clarity over compression
 

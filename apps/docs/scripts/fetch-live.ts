@@ -42,9 +42,9 @@ if (token) githubHeaders.authorization = `Bearer ${token}`;
 
 const getJson = async (url: string, headers: Record<string, string> = {}) => {
   const response = await fetch(url, { headers }).catch((error: Error) => fail(`${url}: ${error.message}`));
-  // Rate limits and server errors are outages: fall back where allowed. Anything else
-  // (a wrong URL, a bad token) is a bug and always fails.
-  const outage = response.status === 403 || response.status === 429 || response.status >= 500;
+  // Rate limits, a rejected token and server errors fall back where allowed. Anything
+  // else (a wrong URL) is a bug and always fails.
+  const outage = [401, 403, 429].includes(response.status) || response.status >= 500;
   if (!response.ok) (outage ? fail : fatal)(`${url}: HTTP ${response.status}`);
   return response.json();
 };
@@ -138,7 +138,6 @@ const changelog = releases
       url: String(release.html_url),
       compareUrl: fullChangelog,
       entries,
-      bodyIsList: entries.length > 0,
     };
   });
 

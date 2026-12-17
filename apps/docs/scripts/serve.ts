@@ -1,5 +1,5 @@
 // Serves dist/ the way Cloudflare static assets does: /why -> why.html,
-// /docs -> docs.html, the rules in _redirects, unknown paths -> 404.html with
+// /docs -> docs.html, /docs/ -> redirect to /docs, the rules in _redirects, unknown paths -> 404.html with
 // status 404, gzip for text, the cache headers from public/_headers for hashed
 // assets and the CSP postbuild wrote. _headers and _redirects are never served.
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -112,6 +112,11 @@ export const serve = (port = 4321) =>
         // Collapse leading slashes so //host/x.html cannot redirect to another host.
         const path = `/${url.pathname.replace(/^\/+/, "").replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "")}`;
         return Response.redirect(new URL(path + url.search, url.origin).href, 307);
+      }
+      // auto-trailing-slash: a page that is a file (docs.html) lives at /docs, so /docs/ redirects there.
+      const bare = url.pathname.replace(/\/+$/, "");
+      if (bare && bare !== url.pathname && !bare.startsWith("//") && existsSync(join(dist, `${decode(bare)?.slice(1)}.html`))) {
+        return Response.redirect(new URL(bare + url.search, url.origin).href, 307);
       }
       const redirect = redirectFor(url.pathname);
       if (redirect) {
