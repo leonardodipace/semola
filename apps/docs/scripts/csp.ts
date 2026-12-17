@@ -80,7 +80,7 @@ export const hashInlineScripts = async (dist: string) => {
     const html = readFileSync(join(dist, file), "utf8");
     const blocked = inlineHandler(html);
     if (blocked) {
-      throw new Error(`csp: ${file} has ${blocked}, which a hashed script-src blocks`);
+      throw new Error(`csp: ${file} has ${blocked}, which a hashed script-src blocks. Every on* attribute counts as an event handler; rename a non-handler attribute that starts with "on".`);
     }
     for (const body of inlineScriptBodies(html)) {
       hashes.add(`'sha256-${createHash("sha256").update(body).digest("base64")}'`);

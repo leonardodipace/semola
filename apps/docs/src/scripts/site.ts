@@ -319,7 +319,9 @@ const render = () => {
   const terms = query.split(/\s+/).filter(Boolean);
   let matches: Entry[];
   if (terms.length === 0) {
-    matches = index.filter((entry) => !entry.u.includes("#")).slice(0, 8);
+    // A few of each kind, so the empty dialog shows pages, modules and docs.
+    const browse = index.filter((entry) => !entry.u.includes("#"));
+    matches = (["page", "module", "doc"] as const).flatMap((kind) => browse.filter((entry) => kindOf(entry.u) === kind).slice(0, 3));
   } else {
     matches = index
       .map((entry) => ({ entry, value: score(entry, terms) }))

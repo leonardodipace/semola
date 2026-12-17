@@ -25,7 +25,9 @@ const resolve = (pathname: string) => {
   const decoded = decode(pathname);
   if (decoded === null) return null;
   const clean = decoded.replace(/\/+$/, "") || "/";
-  const candidates = clean === "/" ? ["index.html"] : [clean.slice(1), `${clean.slice(1)}.html`, `${clean.slice(1)}/index.html`];
+  // A file such as /docs/orm.md is only found without a trailing slash, as on Cloudflare.
+  const exact = clean === decoded ? [clean.slice(1)] : [];
+  const candidates = clean === "/" ? ["index.html"] : [...exact, `${clean.slice(1)}.html`, `${clean.slice(1)}/index.html`];
   for (const candidate of candidates) {
     const file = join(dist, candidate);
     // Never serve anything outside dist, such as /..%2f..%2fetc%2fpasswd.

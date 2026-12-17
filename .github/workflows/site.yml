@@ -118,7 +118,13 @@ jobs:
       # redeploys the daily rebuild (and manual runs), which it cannot schedule.
       - name: Deploy to Cloudflare
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-        run: bunx wrangler@4.174.0 deploy
+        # Skip when main moved during the run: Workers Builds has already deployed the newer commit.
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$(git ls-remote origin refs/heads/main | cut -f1)" ]; then
+            echo "main moved during this run; Workers Builds deploys the newer commit."
+            exit 0
+          fi
+          bunx wrangler@4.174.0 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
