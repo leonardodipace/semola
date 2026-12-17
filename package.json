@@ -201,8 +201,8 @@
     "check": "biome check --write . && tsc --noEmit",
     "test": "bun test",
     "docs:install": "cd apps/docs && bun install",
-    "docs:dev": "cd apps/docs && bun install && bun run dev",
-    "docs:build": "cd apps/docs && bun install && bun run build",
+    "docs:dev": "cd apps/docs && bun install --frozen-lockfile && bun run dev",
+    "docs:build": "cd apps/docs && bun install --frozen-lockfile && bun run build",
     "docs:preview": "cd apps/docs && bun run preview",
     "prepublishOnly": "bun run build"
   },

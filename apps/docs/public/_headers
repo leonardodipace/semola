@@ -17,3 +17,7 @@
 
 /*.md
   Content-Type: text/markdown; charset=utf-8
+
+# Preview and workers.dev copies of the site: keep them out of search results.
+https://:host.leonardodipace.workers.dev/*
+  X-Robots-Tag: noindex

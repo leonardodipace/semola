@@ -115,7 +115,12 @@ const changelog = releases
     const body = String(release.body ?? "");
     const entries = [...body.matchAll(/^\* (.+?) by @([\w-]+(?:\[bot\])?) in (https:\/\/github\.com\/\S+\/pull\/(\d+))\s*$/gm)]
       .map(([, title, author, url, number]) => ({ title: title!.trim(), author: author!, url: url!, number: Number(number) }))
-      .filter((entry) => !entry.author.endsWith("[bot]"))
+      .filter((entry) => {
+        // Dependency bumps only. Other bots, such as claude[bot], open real changes.
+        const dependencyBot = /^(dependabot|renovate)\[bot\]$/.test(entry.author);
+        if (dependencyBot) console.log(`fetch-live: left out of the changelog: #${entry.number} ${entry.title} (${entry.author})`);
+        return !dependencyBot;
+      })
       .filter((entry) => {
         const internal = INTERNAL.some((pattern) => pattern.test(entry.title));
         // Logged so a user-facing change caught by a broad pattern is visible in the build.

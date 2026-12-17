@@ -110,7 +110,7 @@ export const serve = (port = 4321) =>
       const url = new URL(request.url);
       if (url.pathname.endsWith(".html") && url.pathname !== "/404.html") {
         // Collapse leading slashes so //host/x.html cannot redirect to another host.
-        const path = `/${url.pathname.replace(/^\/+/, "").replace(/(index)?\.html$/, "")}`;
+        const path = `/${url.pathname.replace(/^\/+/, "").replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "")}`;
         return Response.redirect(new URL(path + url.search, url.origin).href, 307);
       }
       const redirect = redirectFor(url.pathname);

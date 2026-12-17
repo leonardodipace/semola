@@ -132,7 +132,7 @@ If nothing survives, return exactly: NO FINDINGS
 ```text
 Read-only. Do not run repo tests. Review every file in `git diff origin/main`: code, tests, docs, skills, config. Read full files, not hunks.
 1. Check each acceptance item is met by the code, not only by a test.
-2. Grep every caller of each changed export, type, or behavior (src, tests, docs, site) and confirm none breaks: signatures, return shapes, error types, defaults.
+2. Grep every caller of each changed export, type, or behavior (src, tests, docs, apps/docs) and confirm none breaks: signatures, return shapes, error types, defaults.
 3. Trace the unhappy paths: missing input, external call failure, partial writes, cleanup after errors.
 Report only what you traced to a concrete break.
 List every claim the code or its comments rely on ("never", "always", "cannot both match", "runs first") and try to break each.

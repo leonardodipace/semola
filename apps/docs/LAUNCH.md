@@ -64,7 +64,7 @@ Already set up:
 
 Cloudflare Workers Builds deploys every push to `main` and uploads a preview for other branches. `.github/workflows/site.yml` checks every change and rebuilds daily at 06:17 UTC so stars, the latest version and the changelog stay current. Only that daily run (or a manual run) deploys from GitHub Actions, with the secrets above.
 
-Expect the daily build to fail after each semola release until `apps/docs/package.json` is bumped to the new version. That is deliberate: it stops the site from showing samples written against an older API. Bump, run `bun run transcripts`, review the diff, push.
+After each semola release, the build warns that `apps/docs/package.json` pins an older version, and the site keeps showing samples checked against it. Bump, run `bun run transcripts`, review the diff, push. To make the daily build fail instead, set `REQUIRE_LATEST_SEMOLA=1` on its build step in `site.yml`.
 
 To deploy by hand, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` set:
 
@@ -138,7 +138,7 @@ Post from the maintainer's account. Reply to every comment in the first few hour
 2. Hono + zod-openapi + Zod + BullMQ + Drizzle + Inngest installs 331 packages. Semola installs 1. Measured, with the method next to the number: https://semo.la/why#footprint
 3. Define a route once. The handler, the OpenAPI document and the typed client all read from it. Return a field the response schema doesn't declare and it fails to compile: https://semo.la/modules/api#leaks
 4. Workflows save each step in Redis. Kill the process mid-run and another one picks it up at the step that didn't finish. The output on the page is from a real run: https://semo.la/modules/workflow
-5. It's pre-1.0 and there's no dashboard yet. Every module page has a Limits section. Feedback welcome: https://github.com/leonardodipace/semola
+5. It's pre-1.0 and has no dashboard. Every module page has a Limits section. Feedback welcome: https://github.com/leonardodipace/semola
 
 ### r/typescript
 
@@ -162,4 +162,4 @@ Post from the maintainer's account. Reply to every comment in the first few hour
 >
 > Workflows: each step's result is saved in Redis; after a crash another process replays the function and skips finished steps. Steps can register compensation, and `sleep()` can wait for days without holding a worker.
 >
-> No dashboard yet, no delayed jobs in the queue, and it's pre-1.0. Details and limits: https://semo.la/modules/queue and https://semo.la/modules/workflow
+> No dashboard, no delayed jobs in the queue, and it's pre-1.0. Details and limits: https://semo.la/modules/queue and https://semo.la/modules/workflow
