@@ -6,7 +6,7 @@ Everything here needs credentials or decisions only the owner has. The site buil
 
 - [ ] **Add a LICENSE file to the repository.** `package.json` says MIT and the site says MIT, but there is no LICENSE file, so GitHub shows "No license". The footer links to the MIT text until then.
 - [x] **Retire `apps/docs`.** Removed in the same change that added this site. Old Markdown and sitemap URLs redirect (see `public/_redirects`).
-- [ ] **Disconnect Cloudflare Workers Builds from the `semola` Worker** (Workers & Pages → `semola` → Settings → Build → Disconnect). It still builds from `apps/docs`, which no longer exists, so its check fails on every commit. GitHub Actions deploys the site instead. Cloudflare's Builds API takes only user tokens, so this was not done with the account token.
+- [x] **Point Cloudflare Workers Builds at `site/`.** The `semola` Worker builds from GitHub with root directory `site`, build command `bun install --frozen-lockfile && bun run build`, and build variables `BUN_VERSION=1.4.5` and `NODE_VERSION=22.18.0`. A `GITHUB_TOKEN` build variable (read-only, public repositories) keeps the build clear of GitHub's anonymous rate limit.
 - [ ] Merge `site/` and `.github/workflows/site.yml` to `main`.
 
 ### Library changes the review asked for (optional, not blockers)
@@ -77,7 +77,7 @@ Already set up:
 - semo.la is a custom domain on the `semola` Worker. Its workers.dev URL and preview URLs are on.
 - A preview of this branch was uploaded as a version that does not serve traffic: https://site-pr-semola.leonardodipace.workers.dev
 
-Every push to `main` that touches `site/` or `docs/` deploys through `.github/workflows/site.yml`. The same workflow rebuilds daily at 06:17 UTC so stars, the latest version and the changelog stay current.
+Cloudflare Workers Builds deploys every push to `main` and uploads a preview for other branches. `.github/workflows/site.yml` checks every change and rebuilds daily at 06:17 UTC so stars, the latest version and the changelog stay current. Only that daily run (or a manual run) deploys from GitHub Actions, with the secrets above.
 
 Expect the daily build to fail after each semola release until `site/package.json` is bumped to the new version. That is deliberate: it stops the site from showing samples written against an older API. Bump, run `bun run transcripts`, review the diff, push.
 

@@ -110,8 +110,10 @@ jobs:
           name: site
           path: site/dist
 
+      # Cloudflare Workers Builds deploys every push to main. This step only
+      # redeploys the daily rebuild (and manual runs), which it cannot schedule.
       - name: Deploy to Cloudflare
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         run: bunx wrangler@4.174.0 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
