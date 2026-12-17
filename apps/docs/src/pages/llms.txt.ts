@@ -40,7 +40,7 @@ export const GET: APIRoute = async () => {
 
 Semola is one npm package (\`semola\`) with no runtime dependencies. Install it with \`bun add semola\` or \`npm install semola\`. Each module is a subpath export, for example \`import { Queue } from "semola/queue"\`, so an app bundles only the modules it imports. The modules share one set of types: a route schema validates the request, types the handler, feeds the OpenAPI document and types the client.
 
-Semola is built for Bun and runs on Node 22.18 and later. Redis modules work with \`Bun.RedisClient\`, and with ioredis, node-redis or Valkey GLIDE through \`semola/redis\`. The ORM supports SQLite and Postgres. Validation uses \`semola/schema\` or any Standard Schema library, such as Zod, Valibot or ArkType.
+Semola is built for Bun and also runs on Node: \`serve()\` needs Node 22.3 or later, and the ORM and its CLI need Node 22.18 or later. Redis modules work with \`Bun.RedisClient\`, and with ioredis, node-redis or Valkey GLIDE through \`semola/redis\`. The ORM supports SQLite and Postgres. Validation uses \`semola/schema\` or any Standard Schema library, such as Zod, Valibot or ArkType.
 
 ## Modules
 

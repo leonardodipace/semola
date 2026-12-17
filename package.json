@@ -203,7 +203,7 @@
     "docs:install": "cd apps/docs && bun install",
     "docs:dev": "cd apps/docs && bun install --frozen-lockfile && bun run dev",
     "docs:build": "cd apps/docs && bun install --frozen-lockfile && bun run build",
-    "docs:preview": "cd apps/docs && bun run preview",
+    "docs:preview": "cd apps/docs && bun run build && bun run preview",
     "prepublishOnly": "bun run build"
   },
   "keywords": [

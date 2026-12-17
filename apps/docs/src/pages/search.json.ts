@@ -80,8 +80,12 @@ export const GET: APIRoute = async () => {
     const { headings } = await render(doc);
     const parts = sections(doc.body ?? "");
     const sectionHeadings = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+    // A Markdown shape the section scanner reads differently from Astro would pair text
+    // with the wrong heading. Index the page without its sections instead of failing the
+    // build over a docs edit.
     if (parts.length !== sectionHeadings.length) {
-      throw new Error(`search.json: docs/${doc.id}.md has ${parts.length} sections but ${sectionHeadings.length} headings`);
+      console.warn(`search.json: docs/${doc.id}.md has ${parts.length} sections but ${sectionHeadings.length} headings. Its sections are left out of search.`);
+      continue;
     }
     sectionHeadings.forEach((heading, index) => {
       entries.push({

@@ -42,7 +42,10 @@ if (token) githubHeaders.authorization = `Bearer ${token}`;
 
 const getJson = async (url: string, headers: Record<string, string> = {}) => {
   const response = await fetch(url, { headers }).catch((error: Error) => fail(`${url}: ${error.message}`));
-  if (!response.ok) fail(`${url}: HTTP ${response.status}`);
+  // Rate limits and server errors are outages: fall back where allowed. Anything else
+  // (a wrong URL, a bad token) is a bug and always fails.
+  const outage = response.status === 403 || response.status === 429 || response.status >= 500;
+  if (!response.ok) (outage ? fail : fatal)(`${url}: HTTP ${response.status}`);
   return response.json();
 };
 
@@ -63,8 +66,8 @@ if (installed !== latest) {
   // On GitHub Actions this shows as a warning annotation on the run.
   console.warn(process.env.GITHUB_ACTIONS ? `::warning title=semola is behind npm::${message}` : `fetch-live: ${message}`);
 }
-if (typeof repo.stargazers_count !== "number") fail("GitHub response has no stargazers_count");
-if (releases.length === 0) fail("no GitHub releases found");
+if (typeof repo.stargazers_count !== "number") fatal("GitHub response has no stargazers_count");
+if (releases.length === 0) fatal("no GitHub releases found");
 
 // Release notes are GitHub's generated "What's Changed" lists. Keep entries a
 // user of the package cares about; drop the repo's own tooling and website.
@@ -146,7 +149,7 @@ const contributorList: Array<{ login: string; contributions: number; type: strin
 const contributors = contributorList
   .filter((person) => person.type === "User")
   .map((person) => ({ login: person.login, commits: person.contributions, url: person.html_url }));
-if (contributors.length === 0) fail("no contributors returned");
+if (contributors.length === 0) fatal("no contributors returned");
 
 const live = {
   fetchedAt: new Date().toISOString(),

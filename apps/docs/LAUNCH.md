@@ -5,7 +5,7 @@ Everything here needs credentials or decisions only the owner has. The site buil
 ## 1. Before deploying
 
 - [ ] **Add a LICENSE file to the repository.** `package.json` says MIT and the site says MIT, but there is no LICENSE file, so GitHub shows "No license". The footer links to the MIT text until then.
-- [x] **Retire `apps/docs`.** Removed in the same change that added this site. Old Markdown and sitemap URLs redirect (see `public/_redirects`).
+- [x] **Replace the old Next.js site in `apps/docs`.** This site took its folder in the same change. Old Markdown and sitemap URLs redirect (see `public/_redirects`).
 - [x] **Workers Builds.** The `semola` Worker builds from GitHub with path `/apps/docs`, build command `bun run build`, and Cloudflare's default `npx wrangler deploy` and `npx wrangler preview`. Cloudflare installs dependencies from `apps/docs/bun.lock` before the build. The build variable `BUN_VERSION=1.4.5` matches CI. Without a `GITHUB_TOKEN` build variable, GitHub often rate-limits Cloudflare's shared IPs, and the build then uses the committed `src/data/live.json` (stars, latest version, changelog). The daily GitHub Actions run refreshes it. A read-only `GITHUB_TOKEN` (public repositories) lets every Cloudflare build fetch fresh data.
 - [ ] Merge `apps/docs` and `.github/workflows/site.yml` to `main`.
 
