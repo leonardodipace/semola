@@ -86,10 +86,10 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     needs: samples
-    # The daily and manual runs refresh live data, so a broken sample check (a flaky
-    # service container, transcript drift) must not keep the site stale. Their own
-    # failure still shows as a red run.
-    if: ${{ !cancelled() && (needs.samples.result == 'success' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    # The daily run refreshes live data, so a broken sample check (a flaky service
+    # container, transcript drift) must not keep the site stale. Its own failure still
+    # shows as a red run. Pull requests and manual runs need the samples to pass.
+    if: ${{ !cancelled() && (needs.samples.result == 'success' || github.event_name == 'schedule') }}
     concurrency:
       group: site-deploy-${{ github.ref }}
       cancel-in-progress: false
