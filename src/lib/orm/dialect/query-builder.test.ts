@@ -157,6 +157,9 @@ describe("DialectQueryBuilder", () => {
     expect(builder.buildAggregate({ _count: true }).statement).toContain(
       "COUNT(*)",
     );
+    expect(
+      builder.buildAggregate({ _count: { id: true } }).statement,
+    ).toContain('COUNT("id")');
     expect(() => builder.buildAggregate({ _sum: true } as never)).toThrow(
       "_sum needs column names on table users",
     );

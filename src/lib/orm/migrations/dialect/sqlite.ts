@@ -101,11 +101,26 @@ const opTableName = (op: MigrationOp) => {
   return op.table;
 };
 
+// SQLite stores dates, arrays and native enums as TEXT, so these facts never reach its DDL.
+const sqliteFacts = (column: ColumnSnapshot) => {
+  const { precision, pgType, element, ...facts } = column;
+
+  return JSON.stringify(facts);
+};
+
+const changesSqliteColumn = (op: MigrationOp) => {
+  if (op.kind !== "alterColumn") return true;
+
+  return sqliteFacts(op.from) !== sqliteFacts(op.to);
+};
+
 const foldTableOps = (
   fromTable: TableSnapshot,
   toTable: TableSnapshot,
-  tableOps: MigrationOp[],
+  ops: MigrationOp[],
 ) => {
+  const tableOps = ops.filter(changesSqliteColumn);
+
   if (!shouldRecreate(tableOps)) {
     return tableOps;
   }

@@ -69,6 +69,13 @@ const enumCheckWarning = (label: string, column: ColumnSnapshot) => {
   return `-- warning: ${label} enum CHECK fails if existing rows have values outside ${column.enumValues?.join(", ")}`;
 };
 
+// Postgres converts a column to a native enum with a cast, not a CHECK.
+const enumAlterWarning = (label: string, column: ColumnSnapshot) => {
+  if (column.pgType === undefined) return enumCheckWarning(label, column);
+
+  return `-- warning: ${label} cast to enum type ${column.pgType} fails if existing rows have values outside ${column.enumValues?.join(", ")}`;
+};
+
 export const hasDestructiveOps = (ops: MigrationOp[]) => {
   for (const op of ops) {
     if (op.kind === "dropTable") return true;
@@ -143,7 +150,7 @@ export const dataLossWarnings = (ops: MigrationOp[]) => {
 
       if (enumCheckMayFail(op.from, op.to)) {
         warnings.push(
-          enumCheckWarning(`ALTER COLUMN "${op.table}"."${op.to.name}"`, op.to),
+          enumAlterWarning(`ALTER COLUMN "${op.table}"."${op.to.name}"`, op.to),
         );
       }
 

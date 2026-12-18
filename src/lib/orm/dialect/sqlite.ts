@@ -74,9 +74,9 @@ export const beginSqlite = <TResult>(
   return next;
 };
 
-// EXISTS is never NULL, so a NULL array would match NOT and every filters, unlike Postgres.
-const unlessNull = (column: string, sql: string) => {
-  return `CASE WHEN ${column} IS NULL THEN NULL ELSE ${sql} END`;
+// EXISTS is never NULL, so NULL and non-JSON cells stay unknown, as on Postgres, instead of failing.
+const whenJsonArray = (column: string, sql: string) => {
+  return `CASE WHEN json_valid(${column}) THEN ${sql} END`;
 };
 
 export const SQLITE_SPEC: DialectSpec = {
@@ -101,27 +101,29 @@ export const SQLITE_SPEC: DialectSpec = {
   },
   arrayOperators: {
     has: (column, placeholder) => {
-      return unlessNull(
+      return whenJsonArray(
         column,
         `EXISTS (SELECT 1 FROM json_each(${column}) WHERE value = ${placeholder})`,
       );
     },
     hasSome: (column, placeholder) => {
-      return unlessNull(
+      return whenJsonArray(
         column,
         `EXISTS (SELECT 1 FROM json_each(${column}) WHERE value IN (SELECT value FROM json_each(${placeholder})))`,
       );
     },
     hasEvery: (column, placeholder) => {
-      return unlessNull(
+      return whenJsonArray(
         column,
         `NOT EXISTS (SELECT 1 FROM json_each(${placeholder}) AS wanted WHERE wanted.value NOT IN (SELECT value FROM json_each(${column})))`,
       );
     },
     isEmpty: (column, empty) => {
-      if (empty) return `json_array_length(${column}) = 0`;
+      if (empty) {
+        return whenJsonArray(column, `json_array_length(${column}) = 0`);
+      }
 
-      return `json_array_length(${column}) > 0`;
+      return whenJsonArray(column, `json_array_length(${column}) > 0`);
     },
   },
   formatDistinct: (quotedColumns) => ({

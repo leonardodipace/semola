@@ -680,16 +680,16 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
 
     let operand = quoteIdentifier(field.column.sqlName);
 
+    if (!COLUMN_VALUE_AGGREGATES.has(field.operation)) {
+      return `${sqlFunction}(${operand}) AS ${alias}`;
+    }
+
     // Postgres has no min(uuid) or max(uuid); text compares the same way.
     if (field.column.sqlType === "uuid") operand = `CAST(${operand} AS TEXT)`;
 
     const aggregate = `${sqlFunction}(${operand})`;
 
-    if (COLUMN_VALUE_AGGREGATES.has(field.operation)) {
-      return `${this.spec.readColumn(aggregate, field.column)} AS ${alias}`;
-    }
-
-    return `${aggregate} AS ${alias}`;
+    return `${this.spec.readColumn(aggregate, field.column)} AS ${alias}`;
   }
 
   private assertGroupByOrder(by: string[], orderBy?: Record<string, unknown>) {

@@ -2943,6 +2943,51 @@ describe("orm migrations postgres types and unmanaged tables", () => {
     ).toThrow("defaults to 'high'");
   });
 
+  test("sqlite ignores column facts its DDL does not use", () => {
+    const eventsWith = (precision?: number) => {
+      return defineTable({
+        sqlName: "events",
+        columns: {
+          id: uuid("id").primaryKey().notNull(),
+          at: date("at", { precision }),
+          level: enumType("level", ["low"], { pgType: "level" }),
+        },
+      });
+    };
+    const plain = defineTable({
+      sqlName: "events",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        at: date("at"),
+        level: enumType("level", ["low"]),
+      },
+    });
+
+    expect(
+      render(
+        "sqlite",
+        snapshotSchema({ events: plain }),
+        snapshotSchema({ events: eventsWith(3) }),
+      ).trim(),
+    ).toBe("");
+    const text = defineTable({
+      sqlName: "events",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        at: date("at", { precision: 3 }),
+        level: string("level"),
+      },
+    });
+
+    expect(
+      render(
+        "postgres",
+        snapshotSchema({ events: text }),
+        snapshotSchema({ events: eventsWith(3) }),
+      ),
+    ).toContain("cast to enum type level fails");
+  });
+
   test("does not warn about a CHECK when a native enum loses values", () => {
     const usersFor = (values: string[]) => {
       return defineTable({

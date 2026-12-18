@@ -99,6 +99,29 @@ describe("sqlite dialect", () => {
     await sql.close();
   });
 
+  test("array operators treat a cell that is not JSON as unknown", async () => {
+    const sql = new Bun.SQL(":memory:");
+    const { has, isEmpty } = SQLITE_SPEC.arrayOperators;
+
+    await sql.unsafe("CREATE TABLE t (tags TEXT)");
+    await sql.unsafe(`INSERT INTO t VALUES ('a,b'), ('["a"]'), (NULL)`);
+
+    const count = async (where: string, params: unknown[] = []) => {
+      const [row] = await sql.unsafe(
+        `SELECT COUNT(*) AS n FROM t WHERE ${where}`,
+        params,
+      );
+
+      return row.n;
+    };
+
+    expect(await count(has("tags", "?"), ["a"])).toBe(1);
+    expect(await count(`NOT (${has("tags", "?")})`, ["a"])).toBe(0);
+    expect(await count(isEmpty("tags", false))).toBe(1);
+
+    await sql.close();
+  });
+
   test("parseArray returns a cell that is not JSON unchanged", () => {
     expect(SQLITE_SPEC.parseArray('["a"]')).toEqual(["a"]);
     expect(SQLITE_SPEC.parseArray("a,b")).toBe("a,b");
