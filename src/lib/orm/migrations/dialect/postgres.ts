@@ -1,6 +1,6 @@
 import type { SqlExecutor } from "../../client/types.js";
 import { POSTGRES_SPEC } from "../../dialect/postgres.js";
-import { quoteIdentifier } from "../../utils.js";
+import { DEFAULT_DATE_PRECISION, quoteIdentifier } from "../../utils.js";
 import type {
   ColumnSnapshot,
   MigrationDialectSpec,
@@ -34,9 +34,11 @@ const scalarType = (column: ScalarTypeSnapshot) => {
   if (column.pgType) return quoteIdentifier(column.pgType);
 
   if (column.type === "date") {
-    if (column.precision === undefined) return sqlTypes.date;
+    const precision = column.precision ?? DEFAULT_DATE_PRECISION;
 
-    return `TIMESTAMP(${column.precision})`;
+    if (precision === DEFAULT_DATE_PRECISION) return sqlTypes.date;
+
+    return `TIMESTAMP(${precision})`;
   }
 
   return sqlTypes[column.type];

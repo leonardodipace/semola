@@ -78,7 +78,7 @@ export const primaryKeysOf = (table: Table) => {
   return keys;
 };
 
-const isUniqueKeyColumn = (table: Table, key: string) => {
+export const isUniqueKeyColumn = (table: Table, key: string) => {
   const column = table.columns[key];
 
   if (!column) return false;

@@ -179,7 +179,7 @@ Use `.dbDefault()` when adding a `NOT NULL` column. `{ as: "sql" }` is for SQL e
 
 ### Composite keys and unmanaged tables
 
-`primaryKey` declares a composite primary key. Key columns must be `.notNull()`, and a `.unique()` column cannot be part of a wider key (it is a key on its own). `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. Several column-level `.primaryKey()` columns form the same composite key, so a where or `cursor` on only one of them is rejected. The key's columns follow the order they are declared in `columns`.
+`primaryKey` declares a composite primary key. Key columns must be `.notNull()`, and a `.unique()` column cannot be part of a wider key (it is a key on its own). `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. Several column-level `.primaryKey()` columns form the same composite key, so a where on only one of them is rejected. Tables with a composite key have no `cursor` pagination. The key's columns follow the order they are declared in `columns`.
 
 ```typescript
 const roleToUser = defineTable({
@@ -486,7 +486,7 @@ await scoped.computers.findMany(); // only this org's computers
 await scoped.$transaction(async (tx) => tx.users.count());
 ```
 
-The rule's where is ANDed into `findMany` / `findFirst` / `findUnique`, `count`, `aggregate`, `groupBy`, `update` / `updateMany`, `delete` / `deleteMany`, the update side of `upsert`, relation filters, and included relations. An `update` or `delete` on a row outside the scope throws `Record not found`, and an `upsert` that conflicts with such a row throws `conflicts with a row outside the scope`. A many-to-many `set` replaces only links to targets the scope can see.
+The rule's where is ANDed into `findMany` / `findFirst` / `findUnique`, `count`, `aggregate`, `groupBy`, `update` / `updateMany`, `delete` / `deleteMany`, the update side of `upsert`, relation filters, and included relations. An `update` or `delete` on a row outside the scope throws `Record not found`, and an `upsert` that conflicts with such a row throws `conflicts with a row its where or scope excludes`. A many-to-many `set` replaces only links to targets the scope can see.
 
 The scope picks which rows a query reads or changes; it does not check written values. `create`, `createMany`, `update` `data`, and `upsert` `create` can write a row outside the scope. The exception is a `create` or `update` with relation writes, which reads the row back through the scope and throws if it falls outside.
 

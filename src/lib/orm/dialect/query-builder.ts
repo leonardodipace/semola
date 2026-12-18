@@ -27,6 +27,7 @@ import {
   bindCreateValue,
   buildSetClauses,
   COLUMN_VALUE_AGGREGATES,
+  isUniqueKeyColumn,
   resolveFindManyPagination,
   serializeColumnValue,
   validateFindUniqueWhere,
@@ -368,8 +369,12 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
     const create: Record<string, unknown> = options.create;
     const uniqueWhere: Record<string, unknown> = options.where;
 
-    // ON CONFLICT only matches the where row when create inserts the same key.
-    for (const key of conflictKeys) {
+    // ON CONFLICT only matches the where row when create inserts the same keys.
+    const uniqueKeys = Object.keys(uniqueWhere).filter((key) => {
+      return isUniqueKeyColumn(this.table, key);
+    });
+
+    for (const key of new Set([...conflictKeys, ...uniqueKeys])) {
       const column = this.requireColumn(key, "where");
       const created = serializeColumnValue(column, create[key]);
 

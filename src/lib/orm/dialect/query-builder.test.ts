@@ -184,6 +184,29 @@ describe("DialectQueryBuilder", () => {
     ).toContain('ORDER BY "users"."first_name" ASC');
   });
 
+  test("upsert requires create to repeat every unique key in where", () => {
+    const accounts = defineTable({
+      sqlName: "accounts",
+      columns: {
+        id: string("id").primaryKey().notNull(),
+        email: string("email").unique().notNull(),
+      },
+    });
+    const builder = new DialectQueryBuilder({
+      spec: SQLITE_SPEC,
+      table: accounts,
+      relations: {},
+    });
+
+    expect(() =>
+      builder.buildUpsert({
+        where: { id: "a", email: "a@x.io" } as never,
+        create: { id: "a", email: "b@x.io" },
+        update: {},
+      }),
+    ).toThrow("upsert create.email must equal where.email on table accounts");
+  });
+
   test("upserts on every column of a key declared with several .primaryKey() columns", () => {
     const links = defineTable({
       sqlName: "links",

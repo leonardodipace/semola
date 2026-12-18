@@ -1,7 +1,7 @@
 import type { CheckSnapshot } from "../checks/types.js";
 import { MigrationError } from "../errors.js";
 import type { IndexSnapshot } from "../indexes/types.js";
-import { quoteLiteral } from "../utils.js";
+import { DEFAULT_DATE_PRECISION, quoteLiteral } from "../utils.js";
 import type { MigrationDialect } from "./dialect/index.js";
 import { enumTypesOf, withoutUnmanaged } from "./snapshot.js";
 import type {
@@ -14,17 +14,14 @@ import type {
   TableSnapshot,
 } from "./types.js";
 
-// Postgres TIMESTAMP keeps microseconds, the same as TIMESTAMP(6).
-const DEFAULT_PRECISION = 6;
-
 const typesEqual = (a: ScalarTypeSnapshot, b: ScalarTypeSnapshot) => {
   if (a.type !== b.type) return false;
   if (a.sqlType !== b.sqlType) return false;
   if (a.pgType !== b.pgType) return false;
 
-  const precision = a.precision ?? DEFAULT_PRECISION;
+  const precision = a.precision ?? DEFAULT_DATE_PRECISION;
 
-  if (precision !== (b.precision ?? DEFAULT_PRECISION)) return false;
+  if (precision !== (b.precision ?? DEFAULT_DATE_PRECISION)) return false;
 
   return JSON.stringify(a.enumValues) === JSON.stringify(b.enumValues);
 };

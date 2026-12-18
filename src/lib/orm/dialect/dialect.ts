@@ -172,10 +172,10 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     const query = this.builder.buildUpsert(options, scope);
     const [row] = await this.executeQuery(sql, query);
 
-    // DO UPDATE only skips the conflicting row when the scope hides it.
+    // DO UPDATE skips a conflicting row that the rest of where or the scope excludes.
     if (!row) {
       throw new Error(
-        `Upsert on table ${this.builder.table.sqlName} conflicts with a row outside the scope`,
+        `Upsert on table ${this.builder.table.sqlName} conflicts with a row its where or scope excludes`,
       );
     }
 

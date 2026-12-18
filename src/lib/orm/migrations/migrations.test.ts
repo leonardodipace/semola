@@ -2976,6 +2976,22 @@ describe("orm migrations postgres types and unmanaged tables", () => {
         getMigrationDialect("postgres"),
       ),
     ).toEqual([]);
+
+    const required = defineTable({
+      sqlName: "events",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        at: date("at", { precision: 6 }).notNull(),
+      },
+    });
+    const sql = render(
+      "postgres",
+      snapshotSchema({ events: eventsWith() }),
+      snapshotSchema({ events: required }),
+    );
+
+    expect(sql).toContain("SET NOT NULL");
+    expect(sql).not.toContain("TYPE");
   });
 
   test("sqlite ignores column facts its DDL does not use", () => {
