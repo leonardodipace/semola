@@ -165,6 +165,35 @@ describe("DialectQueryBuilder", () => {
     }).toThrow("_max needs column names on table users");
   });
 
+  test("upserts on every column of a key declared with several .primaryKey() columns", () => {
+    const links = defineTable({
+      sqlName: "links",
+      columns: {
+        a: string("a").primaryKey().notNull(),
+        b: string("b").primaryKey().notNull(),
+        label: string("label").notNull(),
+      },
+    });
+    const builder = new DialectQueryBuilder({
+      spec: SQLITE_SPEC,
+      table: links,
+      relations: {},
+    });
+    const upsert = builder.buildUpsert({
+      where: { a: "x", b: "y" },
+      create: { a: "x", b: "y", label: "new" },
+      update: { label: "changed" },
+    });
+
+    expect(upsert.statement).toContain('ON CONFLICT ("a", "b")');
+    expect(() => {
+      // @ts-expect-error one column of a composite key is not unique
+      return builder.buildFindUnique({ where: { a: "x" } });
+    }).toThrow(
+      "findUnique where must include at least one unique or primary key column",
+    );
+  });
+
   test("accepts a single-column table-level key as a cursor", () => {
     const tags = defineTable({
       sqlName: "tags",

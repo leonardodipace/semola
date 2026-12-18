@@ -34,7 +34,15 @@ const HAS_ONE_FILTER_KEYS = ["is", "isNot", ...TO_MANY_FILTER_KEYS] as const;
 const NULL_RELATION_FILTERS = new Set(["is", "isNot"]);
 const LIKE_OPERATORS = new Set(["startsWith", "endsWith", "contains"]);
 // Operators with no case-insensitive form; mode "insensitive" on them throws instead of being ignored.
-const UNFOLDED_OPERATORS = new Set(["in", "notIn", "between"]);
+const UNFOLDED_OPERATORS = new Set([
+  "in",
+  "notIn",
+  "between",
+  "has",
+  "hasSome",
+  "hasEvery",
+  "isEmpty",
+]);
 const ARRAY_OPERATORS = new Set(["has", "hasSome", "hasEvery", "isEmpty"]);
 
 const escapeLikeValue = (value: unknown) => {
@@ -273,7 +281,10 @@ export class WhereBuilder<
     const clauses: string[] = [];
 
     for (const [op, operand] of entries) {
-      if (operand === undefined) continue;
+      // Skipping it would drop the filter, so an update or delete would touch every row.
+      if (operand === undefined) {
+        throw new Error(`Where operator ${op} for field ${jsKey} is undefined`);
+      }
 
       const clause = this.buildOperator(
         column,
@@ -359,6 +370,13 @@ export class WhereBuilder<
       }
     }
 
+    // Postgres has no ILIKE on uuid, and uuids compare case-insensitively already.
+    if (column.sqlType === "uuid") {
+      throw new Error(
+        `mode "insensitive" does not apply to uuid column ${column.sqlName}`,
+      );
+    }
+
     const placeholder = this.nextPlaceholder();
     const serialized = serializeColumnValue(column, operand);
     const operator = OPERATORS[op as keyof typeof OPERATORS];
@@ -408,16 +426,10 @@ export class WhereBuilder<
       insensitive || isInsensitive(nested),
     );
 
-    if (clauses.length) return `NOT (${clauses.join(" AND ")})`;
+    // Operators without a clause match every row (notIn: []), so their negation matches none.
+    if (!clauses.length) return FALSE_WHERE_SQL;
 
-    const given = Object.entries(nested).some(([op, value]) => {
-      return op !== "mode" && value !== undefined;
-    });
-
-    // A given operator without a clause matched every row (notIn: []), so its negation matches none.
-    if (given) return FALSE_WHERE_SQL;
-
-    return undefined;
+    return `NOT (${clauses.join(" AND ")})`;
   }
 
   private buildArrayOperator(
@@ -434,7 +446,13 @@ export class WhereBuilder<
     const operators = this.spec.arrayOperators;
 
     if (op === "isEmpty") {
-      return operators.isEmpty(sqlName, operand === true);
+      if (typeof operand !== "boolean") {
+        throw new Error(
+          `Expected boolean for where operator: isEmpty for field ${jsKey}`,
+        );
+      }
+
+      return operators.isEmpty(sqlName, operand);
     }
 
     if (op === "has") {

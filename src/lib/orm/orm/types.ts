@@ -433,27 +433,42 @@ type TableColumnByName<
   TColumnName extends keyof TableColumns<T>,
 > = TableColumns<T>[TColumnName];
 
-type IsUniqueColumn<TColumn extends Column> =
-  TColumn["_meta"]["isPrimaryKey"] extends true
-    ? true
-    : TColumn["_meta"]["isUnique"];
-
 type FindUniqueColumnValue<TColumn extends Column> = NonNullable<
   ColumnValue<TColumn>
 >;
 
-// A table-level key with one column is as unique as a column-level one.
-type SingleKeyColumn<T extends Table> =
-  NonNullable<T["primaryKey"]> extends readonly [infer TKey]
-    ? TKey & keyof TableColumns<T>
+type IsUnion<TUnion, TAll = TUnion> = TUnion extends unknown
+  ? [TAll] extends [TUnion]
+    ? false
+    : true
+  : never;
+
+type ColumnLevelKeys<T extends Table> = {
+  [TColumnName in keyof TableColumns<T>]: TableColumnByName<
+    T,
+    TColumnName
+  >["_meta"]["isPrimaryKey"] extends true
+    ? TColumnName
     : never;
+}[keyof TableColumns<T>];
+
+// Mirrors the runtime: the table-level key, else every column-level .primaryKey() column.
+type KeyColumns<T extends Table> =
+  NonNullable<T["primaryKey"]> extends readonly [unknown, ...unknown[]]
+    ? NonNullable<T["primaryKey"]>[number] & keyof TableColumns<T>
+    : ColumnLevelKeys<T>;
+
+// A one-column key is unique on its own; a wider one only as a whole.
+type SingleKeyColumn<T extends Table> =
+  IsUnion<KeyColumns<T>> extends false ? KeyColumns<T> : never;
 
 type UniqueColumnKeys<T extends Table> =
   | SingleKeyColumn<T>
   | {
-      [TColumnName in keyof TableColumns<T>]: IsUniqueColumn<
-        TableColumnByName<T, TColumnName>
-      > extends true
+      [TColumnName in keyof TableColumns<T>]: TableColumnByName<
+        T,
+        TColumnName
+      >["_meta"]["isUnique"] extends true
         ? TColumnName
         : never;
     }[keyof TableColumns<T>];
@@ -465,9 +480,7 @@ type UniqueColumnWhereShape<T extends Table> = {
 };
 
 type CompositeKeyColumns<T extends Table> =
-  NonNullable<T["primaryKey"]> extends readonly (infer TKey)[]
-    ? TKey & keyof TableColumns<T>
-    : never;
+  IsUnion<KeyColumns<T>> extends true ? KeyColumns<T> : never;
 
 type CompositeKeyWhereShape<T extends Table> = {
   [TColumnName in CompositeKeyColumns<T>]: FindUniqueColumnValue<

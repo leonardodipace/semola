@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fromBunSql } from "../client/bun-sql.js";
-import { beginSqlite } from "./sqlite.js";
+import { beginSqlite, SQLITE_SPEC } from "./sqlite.js";
 
 describe("sqlite dialect", () => {
   test("beginSqlite serializes overlapping begin calls", async () => {
@@ -97,5 +97,10 @@ describe("sqlite dialect", () => {
     expect(await Promise.all([hold, detached])).toEqual(["hold", "detached"]);
 
     await sql.close();
+  });
+
+  test("parseArray returns a cell that is not JSON unchanged", () => {
+    expect(SQLITE_SPEC.parseArray('["a"]')).toEqual(["a"]);
+    expect(SQLITE_SPEC.parseArray("a,b")).toBe("a,b");
   });
 });

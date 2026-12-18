@@ -93,7 +93,7 @@ export type DialectSpec = {
   ) => string;
   // SQLite returns JSON columns as text; Postgres drivers decode them.
   returnsJsonAsText: boolean;
-  parseArray: (text: string) => unknown[];
+  parseArray: (text: string) => unknown;
   // Pagination for skip without take. SQLite: `LIMIT -1 OFFSET`. Postgres: `LIMIT ALL OFFSET`.
   // The builder appends the placeholder itself.
   unlimitedOffsetKeyword: string;

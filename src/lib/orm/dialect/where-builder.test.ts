@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { enumType, json, jsonb, string, uuid } from "../column/index.js";
+import { array, enumType, json, jsonb, string, uuid } from "../column/index.js";
 import { many } from "../orm/index.js";
 import { defineTable } from "../table/index.js";
 import { PlaceholderGenerator } from "./placeholder.js";
@@ -187,6 +187,37 @@ describe("where-builder", () => {
     expect(() => build({ between: ["a", "b"], mode: "insensitive" })).toThrow(
       'mode "insensitive" does not apply to between',
     );
+    expect(() =>
+      WhereBuilder.from({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        where: { id: { equals: "u-1", mode: "insensitive" } },
+      }),
+    ).toThrow('mode "insensitive" does not apply to uuid column id');
+  });
+
+  test("requires a boolean isEmpty operand", () => {
+    const posts = defineTable({
+      sqlName: "posts",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        tags: array(string("tags")).notNull(),
+      },
+    });
+    const build = (isEmpty: unknown) => {
+      return WhereBuilder.from({
+        spec: POSTGRES_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(POSTGRES_SPEC).asFn(),
+        table: posts,
+        where: { tags: { isEmpty } } as never,
+      });
+    };
+
+    expect(build(true).sql).toContain('"tags"');
+    expect(() => build("yes")).toThrow(
+      "Expected boolean for where operator: isEmpty for field tags",
+    );
   });
 
   test("negates object-shaped json only through operators", () => {
@@ -302,19 +333,22 @@ describe("where-builder", () => {
     expect(combined.params).toEqual(["u-1"]);
   });
 
-  test("drops a not whose nested operators are all undefined", () => {
-    const where = WhereBuilder.from({
-      spec: SQLITE_SPEC,
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
-      table: usersTable,
-      where: {
-        id: "u-1",
-        firstName: { not: { equals: undefined } },
-      },
-    });
+  test("rejects undefined operator operands and negates always-true operators to false", () => {
+    const build = (firstName: Record<string, unknown>) => {
+      return WhereBuilder.from({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        where: { id: "u-1", firstName },
+      });
+    };
 
-    expect(where.sql).toBe('"id" = ?');
-    expect(where.params).toEqual(["u-1"]);
+    expect(() => build({ equals: undefined })).toThrow(
+      "Where operator equals for field firstName is undefined",
+    );
+    expect(() => build({ not: { in: undefined } })).toThrow(
+      "Where operator in for field firstName is undefined",
+    );
 
     const notNotIn = WhereBuilder.from({
       spec: SQLITE_SPEC,

@@ -456,6 +456,22 @@ export const array = <
 >(
   element: ArrayElementBuilder<TType, TValue>,
 ): ColumnBuilder<"array", true, false, false, false, TValue[]> => {
+  const meta = element._meta;
+  const modified = [
+    !meta.isNullable,
+    meta.isPrimaryKey,
+    meta.isUnique,
+    meta.hasDefault,
+    element.references.tableColumn !== undefined,
+  ];
+
+  // The element only supplies a type; constraints and defaults belong on the array.
+  if (modified.includes(true)) {
+    throw new OrmError(
+      `array(${element.sqlName}) takes a plain element builder; put modifiers on the array`,
+    );
+  }
+
   return createBaseColumn<"array", TValue[]>(element.sqlName, "array", {
     element: {
       type: element.type,

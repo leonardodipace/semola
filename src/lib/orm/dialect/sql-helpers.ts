@@ -59,12 +59,17 @@ export const columnKey = (table: Table, column: object) => {
   return entry[0];
 };
 
-export const primaryKeysOf = (table: Table) => {
+// Several column-level .primaryKey() columns form one composite key, as migrations render them.
+const keyColumnsOf = (table: Table) => {
   if (table.primaryKey) return [...table.primaryKey];
 
-  const keys = Object.entries(table.columns)
+  return Object.entries(table.columns)
     .filter(([, column]) => column._meta.isPrimaryKey)
     .map(([key]) => key);
+};
+
+export const primaryKeysOf = (table: Table) => {
+  const keys = keyColumnsOf(table);
 
   if (!keys.length) {
     throw new Error(`Table ${table.sqlName} has no primary key`);
@@ -78,17 +83,20 @@ const isUniqueKeyColumn = (table: Table, key: string) => {
 
   if (!column) return false;
   if (column._meta.isUnique) return true;
-  if (!table.primaryKey) return column._meta.isPrimaryKey;
-  if (table.primaryKey.length !== 1) return false;
 
-  return table.primaryKey[0] === key;
+  const keys = keyColumnsOf(table);
+
+  if (keys.length !== 1) return false;
+
+  return keys[0] === key;
 };
 
 const hasCompositeKey = (table: Table, where: Record<string, unknown>) => {
-  if (!table.primaryKey) return false;
-  if (table.primaryKey.length < 2) return false;
+  const keys = keyColumnsOf(table);
 
-  return table.primaryKey.every((key) => {
+  if (keys.length < 2) return false;
+
+  return keys.every((key) => {
     if (where[key] === undefined) return false;
 
     return where[key] !== null;
@@ -126,7 +134,7 @@ export const validateFindUniqueWhere = (
   }
 
   if (hasCompositeKey(table, where)) {
-    return [...(table.primaryKey ?? [])];
+    return keyColumnsOf(table);
   }
 
   const [uniqueKey] = uniqueKeys;

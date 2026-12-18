@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  array,
   boolean,
   date,
   enumType,
@@ -59,6 +60,18 @@ describe("ORM column builders", () => {
     expect(() => string("role").dbDefault("  ", { as: "sql" })).toThrow(
       "empty dbDefault",
     );
+  });
+
+  test("array rejects an element builder that carries modifiers", () => {
+    expect(array(string("tags"))._meta.isNullable).toBe(true);
+    // @ts-expect-error modifiers belong on the array
+    expect(() => array(string("tags").notNull())).toThrow(
+      "array(tags) takes a plain element builder; put modifiers on the array",
+    );
+    expect(() => {
+      // @ts-expect-error modifiers belong on the array
+      return array(string("tags").default(() => "x"));
+    }).toThrow("array(tags) takes a plain element builder");
   });
 
   test("supports dbDefault for all supported value types", () => {

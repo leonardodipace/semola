@@ -360,5 +360,7 @@ export const withoutUnmanaged = (
 };
 
 export const emptySchema = () => {
-  return { tables: {} };
+  const schema: SchemaSnapshot = { tables: {} };
+
+  return schema;
 };

@@ -289,4 +289,4 @@ export type ColumnBuilder<
 export type ArrayElementBuilder<
   TType extends ArrayElementType,
   TValue extends ColumnRuntimeValueMap[TType],
-> = ColumnBuilder<TType, boolean, boolean, boolean, boolean, TValue>;
+> = ColumnBuilder<TType, true, false, false, false, TValue>;

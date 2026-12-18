@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { mightThrowSync } from "../../errors/index.js";
 import type { SqlClient, SqlExecutor } from "../client/types.js";
 import type { DialectSpec, DialectTransactionFn } from "./types.js";
 
@@ -83,7 +84,14 @@ export const SQLITE_SPEC: DialectSpec = {
   readColumn: (columnSql) => columnSql,
   formatPlaceholder: () => "?",
   returnsJsonAsText: true,
-  parseArray: (text) => JSON.parse(text),
+  // Like JSON columns, a cell that is not JSON (legacy data) comes back as is.
+  parseArray: (text) => {
+    const [error, parsed] = mightThrowSync(() => JSON.parse(text));
+
+    if (error) return text;
+
+    return parsed;
+  },
   unlimitedOffsetKeyword: "LIMIT -1 OFFSET",
   jsonObjectFunctionName: "json_object",
   jsonArrayAggregateFunctionName: "json_group_array",

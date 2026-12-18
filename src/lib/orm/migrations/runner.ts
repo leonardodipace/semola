@@ -501,7 +501,12 @@ export const createMigration = async (input: {
   const dialect = getMigrationDialect(config.db.$config.adapter);
   const to = snapshotSchema(config.db.$config.tables);
   const from = withoutUnmanaged(baseline.fromSchema, to.unmanaged);
-  const renamed = await resolveRenames(from, to, input.onRename);
+  // A table adopted from managed: false already exists, so it cannot be a rename target.
+  const renamed = await resolveRenames(
+    from,
+    withoutUnmanaged(to, baseline.fromSchema.unmanaged),
+    input.onRename,
+  );
   const diffOps = diffSchemas(renamed.from, to, dialect);
   const ops = [...renamed.ops, ...diffOps];
 

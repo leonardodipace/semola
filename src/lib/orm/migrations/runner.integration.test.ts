@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { mightThrow } from "../../errors/index.js";
 import {
   array,
   bigint,
@@ -21,6 +22,7 @@ import {
 } from "../integration-helpers.js";
 import { createOrm } from "../orm/index.js";
 import { defineTable } from "../table/index.js";
+import type { Table } from "../table/types.js";
 import {
   applyMigrations,
   createMigration,
@@ -1309,6 +1311,43 @@ export default defineConfig({
     });
 
     expect(folder).toMatch(/^\d{17}_add_user_roles$/);
+  });
+
+  test("adopting an unmanaged table is not offered as a rename target", async () => {
+    const dbFile = join(await mkdtemp(join(tmpdir(), "semola-db-")), "test.db");
+    const project = await setupProject(dbFile);
+    const config = await openConfig(project.root);
+    const legacyColumns = { id: uuid("id").primaryKey().notNull() };
+    const withTables = (tables: Record<string, Table>) => {
+      return {
+        ...config,
+        db: { ...config.db, $config: { ...config.db.$config, tables } },
+      };
+    };
+
+    const first = withTables({
+      users: project.users,
+      legacy: defineTable({
+        sqlName: "legacy",
+        columns: legacyColumns,
+        managed: false,
+      }),
+    });
+
+    await createMigration({ name: "first", config: first });
+    await applyMigrations(first);
+
+    const [error] = await mightThrow(
+      createMigration({
+        name: "adopt",
+        config: withTables({
+          legacy: defineTable({ sqlName: "legacy", columns: legacyColumns }),
+        }),
+        allowDestructive: true,
+      }),
+    );
+
+    expect(error?.message).toBeUndefined();
   });
 
   test("renames a table without dropping rows", async () => {

@@ -150,7 +150,7 @@ const accounts = defineTable({
 });
 ```
 
-- `date(name, { precision })` maps to `TIMESTAMP(precision)` on Postgres. Timestamps without a time zone are read and written as UTC at every level, including included relations and aggregates, on every client. On Postgres, Semola selects date columns as text so the `pg` client does not parse them in local time.
+- `date(name, { precision })` maps to `TIMESTAMP(precision)` on Postgres. Timestamps without a time zone are read and written as UTC at every level, including included relations and aggregates, on every client. On Postgres, Semola selects date columns as text so the `pg` client does not parse them in local time; this expects the default ISO `DateStyle`.
 - `enumType(name, values, { pgType })` uses a native Postgres enum type instead of `TEXT` with a `CHECK`. SQLite keeps `TEXT` with a `CHECK`.
 - `array(element)` takes another column builder for the element type. Postgres stores a native array (`TEXT[]`, `UUID[]`, `"account_plan"[]`). SQLite stores JSON text. Array columns take `.default(fn)` or `.dbDefault(sql, { as: "sql" })`.
 
@@ -175,7 +175,7 @@ const accounts = defineTable({
 | Who fills it | App, on `create()` | Database |
 | Omitted insert | Runs `fn` | Uses the SQL default (not `null`) |
 
-Use `.dbDefault()` when adding a `NOT NULL` column. `{ as: "sql" }` is for SQL expressions such as functions and `CURRENT_TIMESTAMP` (a single expression only). An auto-incrementing Postgres key uses its sequence: `integer("id").primaryKey().dbDefault("nextval('users_id_seq')", { as: "sql" })`.
+Use `.dbDefault()` when adding a `NOT NULL` column. `{ as: "sql" }` is for SQL expressions such as functions and `CURRENT_TIMESTAMP` (a single expression only). An auto-incrementing Postgres key uses an existing sequence (migrations do not create sequences): `integer("id").primaryKey().dbDefault("nextval('users_id_seq')", { as: "sql" })`.
 
 ### Composite keys and unmanaged tables
 
