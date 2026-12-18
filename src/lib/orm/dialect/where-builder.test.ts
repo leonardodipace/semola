@@ -168,6 +168,27 @@ describe("where-builder", () => {
     expect(nullWhere.params).toEqual([]);
   });
 
+  test("rejects mode insensitive on operators without a case-insensitive form", () => {
+    const build = (firstName: Record<string, unknown>) => {
+      return WhereBuilder.from({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        where: { firstName },
+      });
+    };
+
+    expect(build({ equals: "ada", mode: "insensitive" }).sql).toContain(
+      "lower(",
+    );
+    expect(() => build({ in: ["ada"], mode: "insensitive" })).toThrow(
+      'mode "insensitive" does not apply to in',
+    );
+    expect(() => build({ between: ["a", "b"], mode: "insensitive" })).toThrow(
+      'mode "insensitive" does not apply to between',
+    );
+  });
+
   test("negates object-shaped json only through operators", () => {
     const settings = defineTable({
       sqlName: "settings",

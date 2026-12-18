@@ -390,7 +390,7 @@ Every read runs as one SQL statement, includes and relation filters included. On
 | `not` | all | A value, `null` (`IS NOT NULL`), or nested operators to negate |
 | `lt`, `lte`, `gt`, `gte`, `between` | number, date, string | Ranges |
 | `contains`, `startsWith`, `endsWith` | string | `LIKE` with escaping |
-| `mode: "insensitive"` | string | Case-insensitive `equals` / `contains` / `startsWith` / `endsWith` (`ILIKE` on Postgres, `lower()` on SQLite, which folds ASCII only; SQLite `LIKE` is already ASCII case-insensitive) |
+| `mode: "insensitive"` | string | Case-insensitive `equals` / `contains` / `startsWith` / `endsWith`, also under `not` (`ILIKE` on Postgres, `lower()` on SQLite, which folds ASCII only; SQLite `LIKE` is already ASCII case-insensitive). Other operators with it throw |
 | `has`, `hasSome`, `hasEvery`, `isEmpty` | array | Element tests |
 
 `not` and `$not` follow SQL: a row whose column is `NULL` does not match `{ not: "x" }` or `{ $not: { name: "x" } }`. `every` counts a related row whose condition is `NULL` as failing, and `none` counts it as not matching.

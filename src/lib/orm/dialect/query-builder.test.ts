@@ -147,6 +147,24 @@ describe("DialectQueryBuilder", () => {
     );
   });
 
+  test("allows * only in COUNT aggregates", () => {
+    const builder = new DialectQueryBuilder({
+      spec: SQLITE_SPEC,
+      table: usersTable,
+      relations: {},
+    });
+
+    expect(builder.buildAggregate({ _count: true }).statement).toContain(
+      "COUNT(*)",
+    );
+    expect(() => builder.buildAggregate({ _sum: true } as never)).toThrow(
+      "_sum needs column names on table users",
+    );
+    expect(() => {
+      return builder.buildAggregate({ _max: { _all: true } } as never);
+    }).toThrow("_max needs column names on table users");
+  });
+
   test("accepts a single-column table-level key as a cursor", () => {
     const tags = defineTable({
       sqlName: "tags",

@@ -33,6 +33,8 @@ const TO_MANY_FILTER_KEYS = ["every", "some", "none"] as const;
 const HAS_ONE_FILTER_KEYS = ["is", "isNot", ...TO_MANY_FILTER_KEYS] as const;
 const NULL_RELATION_FILTERS = new Set(["is", "isNot"]);
 const LIKE_OPERATORS = new Set(["startsWith", "endsWith", "contains"]);
+// Operators with no case-insensitive form; mode "insensitive" on them throws instead of being ignored.
+const UNFOLDED_OPERATORS = new Set(["in", "notIn", "between"]);
 const ARRAY_OPERATORS = new Set(["has", "hasSome", "hasEvery", "isEmpty"]);
 
 const escapeLikeValue = (value: unknown) => {
@@ -296,6 +298,12 @@ export class WhereBuilder<
     operand: unknown,
     insensitive: boolean,
   ) {
+    if (insensitive) {
+      if (UNFOLDED_OPERATORS.has(op)) {
+        throw new Error(`mode "insensitive" does not apply to ${op}`);
+      }
+    }
+
     if (op === "in" || op === "notIn") {
       return this.buildInOperator(column, sqlName, jsKey, op, operand);
     }

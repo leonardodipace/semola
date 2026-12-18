@@ -599,6 +599,15 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
     return quoteIdentifier(this.requireColumn(key, label).sqlName);
   }
 
+  // Only COUNT accepts *; SUM(*), AVG(*), MIN(*) and MAX(*) are not SQL.
+  private assertStarAllowed(operation: string) {
+    if (operation === "_count") return;
+
+    throw new Error(
+      `${operation} needs column names on table ${this.table.sqlName}`,
+    );
+  }
+
   private aggregateFields(options: AggregateOptions<T, R>) {
     const fields: AggregateField[] = [];
 
@@ -608,6 +617,8 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
       if (!selection) continue;
 
       if (selection === true) {
+        this.assertStarAllowed(operation);
+
         fields.push({ operation, key: "*", alias: `agg${fields.length}` });
         continue;
       }
@@ -621,6 +632,7 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
         const alias = `agg${fields.length}`;
 
         if (key === "_all") {
+          this.assertStarAllowed(operation);
           fields.push({ operation, key, alias });
           continue;
         }
