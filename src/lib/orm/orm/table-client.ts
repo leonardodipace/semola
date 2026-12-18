@@ -77,6 +77,7 @@ export class TableClientImpl<
     return this.dialect.groupBy(this.sql, options, this.scope);
   }
 
+  // Result types below are explicit because inferring them exceeds the serializable type size (TS7056).
   public upsert<const TOptions extends UpsertOptions<T, TRelations>>(
     options: TOptions,
   ): Promise<CreateResult<T, TRelations, TOptions>> {
