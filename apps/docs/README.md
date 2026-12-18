@@ -57,16 +57,11 @@ The reference pages at `/docs/<module>` render the library's own `docs/*.md` unc
 
 Each number is printed on the site with its date and method.
 
-## QA
+## Screenshots
 
 ```sh
-bun run qa            # html-validate, links, axe (WCAG 2.2 AA) in both themes, layout shift,
-                      # overflow at 375px, keyboard, reduced motion, JS budget, cspell, Lighthouse
 bun run screenshots   # every page at 375/768/1280/1728 in both themes, into qa/screenshots
-bun run video         # the QA walkthrough, qa/semola-e2e-qa.mp4
 ```
-
-`bun run qa` writes `qa/report.json` and exits non-zero on any failure.
 
 ## Layout
 
@@ -78,7 +73,7 @@ src/styles       tokens.css (OKLCH, type, space), global.css, code.css, prose.cs
 src/scripts      site.ts: the only client script (theme, copy, search, tabs, shortcuts, analytics)
 src/data         generated JSON; do not edit by hand
 examples         compiled, tested sample sources
-scripts          build, measurement, OG, assets, QA
+scripts          build, measurement, OG, assets, screenshots
 public           _headers, _redirects, icons, manifest
 ```
 

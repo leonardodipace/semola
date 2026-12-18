@@ -2,10 +2,5 @@
 .wrangler
 # Local Worker secrets from wrangler dev.
 .dev.vars*
-# QA output (screenshots, frames, reports).
+# Screenshots.
 qa/
-# Rendered video files. Re-render with `bun run video:x`.
-video/.frames
-video/*.mp4
-video/*-poster.png
-video/contact-sheet*.png

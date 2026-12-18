@@ -1,6 +1,6 @@
 # Launch
 
-Everything here needs credentials or decisions only the owner has. The site builds and passes QA without any of it.
+Everything here needs credentials or decisions only the owner has. The site builds without any of it.
 
 ## 1. Before deploying
 

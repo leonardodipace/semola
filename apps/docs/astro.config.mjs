@@ -18,9 +18,5 @@ export default defineConfig({
       transformers: [copyButton],
     },
   },
-  integrations: [
-    sitemap({
-      filter: (page) => !page.includes("/styleguide"),
-    }),
-  ],
+  integrations: [sitemap()],
 });
