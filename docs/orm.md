@@ -179,7 +179,7 @@ Use `.dbDefault()` when adding a `NOT NULL` column. `{ as: "sql" }` is for SQL e
 
 ### Composite keys and unmanaged tables
 
-`primaryKey` declares a composite primary key. Key columns must be `.notNull()`, and a `.unique()` column cannot be part of a wider key (it is a key on its own). `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. The key's columns follow the order they are declared in `columns`.
+`primaryKey` declares a composite primary key. Key columns must be `.notNull()`, and a `.unique()` column cannot be part of a wider key (it is a key on its own). `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. Several column-level `.primaryKey()` columns form the same composite key, so a where or `cursor` on only one of them is rejected. The key's columns follow the order they are declared in `columns`.
 
 ```typescript
 const roleToUser = defineTable({
@@ -391,7 +391,7 @@ Every read runs as one SQL statement, includes and relation filters included. On
 | `lt`, `lte`, `gt`, `gte`, `between` | number, date, string | Ranges |
 | `contains`, `startsWith`, `endsWith` | string | `LIKE` with escaping |
 | `mode: "insensitive"` | string | Case-insensitive `equals` / `contains` / `startsWith` / `endsWith`, also under `not` (`ILIKE` on Postgres, `lower()` on SQLite, which folds ASCII only; SQLite `LIKE` is already ASCII case-insensitive). Other operators with it throw |
-| `has`, `hasSome`, `hasEvery`, `isEmpty` | array | Element tests |
+| `has`, `hasSome`, `hasEvery`, `isEmpty` | array | Element tests; a NULL array matches neither `isEmpty: true` nor `isEmpty: false` |
 
 `not` and `$not` follow SQL: a row whose column is `NULL` does not match `{ not: "x" }` or `{ $not: { name: "x" } }`. `every` counts a related row whose condition is `NULL` as failing, and `none` counts it as not matching.
 

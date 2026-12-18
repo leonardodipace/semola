@@ -175,6 +175,13 @@ describe("DialectQueryBuilder", () => {
     expect(() => {
       return builder.buildAggregate({ _max: { isActive: true } } as never);
     }).toThrow("_max does not apply to boolean column isActive");
+    expect(
+      builder.buildGroupBy({
+        by: ["firstName"],
+        _count: true,
+        orderBy: { firstName: "asc" },
+      }).statement,
+    ).toContain('ORDER BY "users"."first_name" ASC');
   });
 
   test("upserts on every column of a key declared with several .primaryKey() columns", () => {

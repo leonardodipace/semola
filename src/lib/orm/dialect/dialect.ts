@@ -52,6 +52,8 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   public readonly name;
   private builder: DialectQueryBuilder<T, R>;
   private parser;
+  // Related dialects keep their own row and column caches, so each is built once.
+  private related = new Map<Table, SqlDialect<Table, TableRelations>>();
 
   public constructor(input: CreateDialectInput<T, R>) {
     this.name = input.spec.name;
@@ -525,13 +527,21 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   }
 
   private relatedDialect(table: Table) {
-    return new SqlDialect({
+    const cached = this.related.get(table);
+
+    if (cached) return cached;
+
+    const dialect = new SqlDialect<Table, TableRelations>({
       spec: this.builder.spec,
       table,
       relations: this.builder.tableRelationsMap.get(table) ?? {},
       tableRelationsMap: this.builder.tableRelationsMap,
       omitMap: this.builder.omitMap,
     });
+
+    this.related.set(table, dialect);
+
+    return dialect;
   }
 
   private async findExisting(

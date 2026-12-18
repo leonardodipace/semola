@@ -313,9 +313,11 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
 
     this.assertGroupByOrder(by, options.orderBy);
 
+    // Qualified, because ORDER BY reads a bare name as an output alias such as by0 first.
     const orderBy = selectClauseBuilder.buildOrderBy(
       this.table,
       options.orderBy,
+      this.tableName,
     );
     const pagination = selectClauseBuilder.buildPagination(
       this.spec,
