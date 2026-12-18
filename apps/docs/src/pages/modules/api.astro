@@ -27,7 +27,7 @@ const openapi = JSON.stringify(
   </Feature>
 
   <Feature title="Return a field you did not declare, and it fails to compile." id="leaks" stack>
-    <p>The handler below returns the whole database row. The 200 schema has no <code>passwordHash</code>, so the compiler stops it before the code runs.</p>
+    <p>The handler below returns the whole database row. The 200 schema has no <code>passwordHash</code>, so the compiler stops it before the code runs. Hover the underlined <code>row</code> to read the error.</p>
     <LeakDemo slot="demo" />
   </Feature>
 

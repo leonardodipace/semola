@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-17",
+  "measuredAt": "2026-12-18",
   "method": "Non-blank, non-comment lines in src/lib/<module> for each module the package exports, excluding tests and fixtures.",
   "total": 21743,
   "modules": [

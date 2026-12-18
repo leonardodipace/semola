@@ -450,3 +450,61 @@
     animation: none;
   }
 }
+
+/* A compiler error on a squiggled token (LeakDemo): the same popup, with the
+   diagnostic in place of a type. */
+.ts-hover.squiggle {
+  text-decoration: underline wavy var(--code-squiggle);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.ts-hover.squiggle:hover,
+.ts-hover.squiggle[aria-describedby] {
+  background: color-mix(in oklch, var(--danger) 14%, transparent);
+}
+
+.ts-popup .ts-error {
+  max-width: 64ch;
+  white-space: normal;
+}
+
+.ts-popup .ts-error p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ts-error-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  color: var(--danger);
+}
+
+.ts-error-version {
+  margin-left: auto;
+  padding-left: var(--space-4);
+  font-size: var(--text-2xs);
+  color: var(--text-3);
+}
+
+.ts-error-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.ts-error-main {
+  color: var(--text-2);
+}
+
+.ts-error-why {
+  padding-left: calc(var(--depth) * 1.5ch);
+  color: var(--text);
+}
+
+.ts-error-why:last-child {
+  font-weight: 600;
+}
