@@ -2899,6 +2899,36 @@ describe("orm migrations postgres types and unmanaged tables", () => {
     expect(sql).toContain(`ALTER TYPE "level" ADD VALUE IF NOT EXISTS 'max';`);
   });
 
+  test("rejects a default on an enum value added in the same migration", () => {
+    const usersFor = (values: string[], fallback: string) => {
+      return defineTable({
+        sqlName: "users",
+        columns: {
+          id: uuid("id").primaryKey().notNull(),
+          level: enumType("level", values, { pgType: "level" }).dbDefault(
+            fallback,
+          ),
+        },
+      });
+    };
+    const before = snapshotSchema({ users: usersFor(["low"], "low") });
+
+    expect(
+      render(
+        "postgres",
+        before,
+        snapshotSchema({ users: usersFor(["low", "high"], "low") }),
+      ),
+    ).toContain(`ADD VALUE IF NOT EXISTS 'high'`);
+    expect(() =>
+      render(
+        "postgres",
+        before,
+        snapshotSchema({ users: usersFor(["low", "high"], "high") }),
+      ),
+    ).toThrow("added to enum level in this migration");
+  });
+
   test("rejects one enum type declared with different values", () => {
     const users = defineTable({
       sqlName: "users",

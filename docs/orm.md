@@ -635,7 +635,7 @@ migrations/
     schema.json
 ```
 
-Native enum types (`enumType(..., { pgType })`) get `CREATE TYPE` before the tables that use them, `ALTER TYPE ... ADD VALUE` (in the declared position) when values are added, and `DROP TYPE` after the last column using them is gone. Postgres cannot remove a value from an enum type, so removed values stay in the database, and reordering existing values generates no SQL. A value added by a migration cannot be used in that same migration (for example as a column default); use it from a later migration. Tables defined with `managed: false` never appear in migrations, and migrations never create or drop an enum type they use.
+Native enum types (`enumType(..., { pgType })`) get `CREATE TYPE` before the tables that use them, `ALTER TYPE ... ADD VALUE` (in the declared position) when values are added, and `DROP TYPE` after the last column using them is gone. Postgres cannot remove a value from an enum type, so removed values stay in the database, and reordering existing values generates no SQL. A value added by a migration cannot be used in that same migration, so a column default on it fails to generate; use it from a later migration. Tables defined with `managed: false` never appear in migrations, and migrations never create or drop an enum type they use.
 
 Migrations do not generate foreign-key `ON DELETE` / `ON UPDATE` actions, `CONCURRENTLY`, custom Postgres `USING` expressions, or expression indexes.
 

@@ -1,6 +1,7 @@
 import type { CheckSnapshot } from "../checks/types.js";
 import { MigrationError } from "../errors.js";
 import type { IndexSnapshot } from "../indexes/types.js";
+import { quoteLiteral } from "../utils.js";
 import type { MigrationDialect } from "./dialect/index.js";
 import { enumTypesOf, withoutUnmanaged } from "./snapshot.js";
 import type {
@@ -346,6 +347,27 @@ const enumOps = (
   return ops;
 };
 
+// Postgres rejects a new enum value inside the transaction that added it.
+const assertNewEnumValuesUnused = (ops: MigrationOp[], to: SchemaSnapshot) => {
+  for (const op of ops) {
+    if (op.kind !== "addEnumValues") continue;
+
+    const added = new Set(op.values.map(({ value }) => quoteLiteral(value)));
+
+    for (const table of Object.values(to.tables)) {
+      for (const column of Object.values(table.columns)) {
+        if (column.pgType !== op.name) continue;
+        if (column.dbDefault === undefined) continue;
+        if (!added.has(column.dbDefault)) continue;
+
+        throw new MigrationError(
+          `Column ${table.name}.${column.name} defaults to ${column.dbDefault}, added to enum ${op.name} in this migration; add the value in an earlier migration`,
+        );
+      }
+    }
+  }
+};
+
 export const diffSchemas = (
   previous: SchemaSnapshot,
   next: SchemaSnapshot,
@@ -380,5 +402,9 @@ export const diffSchemas = (
     ...(next.unmanagedEnums ?? []),
   ]);
 
-  return [...enumOps(from, to, external), ...normalized];
+  const enums = enumOps(from, to, external);
+
+  assertNewEnumValuesUnused(enums, to);
+
+  return [...enums, ...normalized];
 };
