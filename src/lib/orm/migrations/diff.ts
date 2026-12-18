@@ -352,16 +352,23 @@ const assertNewEnumValuesUnused = (ops: MigrationOp[], to: SchemaSnapshot) => {
   for (const op of ops) {
     if (op.kind !== "addEnumValues") continue;
 
-    const added = new Set(op.values.map(({ value }) => quoteLiteral(value)));
+    const added = op.values.map(({ value }) => quoteLiteral(value));
 
     for (const table of Object.values(to.tables)) {
       for (const column of Object.values(table.columns)) {
-        if (column.pgType !== op.name) continue;
-        if (column.dbDefault === undefined) continue;
-        if (!added.has(column.dbDefault)) continue;
+        const pgType = column.pgType ?? column.element?.pgType;
+        const fallback = column.dbDefault;
+
+        if (pgType !== op.name) continue;
+        if (fallback === undefined) continue;
+
+        // Array defaults are SQL such as ARRAY['new'], so the literal is searched for.
+        const used = added.find((literal) => fallback.includes(literal));
+
+        if (used === undefined) continue;
 
         throw new MigrationError(
-          `Column ${table.name}.${column.name} defaults to ${column.dbDefault}, added to enum ${op.name} in this migration; add the value in an earlier migration`,
+          `Column ${table.name}.${column.name} defaults to ${used}, added to enum ${op.name} in this migration; add the value in an earlier migration`,
         );
       }
     }

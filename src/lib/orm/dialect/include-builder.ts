@@ -334,17 +334,16 @@ export class IncludeBuilder {
 
   private buildJsonObject(input: JsonObjectInput) {
     const { context, alias, table, nested, select } = input;
-    const hasSelect = select !== undefined && Object.keys(select).length > 0;
+    const selectKeys = Object.keys(select ?? {});
+    const hasSelect = selectKeys.length > 0;
     const omitted = context.omitMap.get(table);
     const pairs: string[] = [];
 
-    if (hasSelect) {
-      for (const key of Object.keys(select)) {
-        if (!(key in table.columns)) {
-          throw new Error(
-            `Unknown select key "${key}" on table ${table.sqlName}`,
-          );
-        }
+    for (const key of selectKeys) {
+      if (!(key in table.columns)) {
+        throw new Error(
+          `Unknown select key "${key}" on table ${table.sqlName}`,
+        );
       }
     }
 

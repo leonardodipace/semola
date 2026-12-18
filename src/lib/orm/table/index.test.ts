@@ -43,6 +43,13 @@ describe("defineTable", () => {
     expect(() =>
       defineTable({
         sqlName: "links",
+        columns: { a: uuid("a").notNull() },
+        primaryKey: () => ["typo"] as never,
+      }),
+    ).toThrow("Table links primaryKey column typo is not a column");
+    expect(() =>
+      defineTable({
+        sqlName: "links",
         columns: { a: uuid("a").notNull().unique(), b: uuid("b").notNull() },
         primaryKey: (columns) => [columns.a, columns.b],
       }),

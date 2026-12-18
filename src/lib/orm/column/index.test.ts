@@ -72,6 +72,9 @@ describe("ORM column builders", () => {
       // @ts-expect-error modifiers belong on the array
       return array(string("tags").default(() => "x"));
     }).toThrow("array(tags) takes a plain element builder");
+    expect(() => array(string("tags").onUpdate(() => "x"))).toThrow(
+      "array(tags) takes a plain element builder",
+    );
   });
 
   test("supports dbDefault for all supported value types", () => {

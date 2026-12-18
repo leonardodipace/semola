@@ -84,11 +84,11 @@ const isUniqueKeyColumn = (table: Table, key: string) => {
   if (!column) return false;
   if (column._meta.isUnique) return true;
 
-  const keys = keyColumnsOf(table);
+  const [onlyKey, ...rest] = keyColumnsOf(table);
 
-  if (keys.length !== 1) return false;
+  if (rest.length) return false;
 
-  return keys[0] === key;
+  return onlyKey === key;
 };
 
 const hasCompositeKey = (table: Table, where: Record<string, unknown>) => {

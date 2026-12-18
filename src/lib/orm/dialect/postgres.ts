@@ -52,7 +52,7 @@ const formatColumnPlaceholder = (
 
   // ARRAY(SELECT ...) turns NULL into '{}', so NULL is checked first.
   if (valueType.element) {
-    return `CASE WHEN ${placeholder}::text IS NULL THEN NULL ELSE ARRAY(SELECT jsonb_array_elements_text(${placeholder}::text::jsonb))::${scalarType(valueType.element)}[] END`;
+    return `CASE WHEN ${placeholder}::text IS NULL THEN NULL ELSE ARRAY(SELECT value FROM jsonb_array_elements_text(${placeholder}::text::jsonb) WITH ORDINALITY ORDER BY ordinality)::${scalarType(valueType.element)}[] END`;
   }
 
   if (valueType.pgType) return `${placeholder}::${scalarType(valueType)}`;

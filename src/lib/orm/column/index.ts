@@ -462,6 +462,7 @@ export const array = <
     meta.isPrimaryKey,
     meta.isUnique,
     meta.hasDefault,
+    meta.onUpdate !== undefined,
     element.references.tableColumn !== undefined,
   ];
 

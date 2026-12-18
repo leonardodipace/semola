@@ -59,7 +59,13 @@ const assertCompositePrimaryKey = (
   for (const key of primaryKey) {
     const meta = columns[key]?._meta;
 
-    if (meta?.isNullable !== false) {
+    if (!meta) {
+      throw new OrmError(
+        `Table ${sqlName} primaryKey column ${key} is not a column`,
+      );
+    }
+
+    if (meta.isNullable) {
       throw new OrmError(
         `Table ${sqlName} primaryKey column ${key} needs .notNull()`,
       );

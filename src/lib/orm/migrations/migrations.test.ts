@@ -2927,6 +2927,39 @@ describe("orm migrations postgres types and unmanaged tables", () => {
         snapshotSchema({ users: usersFor(["low", "high"], "high") }),
       ),
     ).toThrow("added to enum level in this migration");
+
+    const history = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        levels: array(
+          enumType("level", ["low", "high"], { pgType: "level" }),
+        ).dbDefault("ARRAY['high']::level[]", { as: "sql" }),
+      },
+    });
+
+    expect(() =>
+      render("postgres", before, snapshotSchema({ users: history })),
+    ).toThrow("defaults to 'high'");
+  });
+
+  test("does not warn about a CHECK when a native enum loses values", () => {
+    const usersFor = (values: string[]) => {
+      return defineTable({
+        sqlName: "users",
+        columns: {
+          id: uuid("id").primaryKey().notNull(),
+          level: enumType("level", values, { pgType: "level" }),
+        },
+      });
+    };
+    const sql = render(
+      "postgres",
+      snapshotSchema({ users: usersFor(["low", "high"]) }),
+      snapshotSchema({ users: usersFor(["low"]) }),
+    );
+
+    expect(sql).not.toContain("CHECK");
   });
 
   test("rejects one enum type declared with different values", () => {

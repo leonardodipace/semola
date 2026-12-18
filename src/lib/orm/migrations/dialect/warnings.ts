@@ -58,6 +58,13 @@ const enumCheckMayFail = (from: ColumnSnapshot, to: ColumnSnapshot) => {
   return false;
 };
 
+// A native enum type keeps removed values, so its column has nothing to recheck.
+const keepsNativeEnum = (from: ColumnSnapshot, to: ColumnSnapshot) => {
+  if (to.pgType === undefined) return false;
+
+  return from.pgType === to.pgType;
+};
+
 const enumCheckWarning = (label: string, column: ColumnSnapshot) => {
   return `-- warning: ${label} enum CHECK fails if existing rows have values outside ${column.enumValues?.join(", ")}`;
 };
@@ -131,6 +138,8 @@ export const dataLossWarnings = (ops: MigrationOp[]) => {
           );
         }
       }
+
+      if (keepsNativeEnum(op.from, op.to)) continue;
 
       if (enumCheckMayFail(op.from, op.to)) {
         warnings.push(

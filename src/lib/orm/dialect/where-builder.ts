@@ -315,7 +315,11 @@ export class WhereBuilder<
       }
     }
 
-    if (op === "in" || op === "notIn") {
+    if (op === "in") {
+      return this.buildInOperator(column, sqlName, jsKey, op, operand);
+    }
+
+    if (op === "notIn") {
       return this.buildInOperator(column, sqlName, jsKey, op, operand);
     }
 
