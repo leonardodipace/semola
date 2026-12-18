@@ -2940,7 +2940,42 @@ describe("orm migrations postgres types and unmanaged tables", () => {
 
     expect(() =>
       render("postgres", before, snapshotSchema({ users: history })),
-    ).toThrow("defaults to 'high'");
+    ).toThrow("Column users.level default uses 'high'");
+
+    const checked = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        level: enumType("level", ["low", "high"], { pgType: "level" }),
+      },
+      checks: (columns) => [
+        check("users_level_check").on(columns.level).where("level <> 'high'"),
+      ],
+    });
+
+    expect(() =>
+      render("postgres", before, snapshotSchema({ users: checked })),
+    ).toThrow("Check users_level_check uses 'high'");
+  });
+
+  test("treats TIMESTAMP and TIMESTAMP(6) as the same type", () => {
+    const eventsWith = (precision?: number) => {
+      return defineTable({
+        sqlName: "events",
+        columns: {
+          id: uuid("id").primaryKey().notNull(),
+          at: date("at", { precision }),
+        },
+      });
+    };
+
+    expect(
+      diffSchemas(
+        snapshotSchema({ events: eventsWith() }),
+        snapshotSchema({ events: eventsWith(6) }),
+        getMigrationDialect("postgres"),
+      ),
+    ).toEqual([]);
   });
 
   test("sqlite ignores column facts its DDL does not use", () => {

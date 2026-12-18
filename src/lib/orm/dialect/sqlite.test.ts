@@ -101,7 +101,7 @@ describe("sqlite dialect", () => {
 
   test("array operators treat a cell that is not JSON as unknown", async () => {
     const sql = new Bun.SQL(":memory:");
-    const { has, isEmpty } = SQLITE_SPEC.arrayOperators;
+    const { has, hasEvery, isEmpty } = SQLITE_SPEC.arrayOperators;
 
     await sql.unsafe("CREATE TABLE t (tags TEXT)");
     await sql.unsafe(`INSERT INTO t VALUES ('a,b'), ('["a"]'), (NULL)`);
@@ -118,6 +118,11 @@ describe("sqlite dialect", () => {
     expect(await count(has("tags", "?"), ["a"])).toBe(1);
     expect(await count(`NOT (${has("tags", "?")})`, ["a"])).toBe(0);
     expect(await count(isEmpty("tags", false))).toBe(1);
+
+    await sql.unsafe(`INSERT INTO t VALUES ('["a",null]')`);
+
+    expect(await count(hasEvery("tags", "?"), ['["b"]'])).toBe(0);
+    expect(await count(hasEvery("tags", "?"), ['["a"]'])).toBe(2);
 
     await sql.close();
   });

@@ -171,7 +171,10 @@ describe("DialectQueryBuilder", () => {
     }).toThrow("Unknown aggregate _summ on table users");
     expect(() => {
       return builder.buildAggregate({ _sum: { firstName: true } } as never);
-    }).toThrow("_sum needs a number column, got firstName");
+    }).toThrow("_sum does not apply to string column firstName");
+    expect(() => {
+      return builder.buildAggregate({ _max: { isActive: true } } as never);
+    }).toThrow("_max does not apply to boolean column isActive");
   });
 
   test("upserts on every column of a key declared with several .primaryKey() columns", () => {

@@ -2216,7 +2216,9 @@ for (const live of integrationAdapters()) {
 
       expect(updateError?.message).toContain("Record not found");
       expect(deleteError?.message).toContain("Record not found");
-      expect(upsertError?.message).toContain("Record not found");
+      expect(upsertError?.message).toContain(
+        "conflicts with a row outside the scope",
+      );
 
       const cy = await orm.users.findUnique({ where: { id: "u3" } });
 

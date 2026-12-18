@@ -27,6 +27,7 @@ import { RowParser } from "./row-parser.js";
 import {
   COLUMN_VALUE_AGGREGATES,
   columnKey,
+  keyColumnsOf,
   primaryKeysOf,
 } from "./sql-helpers.js";
 import type {
@@ -40,12 +41,8 @@ import type {
   Row,
 } from "./types.js";
 
-const isLinkKey = (
-  primaryKey: readonly string[] | undefined,
-  fromKey: string,
-  toKey: string,
-) => {
-  if (primaryKey?.length !== 2) return false;
+const isLinkKey = (primaryKey: string[], fromKey: string, toKey: string) => {
+  if (primaryKey.length !== 2) return false;
   if (!primaryKey.includes(fromKey)) return false;
 
   return primaryKey.includes(toKey);
@@ -171,8 +168,16 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     scope?: QueryScope,
   ) {
     const query = this.builder.buildUpsert(options, scope);
+    const [row] = await this.executeQuery(sql, query);
 
-    return this.executeOne(sql, query, "upsert");
+    // DO UPDATE only skips the conflicting row when the scope hides it.
+    if (!row) {
+      throw new Error(
+        `Upsert on table ${this.builder.table.sqlName} conflicts with a row outside the scope`,
+      );
+    }
+
+    return row;
   }
 
   public async update<const TOptions extends UpdateOptions<T, R>>(
@@ -478,7 +483,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     }
 
     // A join table keyed by both links upserts, so concurrent connects cannot race.
-    const keyed = isLinkKey(link.through.primaryKey, fromKey, toKey);
+    const keyed = isLinkKey(keyColumnsOf(link.through), fromKey, toKey);
 
     for (const where of [...(input.set ?? []), ...(input.connect ?? [])]) {
       const joinRow = await linkTo(where);

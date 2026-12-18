@@ -53,7 +53,22 @@ const AGGREGATE_OPERATIONS = [
 ] as const;
 
 const KNOWN_AGGREGATES = new Set<string>(AGGREGATE_OPERATIONS);
-const NUMERIC_AGGREGATES = new Set(["_sum", "_avg"]);
+const NUMBER_TYPES: ReadonlySet<string> = new Set(["number"]);
+const ORDERED_TYPES: ReadonlySet<string> = new Set([
+  "number",
+  "string",
+  "date",
+  "enum",
+]);
+
+// The column types each aggregate accepts; COUNT takes any column.
+const AGGREGATE_COLUMN_TYPES: Record<string, ReadonlySet<string> | undefined> =
+  {
+    _sum: NUMBER_TYPES,
+    _avg: NUMBER_TYPES,
+    _min: ORDERED_TYPES,
+    _max: ORDERED_TYPES,
+  };
 
 const AGGREGATE_FUNCTIONS = {
   _count: "COUNT",
@@ -651,9 +666,13 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
 
         const column = this.requireColumn(key, operation);
 
-        if (NUMERIC_AGGREGATES.has(operation)) {
-          if (column.type !== "number") {
-            throw new Error(`${operation} needs a number column, got ${key}`);
+        const allowed = AGGREGATE_COLUMN_TYPES[operation];
+
+        if (allowed) {
+          if (!allowed.has(column.type)) {
+            throw new Error(
+              `${operation} does not apply to ${column.type} column ${key}`,
+            );
           }
         }
 

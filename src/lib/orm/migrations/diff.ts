@@ -5,31 +5,51 @@ import { quoteLiteral } from "../utils.js";
 import type { MigrationDialect } from "./dialect/index.js";
 import { enumTypesOf, withoutUnmanaged } from "./snapshot.js";
 import type {
+  ColumnElementSnapshot,
   ColumnSnapshot,
   EnumValueAddition,
   MigrationOp,
+  ScalarTypeSnapshot,
   SchemaSnapshot,
   TableSnapshot,
 } from "./types.js";
 
-const columnsEqual = (a: ColumnSnapshot, b: ColumnSnapshot) => {
-  if (a.name !== b.name) return false;
+// Postgres TIMESTAMP keeps microseconds, the same as TIMESTAMP(6).
+const DEFAULT_PRECISION = 6;
+
+const typesEqual = (a: ScalarTypeSnapshot, b: ScalarTypeSnapshot) => {
   if (a.type !== b.type) return false;
   if (a.sqlType !== b.sqlType) return false;
-  if (a.precision !== b.precision) return false;
   if (a.pgType !== b.pgType) return false;
-  if (JSON.stringify(a.element) !== JSON.stringify(b.element)) return false;
+
+  const precision = a.precision ?? DEFAULT_PRECISION;
+
+  if (precision !== (b.precision ?? DEFAULT_PRECISION)) return false;
+
+  return JSON.stringify(a.enumValues) === JSON.stringify(b.enumValues);
+};
+
+const elementsEqual = (
+  a: ColumnElementSnapshot | undefined,
+  b: ColumnElementSnapshot | undefined,
+) => {
+  if (!a) return !b;
+  if (!b) return false;
+
+  return typesEqual(a, b);
+};
+
+const columnsEqual = (a: ColumnSnapshot, b: ColumnSnapshot) => {
+  if (a.name !== b.name) return false;
+  if (!typesEqual(a, b)) return false;
+  if (!elementsEqual(a.element, b.element)) return false;
   if (a.isNullable !== b.isNullable) return false;
   if (a.isPrimaryKey !== b.isPrimaryKey) return false;
   if (a.isUnique !== b.isUnique) return false;
   if (a.dbDefault !== b.dbDefault) return false;
   if (a.references?.table !== b.references?.table) return false;
-  if (a.references?.column !== b.references?.column) return false;
-  if (JSON.stringify(a.enumValues) !== JSON.stringify(b.enumValues)) {
-    return false;
-  }
 
-  return true;
+  return a.references?.column === b.references?.column;
 };
 
 const checksEqual = (a: CheckSnapshot, b: CheckSnapshot) => {
@@ -347,6 +367,39 @@ const enumOps = (
   return ops;
 };
 
+// SQL in a table that may name values of the enum type: defaults, checks and partial indexes.
+const enumUses = (table: TableSnapshot, enumName: string) => {
+  const uses: Array<[label: string, sql: string]> = [];
+  let usesEnum = false;
+
+  for (const column of Object.values(table.columns)) {
+    if ((column.pgType ?? column.element?.pgType) !== enumName) continue;
+
+    usesEnum = true;
+
+    if (column.dbDefault === undefined) continue;
+
+    uses.push([
+      `Column ${table.name}.${column.name} default`,
+      column.dbDefault,
+    ]);
+  }
+
+  if (!usesEnum) return uses;
+
+  for (const check of Object.values(table.checks)) {
+    uses.push([`Check ${check.name}`, check.expression]);
+  }
+
+  for (const index of Object.values(table.indexes)) {
+    if (index.where === undefined) continue;
+
+    uses.push([`Index ${index.name}`, index.where]);
+  }
+
+  return uses;
+};
+
 // Postgres rejects a new enum value inside the transaction that added it.
 const assertNewEnumValuesUnused = (ops: MigrationOp[], to: SchemaSnapshot) => {
   for (const op of ops) {
@@ -355,20 +408,13 @@ const assertNewEnumValuesUnused = (ops: MigrationOp[], to: SchemaSnapshot) => {
     const added = op.values.map(({ value }) => quoteLiteral(value));
 
     for (const table of Object.values(to.tables)) {
-      for (const column of Object.values(table.columns)) {
-        const pgType = column.pgType ?? column.element?.pgType;
-        const fallback = column.dbDefault;
-
-        if (pgType !== op.name) continue;
-        if (fallback === undefined) continue;
-
-        // Array defaults are SQL such as ARRAY['new'], so the literal is searched for.
-        const used = added.find((literal) => fallback.includes(literal));
+      for (const [label, sql] of enumUses(table, op.name)) {
+        const used = added.find((literal) => sql.includes(literal));
 
         if (used === undefined) continue;
 
         throw new MigrationError(
-          `Column ${table.name}.${column.name} defaults to ${used}, added to enum ${op.name} in this migration; add the value in an earlier migration`,
+          `${label} uses ${used}, added to enum ${op.name} in this migration; add the value in an earlier migration`,
         );
       }
     }

@@ -486,7 +486,7 @@ await scoped.computers.findMany(); // only this org's computers
 await scoped.$transaction(async (tx) => tx.users.count());
 ```
 
-The rule's where is ANDed into `findMany` / `findFirst` / `findUnique`, `count`, `aggregate`, `groupBy`, `update` / `updateMany`, `delete` / `deleteMany`, the update side of `upsert`, relation filters, and included relations. An `update`, `delete`, or `upsert` on a row outside the scope throws `Record not found`. A many-to-many `set` replaces only links to targets the scope can see.
+The rule's where is ANDed into `findMany` / `findFirst` / `findUnique`, `count`, `aggregate`, `groupBy`, `update` / `updateMany`, `delete` / `deleteMany`, the update side of `upsert`, relation filters, and included relations. An `update` or `delete` on a row outside the scope throws `Record not found`, and an `upsert` that conflicts with such a row throws `conflicts with a row outside the scope`. A many-to-many `set` replaces only links to targets the scope can see.
 
 The scope picks which rows a query reads or changes; it does not check written values. `create`, `createMany`, `update` `data`, and `upsert` `create` can write a row outside the scope. The exception is a `create` or `update` with relation writes, which reads the row back through the scope and throws if it falls outside.
 

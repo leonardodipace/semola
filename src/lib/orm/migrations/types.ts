@@ -39,7 +39,7 @@ export type ColumnSnapshot = {
 // The fields that pick a column or array element SQL type.
 export type ScalarTypeSnapshot = Pick<
   ColumnSnapshot,
-  "type" | "sqlType" | "pgType" | "precision"
+  "type" | "sqlType" | "pgType" | "precision" | "enumValues"
 >;
 
 export type TableSnapshot = {

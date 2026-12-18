@@ -60,7 +60,7 @@ export const columnKey = (table: Table, column: object) => {
 };
 
 // Several column-level .primaryKey() columns form one composite key, as migrations render them.
-const keyColumnsOf = (table: Table) => {
+export const keyColumnsOf = (table: Table) => {
   if (table.primaryKey) return [...table.primaryKey];
 
   return Object.entries(table.columns)

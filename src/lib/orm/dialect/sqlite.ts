@@ -115,7 +115,7 @@ export const SQLITE_SPEC: DialectSpec = {
     hasEvery: (column, placeholder) => {
       return whenJsonArray(
         column,
-        `NOT EXISTS (SELECT 1 FROM json_each(${placeholder}) AS wanted WHERE wanted.value NOT IN (SELECT value FROM json_each(${column})))`,
+        `NOT EXISTS (SELECT 1 FROM json_each(${placeholder}) AS wanted WHERE NOT EXISTS (SELECT 1 FROM json_each(${column}) AS stored WHERE stored.value IS wanted.value))`,
       );
     },
     isEmpty: (column, empty) => {
