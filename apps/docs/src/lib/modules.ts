@@ -177,6 +177,7 @@ export const MODULE_PAGES: Record<string, ModulePage> = {
     ],
     examples: [
       { title: "Wrap once, use everywhere.", text: "Wrap an ioredis connection with <code>fromIoredis()</code> and pass it to any Redis module. node-redis and Valkey GLIDE work the same way.", file: "modules/redis.ts", region: "redis", name: "sessions.ts" },
+      { title: "Or bring your own client.", text: "A client is any object with <code>send(command, args)</code>. This one wraps <code>Bun.RedisClient</code> to count commands, and every Redis module accepts it.", file: "modules/redis-custom.ts", region: "redis", name: "metrics.ts" },
     ],
     related: ["cache", "queue", "pubsub"],
   },
@@ -198,6 +199,7 @@ export const MODULE_PAGES: Record<string, ModulePage> = {
     ],
     examples: [
       { title: "Set and get, typed.", text: "This cache stores each profile under <code>profile:&lt;key&gt;</code> for one minute, and <code>get()</code> returns a <code>Profile</code>.", file: "modules/cache.ts", region: "cache", name: "profiles.ts" },
+      { title: "TTL from the value.", text: "<code>ttl</code> can be a function of the key and value. <code>enabled: false</code> turns the cache off without changing a call site.", file: "modules/cache-ttl.ts", region: "cache", name: "sessions.ts" },
     ],
     related: ["redis", "api", "orm"],
   },
@@ -218,6 +220,7 @@ export const MODULE_PAGES: Record<string, ModulePage> = {
     ],
     examples: [
       { title: "Forbid wins over allow.", text: "The owner may read and update their invoices, but a forbid rule blocks paid ones. <code>can()</code> returns the decision and the reason.", file: "modules/policy.ts", region: "policy", name: "invoices.ts" },
+      { title: "Several conditions, one rule.", text: "Every condition in a rule must match. A forbid rule still overrides, and an action with no rule is denied.", file: "modules/policy-conditions.ts", region: "policy", name: "posts.ts" },
     ],
     related: ["api", "errors", "schema"],
   },
@@ -237,6 +240,7 @@ export const MODULE_PAGES: Record<string, ModulePage> = {
     ],
     examples: [
       { title: "A typo is a compile error.", text: "Messages declare their placeholders and types. A misspelled key fails to compile, as the last line shows.", file: "modules/i18n.ts", region: "i18n", name: "i18n.ts" },
+      { title: "Missing keys fall back.", text: "A key the active locale lacks comes from the default locale, so a half-translated dictionary still ships. One instance per request keeps locales apart.", file: "modules/i18n-fallback.ts", region: "i18n", name: "messages.ts" },
     ],
     related: ["api", "cli", "prompts"],
   },
@@ -299,6 +303,7 @@ export const MODULE_PAGES: Record<string, ModulePage> = {
     ],
     examples: [
       { title: "A logger is a prefix and providers.", text: "Every line from this logger starts with <code>billing</code>. Add a <code>FileProvider</code> next to the console to write to both.", file: "modules/logging.ts", region: "logging", name: "billing.ts" },
+      { title: "Each provider picks its level.", text: "The console gets JSON lines from <code>warning</code> up. A provider of your own, a class with <code>execute()</code>, collects only errors.", file: "modules/logging-providers.ts", region: "logging", name: "payments.ts" },
     ],
     related: ["otel", "api", "queue"],
   },
@@ -341,6 +346,7 @@ export const MODULE_PAGES: Record<string, ModulePage> = {
     ],
     examples: [
       { title: "A command with typed flags.", text: "Zod turns <code>--batch</code> into an integer and defaults <code>--dry-run</code> to false. The action receives both, typed.", file: "modules/cli.ts", region: "cli", name: "ops.ts" },
+      { title: "Nested commands and aliases.", text: "Each <code>command()</code> call adds a level, so this is <code>app db migrate</code>. <code>-d</code> resolves to <code>--dryRun</code> before validation.", file: "modules/cli-nested.ts", region: "cli", name: "app.ts" },
     ],
     related: ["prompts", "schema", "logging"],
   },
@@ -361,6 +367,7 @@ export const MODULE_PAGES: Record<string, ModulePage> = {
     ],
     examples: [
       { title: "Choose, then confirm.", text: "<code>select()</code> returns the chosen value with its literal type. <code>confirm()</code> returns a boolean, here defaulting to no.", file: "modules/prompts.ts", region: "prompts", name: "deploy.ts" },
+      { title: "Test prompts without a terminal.", text: "Every prompt takes a runtime as its second argument. This one types the answer, so a test can run the same prompts with no TTY.", file: "modules/prompts-runtime.ts", region: "prompts", name: "setup.ts" },
     ],
     related: ["cli", "schema", "logging"],
   },
@@ -380,6 +387,7 @@ export const MODULE_PAGES: Record<string, ModulePage> = {
     ],
     examples: [
       { title: "Retry until it works.", text: "<code>createRetry()</code> returns a callable. Each call retries <code>input</code> up to <code>maxRetries</code> times and resolves to an outcome.", file: "modules/extra.ts", region: "extra", name: "rates.ts" },
+      { title: "Retry what can recover.", text: "A gateway timeout is retried with backoff. <code>retryOnError</code> stops at a declined card, which no retry will fix, and <code>onFailedAttempt</code> logs each failure.", file: "modules/extra-errors.ts", region: "extra", name: "charge.ts" },
     ],
     related: ["errors", "queue", "api"],
   },

@@ -176,3 +176,56 @@ test("orm on Postgres through Bun.SQL", async () => {
     await sql.close();
   }
 });
+
+test("policy conditions combine, and forbid still wins", async () => {
+  const { archived, promoted, sponsored } = await import("./policy-conditions.js");
+  expect(promoted.allowed).toBe(true);
+  expect(sponsored).toEqual({ allowed: false, reason: "Sponsored posts never reach the home page" });
+  expect(archived.allowed).toBe(false);
+});
+
+test("cache TTL depends on the value", async () => {
+  const { redis } = await import("./redis-client.js");
+  await import("./cache-ttl.js");
+  const admin = Number(await redis.send("PTTL", ["session:s_admin"]));
+  const member = Number(await redis.send("PTTL", ["session:s_member"]));
+  expect(admin).toBeGreaterThan(3_500_000);
+  expect(admin).toBeLessThanOrEqual(3_600_000);
+  expect(member).toBeGreaterThan(80_000_000);
+});
+
+test("i18n falls back to the default locale per key", async () => {
+  const { due, welcome } = await import("./i18n-fallback.js");
+  expect(welcome).toBe("Bentornato, Ada");
+  expect(due).toBe("2 invoices are due");
+});
+
+test("logging routes each level to the providers that want it", async () => {
+  const { alerts } = await import("./logging-providers.js");
+  expect(alerts.alerts).toEqual(["error: charge failed after 3 attempts"]);
+});
+
+test("cli runs a nested command with an alias", async () => {
+  const { ran } = await import("./cli-nested.js");
+  expect(ran).toEqual(["migrate to=0042 dryRun=true"]);
+});
+
+test("prompts run on a scripted runtime", async () => {
+  const { name, port } = await import("./prompts-runtime.js");
+  expect(name).toBe("billing-api");
+  expect(port).toBe(8080);
+});
+
+test("extra retries a timeout but not a declined card", async () => {
+  const { attempts, CardDeclinedError, charge, paid } = await import("./extra-errors.js");
+  expect(paid).toEqual({ ok: true, result: { id: "ch_2", amount: 4900 } });
+  expect(attempts).toEqual([1]);
+  await expect(charge(50_000)).rejects.toBeInstanceOf(CardDeclinedError);
+  expect(attempts).toEqual([1]);
+});
+
+test("redis accepts any client with send()", async () => {
+  const { commands } = await import("./redis-custom.js");
+  expect(commands.get("SET")).toBe(1);
+  expect(commands.get("GET")).toBe(1);
+});
