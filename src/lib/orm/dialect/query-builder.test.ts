@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { string, uuid } from "../column/index.js";
+import { json, string, uuid } from "../column/index.js";
 import { many } from "../orm/index.js";
 import { defineTable } from "../table/index.js";
 import { DialectQueryBuilder } from "./query-builder.js";
@@ -182,6 +182,23 @@ describe("DialectQueryBuilder", () => {
         orderBy: { firstName: "asc" },
       }).statement,
     ).toContain('ORDER BY "users"."first_name" ASC');
+
+    const events = defineTable({
+      sqlName: "events",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        payload: json("payload"),
+      },
+    });
+    const eventsBuilder = new DialectQueryBuilder({
+      spec: SQLITE_SPEC,
+      table: events,
+      relations: {},
+    });
+
+    expect(() =>
+      eventsBuilder.buildGroupBy({ by: ["payload"], _count: true } as never),
+    ).toThrow("groupBy does not apply to json column payload");
   });
 
   test("upsert requires create to repeat every unique key in where", () => {

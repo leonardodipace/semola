@@ -297,6 +297,11 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
     const columns = [
       ...by.map((key, index) => {
         const column = this.requireColumn(key, "by");
+
+        // Postgres has no equality operator for json (jsonb has one).
+        if (column.type === "json") {
+          throw new Error(`groupBy does not apply to json column ${key}`);
+        }
         const columnSql = quoteIdentifier(column.sqlName);
 
         return `${this.spec.readColumn(columnSql, column)} AS "by${index}"`;
