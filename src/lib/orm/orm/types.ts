@@ -439,13 +439,21 @@ type FindUniqueColumnValue<TColumn extends Column> = NonNullable<
   ColumnValue<TColumn>
 >;
 
-type UniqueColumnKeys<T extends Table> = {
-  [TColumnName in keyof TableColumns<T>]: IsUniqueColumn<
-    TableColumnByName<T, TColumnName>
-  > extends true
-    ? TColumnName
+// A table-level key with one column is as unique as a column-level one.
+type SingleKeyColumn<T extends Table> =
+  NonNullable<T["primaryKey"]> extends readonly [infer TKey]
+    ? TKey & keyof TableColumns<T>
     : never;
-}[keyof TableColumns<T>];
+
+type UniqueColumnKeys<T extends Table> =
+  | SingleKeyColumn<T>
+  | {
+      [TColumnName in keyof TableColumns<T>]: IsUniqueColumn<
+        TableColumnByName<T, TColumnName>
+      > extends true
+        ? TColumnName
+        : never;
+    }[keyof TableColumns<T>];
 
 type UniqueColumnWhereShape<T extends Table> = {
   [TColumnName in UniqueColumnKeys<T>]: FindUniqueColumnValue<

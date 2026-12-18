@@ -161,12 +161,10 @@ export const parseCursor = (table: Table, cursor: Record<string, unknown>) => {
     throw new Error(`Unknown cursor key "${key}" on table ${table.sqlName}`);
   }
 
-  if (!column._meta.isPrimaryKey) {
-    if (!column._meta.isUnique) {
-      throw new Error(
-        `cursor key "${key}" must be a unique or primary key column on table ${table.sqlName}`,
-      );
-    }
+  if (!isUniqueKeyColumn(table, key)) {
+    throw new Error(
+      `cursor key "${key}" must be a unique or primary key column on table ${table.sqlName}`,
+    );
   }
 
   if (value === null) {

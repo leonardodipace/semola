@@ -147,6 +147,25 @@ describe("DialectQueryBuilder", () => {
     );
   });
 
+  test("accepts a single-column table-level key as a cursor", () => {
+    const tags = defineTable({
+      sqlName: "tags",
+      columns: { slug: string("slug").notNull() },
+      primaryKey: (columns) => [columns.slug],
+    });
+    const builder = new DialectQueryBuilder({
+      spec: SQLITE_SPEC,
+      table: tags,
+      relations: {},
+    });
+    const page = builder.buildFindMany({
+      cursor: { slug: "b" },
+      orderBy: { slug: "asc" },
+    });
+
+    expect(page.statement).toContain('WHERE "slug" >= ?');
+  });
+
   test("omits bound values for unspecified dbDefault columns", () => {
     const table = defineTable({
       sqlName: "users",

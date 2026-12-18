@@ -40,5 +40,14 @@ describe("defineTable", () => {
         primaryKey: (columns) => [columns.a, columns.b],
       }),
     ).toThrow("Table links primaryKey column b needs .notNull()");
+    expect(() =>
+      defineTable({
+        sqlName: "links",
+        columns: { a: uuid("a").notNull().unique(), b: uuid("b").notNull() },
+        primaryKey: (columns) => [columns.a, columns.b],
+      }),
+    ).toThrow(
+      "Table links primaryKey column a is .unique(); make it the only key column",
+    );
   });
 });

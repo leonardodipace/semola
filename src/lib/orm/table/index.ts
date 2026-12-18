@@ -57,11 +57,22 @@ const assertCompositePrimaryKey = (
   }
 
   for (const key of primaryKey) {
-    if (columns[key]?._meta.isNullable === false) continue;
+    const meta = columns[key]?._meta;
 
-    throw new OrmError(
-      `Table ${sqlName} primaryKey column ${key} needs .notNull()`,
-    );
+    if (meta?.isNullable !== false) {
+      throw new OrmError(
+        `Table ${sqlName} primaryKey column ${key} needs .notNull()`,
+      );
+    }
+
+    // A unique member already identifies the row, so the wider key adds nothing.
+    if (meta.isUnique) {
+      if (primaryKey.length > 1) {
+        throw new OrmError(
+          `Table ${sqlName} primaryKey column ${key} is .unique(); make it the only key column`,
+        );
+      }
+    }
   }
 
   for (const column of Object.values(columns)) {

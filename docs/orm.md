@@ -179,7 +179,7 @@ Use `.dbDefault()` when adding a `NOT NULL` column. `{ as: "sql" }` is for SQL e
 
 ### Composite keys and unmanaged tables
 
-`primaryKey` declares a composite primary key. Key columns must be `.notNull()`. `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. The key's columns follow the order they are declared in `columns`.
+`primaryKey` declares a composite primary key. Key columns must be `.notNull()`, and a `.unique()` column cannot be part of a wider key (it is a key on its own). `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. The key's columns follow the order they are declared in `columns`.
 
 ```typescript
 const roleToUser = defineTable({

@@ -1649,6 +1649,7 @@ for (const live of integrationAdapters()) {
         update: { name: "Never" },
       });
 
+      expect(statements).toHaveLength(2);
       expect(created.name).toBe("Dee");
       expect(created.plans).toEqual(["pro"]);
 
@@ -1870,6 +1871,8 @@ for (const live of integrationAdapters()) {
         select: { id: true, password: true },
       });
 
+      expect(user?.id).toBe("u1");
+      expect(nested?.users[0]).toHaveProperty("id");
       expect(user).not.toHaveProperty("password");
       expect(nested?.users[0]).not.toHaveProperty("password");
       expect(selected).toEqual({ id: "u1", password: "secret" });
@@ -2324,9 +2327,12 @@ for (const live of integrationAdapters()) {
       });
 
       for (const row of [created, updated, upserted, many[0], deleted, first]) {
+        expect(row).toHaveProperty("id");
         expect(row).not.toHaveProperty("password");
       }
 
+      expect(viaRole?.users[0]).toHaveProperty("id");
+      expect(viaLink?.user).toHaveProperty("id");
       expect(viaRole?.users[0]).not.toHaveProperty("password");
       expect(viaLink?.user).not.toHaveProperty("password");
 
