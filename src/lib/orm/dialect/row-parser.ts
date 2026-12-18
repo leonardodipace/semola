@@ -20,37 +20,67 @@ const HOUR_ONLY_OFFSET = /T\d\d:\d\d:\d\d(?:\.\d+)?[+-]\d{2}$/;
 
 const ZONELESS_TIMESTAMP = /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?$/;
 
-const digits = (text: string, start: number, end: number) => {
+// Start offsets of each field in "YYYY-MM-DD HH:MM:SS.fff".
+const YEAR_AT = 0;
+const MONTH_AT = 5;
+const DAY_AT = 8;
+const HOURS_AT = 11;
+const MINUTES_AT = 14;
+const SECONDS_AT = 17;
+const MILLISECONDS_AT = 20;
+
+const YEAR_DIGITS = 4;
+const FIELD_DIGITS = 2;
+const MILLISECOND_DIGITS = 3;
+
+const ASCII_ZERO = "0".charCodeAt(0);
+
+// Date.UTC maps years below 100 to 19xx.
+const FIRST_FOUR_DIGIT_YEAR = 100;
+
+// Plain number arguments keep this hot path as fast as possible.
+const digits = (text: string, start: number, length = FIELD_DIGITS) => {
   let value = 0;
 
-  for (let index = start; index < end; index++) {
-    value = value * 10 + text.charCodeAt(index) - 48;
+  for (let index = start; index < start + length; index++) {
+    value = value * 10 + text.charCodeAt(index) - ASCII_ZERO;
   }
 
   return value;
 };
 
+// A missing or short fraction reads as trailing zeros.
 const milliseconds = (text: string) => {
-  if (text.length < 21) return 0;
+  if (text.length <= MILLISECONDS_AT) return 0;
 
-  return digits(text.slice(20, 23).padEnd(3, "0"), 0, 3);
+  const end = MILLISECONDS_AT + MILLISECOND_DIGITS;
+  const fraction = text.slice(MILLISECONDS_AT, end);
+
+  return digits(
+    fraction.padEnd(MILLISECOND_DIGITS, "0"),
+    0,
+    MILLISECOND_DIGITS,
+  );
 };
 
 // Reading digits directly is about twice as fast as Date parsing, and rows hold many dates.
 const zonelessToDate = (text: string) => {
-  const year = digits(text, 0, 4);
+  const year = digits(text, YEAR_AT, YEAR_DIGITS);
 
-  // Date.UTC maps years below 100 to 19xx.
-  if (year < 100) return new Date(`${text.replace(" ", "T")}Z`);
-
-  const month = digits(text, 5, 7) - 1;
-  const day = digits(text, 8, 10);
-  const hours = digits(text, 11, 13);
-  const minutes = digits(text, 14, 16);
-  const seconds = digits(text, 17, 19);
+  if (year < FIRST_FOUR_DIGIT_YEAR) {
+    return new Date(`${text.replace(" ", "T")}Z`);
+  }
 
   return new Date(
-    Date.UTC(year, month, day, hours, minutes, seconds, milliseconds(text)),
+    Date.UTC(
+      year,
+      digits(text, MONTH_AT) - 1,
+      digits(text, DAY_AT),
+      digits(text, HOURS_AT),
+      digits(text, MINUTES_AT),
+      digits(text, SECONDS_AT),
+      milliseconds(text),
+    ),
   );
 };
 

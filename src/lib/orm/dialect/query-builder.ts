@@ -52,6 +52,9 @@ const AGGREGATE_OPERATIONS = [
   "_max",
 ] as const;
 
+const KNOWN_AGGREGATES = new Set<string>(AGGREGATE_OPERATIONS);
+const NUMERIC_AGGREGATES = new Set(["_sum", "_avg"]);
+
 const AGGREGATE_FUNCTIONS = {
   _count: "COUNT",
   _sum: "SUM",
@@ -611,6 +614,15 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
   private aggregateFields(options: AggregateOptions<T, R>) {
     const fields: AggregateField[] = [];
 
+    for (const key of Object.keys(options)) {
+      if (!key.startsWith("_")) continue;
+      if (KNOWN_AGGREGATES.has(key)) continue;
+
+      throw new Error(
+        `Unknown aggregate ${key} on table ${this.table.sqlName}`,
+      );
+    }
+
     for (const operation of AGGREGATE_OPERATIONS) {
       const selection = options[operation];
 
@@ -637,12 +649,15 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
           continue;
         }
 
-        fields.push({
-          operation,
-          key,
-          alias,
-          column: this.requireColumn(key, operation),
-        });
+        const column = this.requireColumn(key, operation);
+
+        if (NUMERIC_AGGREGATES.has(operation)) {
+          if (column.type !== "number") {
+            throw new Error(`${operation} needs a number column, got ${key}`);
+          }
+        }
+
+        fields.push({ operation, key, alias, column });
       }
 
       if (fields.length === selectedBefore) {

@@ -367,7 +367,7 @@ await db.posts.deleteMany({
 | `select` | Fields to return |
 | `distinct` | Deduplicate by these columns (Postgres: `DISTINCT ON`, SQLite: `GROUP BY`). On Postgres, `orderBy` must start with the same columns when set |
 | `include` | Related rows |
-| `cursor` | Unique/PK position marker for cursor pagination. Cursor row included unless `skip: 1`. Negative `take` pages backward |
+| `cursor` | Position marker on a unique column or single-column primary key (a column of a composite key is not unique on its own). Cursor row included unless `skip: 1`. Negative `take` pages backward |
 | `take` / `skip` | Limit and offset. Negative `take` reverses direction |
 | `$skipHooks` | Skip hooks for this call |
 

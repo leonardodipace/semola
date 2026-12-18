@@ -163,6 +163,12 @@ describe("DialectQueryBuilder", () => {
     expect(() => {
       return builder.buildAggregate({ _max: { _all: true } } as never);
     }).toThrow("_max needs column names on table users");
+    expect(() => {
+      return builder.buildAggregate({ _summ: { firstName: true } } as never);
+    }).toThrow("Unknown aggregate _summ on table users");
+    expect(() => {
+      return builder.buildAggregate({ _sum: { firstName: true } } as never);
+    }).toThrow("_sum needs a number column, got firstName");
   });
 
   test("upserts on every column of a key declared with several .primaryKey() columns", () => {

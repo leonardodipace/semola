@@ -62,6 +62,14 @@ describe("ORM column builders", () => {
     );
   });
 
+  test("date rejects a precision Postgres cannot store", () => {
+    expect(date("at", { precision: 3 }).precision).toBe(3);
+    expect(() => date("at", { precision: 7 })).toThrow(
+      "date(at) precision must be an integer from 0 to 6",
+    );
+    expect(() => date("at", { precision: 1.5 })).toThrow("date(at) precision");
+  });
+
   test("array rejects an element builder that carries modifiers", () => {
     expect(array(string("tags"))._meta.isNullable).toBe(true);
     // @ts-expect-error modifiers belong on the array

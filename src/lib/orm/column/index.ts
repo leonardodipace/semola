@@ -420,11 +420,31 @@ export const boolean = (sqlName: string): ColumnBuilder<"boolean"> => {
   return createBaseColumn(sqlName, "boolean");
 };
 
+// Postgres timestamps keep at most microseconds.
+const MAX_DATE_PRECISION = 6;
+
+const isDatePrecision = (precision: number) => {
+  if (!Number.isInteger(precision)) return false;
+  if (precision < 0) return false;
+
+  return precision <= MAX_DATE_PRECISION;
+};
+
 export const date = (
   sqlName: string,
   options?: DateColumnOptions,
 ): ColumnBuilder<"date"> => {
-  return createBaseColumn(sqlName, "date", { precision: options?.precision });
+  const precision = options?.precision;
+
+  if (precision !== undefined) {
+    if (!isDatePrecision(precision)) {
+      throw new OrmError(
+        `date(${sqlName}) precision must be an integer from 0 to ${MAX_DATE_PRECISION}`,
+      );
+    }
+  }
+
+  return createBaseColumn(sqlName, "date", { precision });
 };
 
 export const enumType = <const TValues extends readonly string[]>(
