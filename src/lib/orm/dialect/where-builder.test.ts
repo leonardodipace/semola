@@ -195,6 +195,23 @@ describe("where-builder", () => {
         where: { id: { equals: "u-1", mode: "insensitive" } },
       }),
     ).toThrow('mode "insensitive" does not apply to uuid column id');
+
+    const plans = defineTable({
+      sqlName: "plans",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        tier: enumType("tier", ["free", "pro"], { pgType: "tier" }).notNull(),
+      },
+    });
+
+    expect(() =>
+      WhereBuilder.from({
+        spec: POSTGRES_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(POSTGRES_SPEC).asFn(),
+        table: plans,
+        where: { tier: { equals: "pro", mode: "insensitive" } } as never,
+      }),
+    ).toThrow('mode "insensitive" does not apply to enum column tier');
   });
 
   test("requires a boolean isEmpty operand", () => {

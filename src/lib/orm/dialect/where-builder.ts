@@ -377,6 +377,15 @@ export class WhereBuilder<
       );
     }
 
+    // Postgres has no ILIKE on native enum types either.
+    if (column.type === "enum") {
+      if (column.pgType !== undefined) {
+        throw new Error(
+          `mode "insensitive" does not apply to enum column ${column.sqlName}`,
+        );
+      }
+    }
+
     const placeholder = this.nextPlaceholder();
     const serialized = serializeColumnValue(column, operand);
     const operator = OPERATORS[op as keyof typeof OPERATORS];
