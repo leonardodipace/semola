@@ -483,7 +483,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
     for (const where of [...(input.set ?? []), ...(input.connect ?? [])]) {
       const joinRow = await linkTo(where);
 
-      // The update is empty, so leaving out the scope only keeps a hidden existing link from reading as missing.
+      // Existence checks skip the scope so a link it hides is not read as missing and inserted twice.
       if (keyed) {
         await through.upsert(tx, {
           where: joinRow,
@@ -493,7 +493,7 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
         continue;
       }
 
-      const existing = await through.findFirst(tx, { where: joinRow }, scope);
+      const existing = await through.findFirst(tx, { where: joinRow });
 
       if (existing) continue;
 

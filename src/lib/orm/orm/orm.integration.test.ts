@@ -72,11 +72,11 @@ const schemaSql = {
   },
   postgres: {
     users:
-      "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, is_active BOOLEAN NOT NULL, created_at TIMESTAMP NOT NULL)",
+      "CREATE TABLE users (id UUID PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, is_active BOOLEAN NOT NULL, created_at TIMESTAMP NOT NULL)",
     posts:
-      "CREATE TABLE posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, author_id TEXT NOT NULL)",
+      "CREATE TABLE posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, author_id UUID NOT NULL)",
     meta: "CREATE TABLE meta (id TEXT PRIMARY KEY, payload JSONB NOT NULL)",
-    notes: "CREATE TABLE notes (id TEXT PRIMARY KEY, user_id TEXT)",
+    notes: "CREATE TABLE notes (id TEXT PRIMARY KEY, user_id UUID)",
   },
 } as const;
 
@@ -251,6 +251,14 @@ for (const live of integrationAdapters()) {
       });
 
       expect(created.isActive).toBe(true);
+
+      const ids = await orm.users.aggregate({
+        _min: { id: true },
+        _max: { id: true },
+      });
+
+      expect(ids._min.id).toBe(id);
+      expect(ids._max.id).toBe(id2);
 
       const found = await orm.users.findUnique({ where: { id } });
       const inactive = await orm.users.findMany({
@@ -1162,6 +1170,19 @@ const appRoleToUser = defineTable({
   primaryKey: (columns) => [columns.roleId, columns.userId],
 });
 
+const appGrants = defineTable({
+  sqlName: "app_grants",
+  columns: {
+    id: string("id").primaryKey().notNull(),
+    roleId: string("role_id")
+      .notNull()
+      .references(() => appRoles.columns.id),
+    userId: string("user_id")
+      .notNull()
+      .references(() => appUsers.columns.id),
+  },
+});
+
 const appComputers = defineTable({
   sqlName: "app_computers",
   columns: {
@@ -1972,6 +1993,43 @@ for (const live of integrationAdapters()) {
       const links = await orm.roleToUser.findMany({ where: { userId: "u1" } });
 
       expect(links.map((link) => link.roleId)).toEqual(["r1"]);
+
+      await orm.$raw.close();
+    });
+
+    test("connecting a link the scope hides on a surrogate-key join table adds no duplicate", async () => {
+      const { orm } = await open();
+      const db = createOrm({
+        client: orm.$raw,
+        tables: { ...appTables, grants: appGrants },
+        relations: {
+          ...appRelations,
+          users: {
+            ...appRelations.users,
+            grants: manyToMany(() => appRoles, {
+              through: () => appGrants,
+              from: "userId",
+              to: "roleId",
+            }),
+          },
+        },
+      });
+
+      await db.$raw.unsafe(
+        "CREATE TABLE app_grants (id TEXT PRIMARY KEY, role_id TEXT NOT NULL, user_id TEXT NOT NULL)",
+      );
+      await db.grants.create({
+        data: { id: "g1", roleId: "r1", userId: "u1" },
+      });
+
+      const viewersOnly = db.$scope({ grants: () => ({ roleId: "r2" }) })({});
+
+      await viewersOnly.users.update({
+        where: { id: "u1" },
+        data: { grants: { connect: [{ id: "r1" }] } },
+      });
+
+      expect(await db.grants.count({ where: { userId: "u1" } })).toBe(1);
 
       await orm.$raw.close();
     });

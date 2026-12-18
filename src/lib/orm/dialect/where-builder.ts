@@ -31,6 +31,7 @@ const MAX_RELATION_DEPTH = 32;
 const TO_MANY_FILTER_KEYS = ["every", "some", "none"] as const;
 // one() keeps every/some/none, which it accepted before is/isNot existed.
 const HAS_ONE_FILTER_KEYS = ["is", "isNot", ...TO_MANY_FILTER_KEYS] as const;
+const NULL_RELATION_FILTERS = new Set(["is", "isNot"]);
 const LIKE_OPERATORS = new Set(["startsWith", "endsWith", "contains"]);
 const ARRAY_OPERATORS = new Set(["has", "hasSome", "hasEvery", "isEmpty"]);
 
@@ -399,9 +400,16 @@ export class WhereBuilder<
       insensitive || isInsensitive(nested),
     );
 
-    if (!clauses.length) return undefined;
+    if (clauses.length) return `NOT (${clauses.join(" AND ")})`;
 
-    return `NOT (${clauses.join(" AND ")})`;
+    const given = Object.entries(nested).some(([op, value]) => {
+      return op !== "mode" && value !== undefined;
+    });
+
+    // A given operator without a clause matched every row (notIn: []), so its negation matches none.
+    if (given) return FALSE_WHERE_SQL;
+
+    return undefined;
   }
 
   private buildArrayOperator(
@@ -730,12 +738,7 @@ export class WhereBuilder<
       if (nestedWhere === undefined) continue;
 
       if (nestedWhere === null) {
-        if (filterKey === "is") {
-          filters.push({ key: filterKey, where: null });
-          continue;
-        }
-
-        if (filterKey === "isNot") {
+        if (NULL_RELATION_FILTERS.has(filterKey)) {
           filters.push({ key: filterKey, where: null });
           continue;
         }

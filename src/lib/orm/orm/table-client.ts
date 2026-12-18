@@ -5,7 +5,6 @@ import type { Table } from "../table/types.js";
 import { HookRunner } from "./hook-runner.js";
 import type {
   AggregateOptions,
-  AggregateResult,
   CountOptions,
   CreateManyOptions,
   CreateOptions,
@@ -20,7 +19,6 @@ import type {
   FindUniqueOptions,
   GlobalOrmHooks,
   GroupByOptions,
-  GroupByResult,
   OrmHookContext,
   QueryScope,
   TableHooks,
@@ -69,13 +67,13 @@ export class TableClientImpl<
 
   public aggregate<const TOptions extends AggregateOptions<T, TRelations>>(
     options: TOptions,
-  ): Promise<AggregateResult<T, TOptions>> {
+  ) {
     return this.dialect.aggregate(this.sql, options, this.scope);
   }
 
   public groupBy<const TOptions extends GroupByOptions<T, TRelations>>(
     options: TOptions,
-  ): Promise<Array<GroupByResult<T, TOptions>>> {
+  ) {
     return this.dialect.groupBy(this.sql, options, this.scope);
   }
 

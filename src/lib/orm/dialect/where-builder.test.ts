@@ -246,6 +246,15 @@ describe("where-builder", () => {
 
     expect(where.sql).toBe('"id" = ?');
     expect(where.params).toEqual(["u-1"]);
+
+    const notNotIn = WhereBuilder.from({
+      spec: SQLITE_SPEC,
+      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+      table: usersTable,
+      where: { firstName: { not: { notIn: [] } } },
+    });
+
+    expect(notNotIn.sql).toBe("(1 = 0)");
   });
 
   test("builds between operator with serialization", () => {

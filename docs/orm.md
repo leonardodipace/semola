@@ -442,7 +442,7 @@ const user = await db.users.upsert({
 });
 ```
 
-`_count` also takes `{ column: true }` (non-null values) or `{ _all: true }`. `_avg` is available for number columns. On Postgres, `uuid` columns have no `_min` / `_max` (Postgres has no `min(uuid)`). `groupBy` takes `where`, `orderBy` (on `by` columns, checked at runtime), `take`, and `skip`.
+`_count` also takes `{ column: true }` (non-null values) or `{ _all: true }`. `_avg` is available for number columns. `groupBy` takes `where`, `orderBy` (on `by` columns, checked at runtime), `take`, and `skip`.
 
 `upsert` is one `INSERT ... ON CONFLICT (...) DO UPDATE ... RETURNING` statement. The conflict target is the unique key in `where`, so `create` must carry the same key values; a mismatch throws.
 
