@@ -195,6 +195,7 @@ describe("where-builder", () => {
       columns: {
         id: uuid("id").primaryKey().notNull(),
         prefs: json<{ theme: string }>("prefs").notNull(),
+        mixed: json<{ theme: string } | string>("mixed").notNull(),
       },
     });
     const where = WhereBuilder.from({
@@ -214,6 +215,24 @@ describe("where-builder", () => {
         table: settings,
         // @ts-expect-error an object value would read as nested operators
         where: { prefs: { not: { theme: "dark" } } },
+      }),
+    ).toThrow("Unknown where operator");
+
+    const mixed = WhereBuilder.from({
+      spec: SQLITE_SPEC,
+      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+      table: settings,
+      where: { mixed: { not: "dark" } },
+    });
+
+    expect(mixed.sql).toBe('"mixed" <> ?');
+    expect(() =>
+      WhereBuilder.from({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: settings,
+        // @ts-expect-error object members of a mixed union negate through operators too
+        where: { mixed: { not: { theme: "dark" } } },
       }),
     ).toThrow("Unknown where operator");
   });

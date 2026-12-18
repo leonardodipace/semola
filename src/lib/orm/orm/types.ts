@@ -250,14 +250,17 @@ type EqualityWhereOperators<T extends Column> = InWhereOperators<T> & {
   not?: ColumnValue<T> | EqualityWhereOperators<T>;
 };
 
+// Drops plain-object members of a union; arrays and primitives stay direct values.
+type NonObjectValue<TValue> = TValue extends readonly unknown[]
+  ? TValue
+  : TValue extends object
+    ? never
+    : TValue;
+
 // An object value would read as nested operators, so object-shaped JSON negates via { not: { equals } }.
 type JsonWhereOperators<T extends Column> = InWhereOperators<T> & {
   equals?: ColumnValue<T>;
-  not?:
-    | (ColumnRuntimeValue<T> extends object
-        ? Exclude<ColumnValue<T>, ColumnRuntimeValue<T>>
-        : ColumnValue<T>)
-    | JsonWhereOperators<T>;
+  not?: NonObjectValue<ColumnValue<T>> | JsonWhereOperators<T>;
 };
 
 type ArrayWhereOperators<T extends Column> = {
