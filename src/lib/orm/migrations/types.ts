@@ -36,6 +36,12 @@ export type ColumnSnapshot = {
   };
 };
 
+// The fields that pick a column or array element SQL type.
+export type ScalarTypeSnapshot = Pick<
+  ColumnSnapshot,
+  "type" | "sqlType" | "pgType" | "precision"
+>;
+
 export type TableSnapshot = {
   name: string;
   columns: Record<string, ColumnSnapshot>;

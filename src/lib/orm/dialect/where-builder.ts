@@ -370,20 +370,17 @@ export class WhereBuilder<
       }
     }
 
-    // Postgres has no ILIKE on uuid, and uuids compare case-insensitively already.
+    // Postgres has ILIKE only on text, and uuids compare case-insensitively already.
+    if (column.type !== "string") {
+      throw new Error(
+        `mode "insensitive" does not apply to ${column.type} column ${column.sqlName}`,
+      );
+    }
+
     if (column.sqlType === "uuid") {
       throw new Error(
         `mode "insensitive" does not apply to uuid column ${column.sqlName}`,
       );
-    }
-
-    // Postgres has no ILIKE on native enum types either.
-    if (column.type === "enum") {
-      if (column.pgType !== undefined) {
-        throw new Error(
-          `mode "insensitive" does not apply to enum column ${column.sqlName}`,
-        );
-      }
     }
 
     const placeholder = this.nextPlaceholder();

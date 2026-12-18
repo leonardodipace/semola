@@ -2,11 +2,11 @@ import type { SqlExecutor } from "../../client/types.js";
 import { POSTGRES_SPEC } from "../../dialect/postgres.js";
 import { quoteIdentifier } from "../../utils.js";
 import type {
-  ColumnElementSnapshot,
   ColumnSnapshot,
   MigrationDialectSpec,
   MigrationOp,
   MigrationRenderHelpers,
+  ScalarTypeSnapshot,
   SchemaSnapshot,
 } from "../types.js";
 import { enumCheckSql } from "./dialect.js";
@@ -29,7 +29,7 @@ const SQL_TYPE_NAMES = {
   bigint: "BIGINT",
 } as const;
 
-const scalarType = (column: ColumnSnapshot | ColumnElementSnapshot) => {
+const scalarType = (column: ScalarTypeSnapshot) => {
   if (column.sqlType) return SQL_TYPE_NAMES[column.sqlType];
   if (column.pgType) return quoteIdentifier(column.pgType);
 

@@ -1,6 +1,7 @@
 import { mightThrowSync } from "../../errors/index.js";
 import type { SqlExecutor } from "../client/types.js";
 import type { ArrayElement, Column } from "../column/types.js";
+import { OrmError } from "../errors.js";
 import type { Table } from "../table/types.js";
 import type {
   CoerceRelationItemsInput,
@@ -10,7 +11,6 @@ import type {
   IncludeDescriptor,
   ParseIncludeRowsInput,
   ReturningQuery,
-  ValueCoercer,
 } from "./types.js";
 
 const TIME_ZONE_SUFFIX = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
@@ -54,17 +54,28 @@ const zonelessToDate = (text: string) => {
   );
 };
 
-// Timestamps without a zone are written as UTC, so they are read as UTC too.
+const textToDate = (text: string) => {
+  const iso = text.replace(" ", "T");
+
+  if (HOUR_ONLY_OFFSET.test(iso)) return new Date(`${iso}:00`);
+  if (TIME_ZONE_SUFFIX.test(iso)) return new Date(iso);
+
+  // Timestamps without a zone are written as UTC, so they are read as UTC too.
+  return new Date(`${iso}Z`);
+};
+
 const toDate = (value: unknown) => {
   if (typeof value === "string") {
     if (ZONELESS_TIMESTAMP.test(value)) return zonelessToDate(value);
 
-    const iso = value.replace(" ", "T");
+    const date = textToDate(value);
 
-    if (HOUR_ONLY_OFFSET.test(iso)) return new Date(`${iso}:00`);
-    if (TIME_ZONE_SUFFIX.test(iso)) return new Date(iso);
+    // Postgres prints infinity and BC timestamps in forms Date cannot hold.
+    if (Number.isNaN(date.getTime())) {
+      throw new OrmError(`Cannot read timestamp "${value}" as a Date`);
+    }
 
-    return new Date(`${iso}Z`);
+    return date;
   }
 
   if (typeof value === "number") return new Date(value);
@@ -88,7 +99,7 @@ const toBoolean = (value: unknown) => {
   return Boolean(value);
 };
 
-const scalarCoercer = (type: Column["type"]): ValueCoercer | undefined => {
+const scalarCoercer = (type: Column["type"]) => {
   if (type === "date") return toDate;
   if (type === "number") return toNumber;
   if (type === "boolean") return toBoolean;
@@ -225,19 +236,19 @@ export class RowParser {
     return coercions;
   }
 
-  private columnCoercer(column: Column): ValueCoercer | undefined {
+  private columnCoercer(column: Column) {
     if (column.type === "array") return this.arrayCoercer(column.element);
 
-    if (column.type === "json") return (value) => this.toJson(value);
-    if (column.type === "jsonb") return (value) => this.toJson(value);
+    if (column.type === "json") return (value: unknown) => this.toJson(value);
+    if (column.type === "jsonb") return (value: unknown) => this.toJson(value);
 
     return scalarCoercer(column.type);
   }
 
-  private arrayCoercer(element: ArrayElement | undefined): ValueCoercer {
+  private arrayCoercer(element: ArrayElement | undefined) {
     const coerceItem = scalarCoercer(element?.type ?? "string");
 
-    return (value) => {
+    return (value: unknown) => {
       let items = value;
 
       if (typeof items === "string") {

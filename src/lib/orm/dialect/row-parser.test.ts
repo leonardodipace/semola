@@ -164,4 +164,11 @@ describe("row-parser dates", () => {
       new Date("0099-01-02T03:04:05.000Z"),
     );
   });
+
+  test("rejects timestamps a Date cannot hold", () => {
+    expect(() => parse("infinity")).toThrow(
+      'Cannot read timestamp "infinity" as a Date',
+    );
+    expect(() => parse("0044-03-15 00:00:00 BC")).toThrow("Cannot read");
+  });
 });
