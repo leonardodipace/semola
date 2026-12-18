@@ -73,14 +73,49 @@ export const beginSqlite = <TResult>(
   return next;
 };
 
+// EXISTS is never NULL, so a NULL array would match NOT and every filters, unlike Postgres.
+const unlessNull = (column: string, sql: string) => {
+  return `CASE WHEN ${column} IS NULL THEN NULL ELSE ${sql} END`;
+};
+
 export const SQLITE_SPEC: DialectSpec = {
   name: "sqlite",
+  readColumn: (columnSql) => columnSql,
   formatPlaceholder: () => "?",
   returnsJsonAsText: true,
+  parseArray: (text) => JSON.parse(text),
   unlimitedOffsetKeyword: "LIMIT -1 OFFSET",
   jsonObjectFunctionName: "json_object",
   jsonArrayAggregateFunctionName: "json_group_array",
   emptyJsonArrayLiteral: "'[]'",
+  insensitiveLike: (column, placeholder) => {
+    return `lower(${column}) LIKE lower(${placeholder}) ESCAPE '\\'`;
+  },
+  arrayOperators: {
+    has: (column, placeholder) => {
+      return unlessNull(
+        column,
+        `EXISTS (SELECT 1 FROM json_each(${column}) WHERE value = ${placeholder})`,
+      );
+    },
+    hasSome: (column, placeholder) => {
+      return unlessNull(
+        column,
+        `EXISTS (SELECT 1 FROM json_each(${column}) WHERE value IN (SELECT value FROM json_each(${placeholder})))`,
+      );
+    },
+    hasEvery: (column, placeholder) => {
+      return unlessNull(
+        column,
+        `NOT EXISTS (SELECT 1 FROM json_each(${placeholder}) AS wanted WHERE wanted.value NOT IN (SELECT value FROM json_each(${column})))`,
+      );
+    },
+    isEmpty: (column, empty) => {
+      if (empty) return `json_array_length(${column}) = 0`;
+
+      return `json_array_length(${column}) > 0`;
+    },
+  },
   formatDistinct: (quotedColumns) => ({
     selectPrefix: "",
     groupBy: quotedColumns.join(", "),

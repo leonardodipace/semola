@@ -112,6 +112,8 @@ export const orderOps = (
   const createChecks: MigrationOp[] = [];
   const dropChecks: MigrationOp[] = [];
   const renames: MigrationOp[] = [];
+  const createEnums: MigrationOp[] = [];
+  const dropEnums: MigrationOp[] = [];
 
   for (const op of ops) {
     switch (op.kind) {
@@ -161,6 +163,13 @@ export const orderOps = (
       case "dropCheck":
         dropChecks.push(op);
         break;
+      case "createEnum":
+      case "addEnumValues":
+        createEnums.push(op);
+        break;
+      case "dropEnum":
+        dropEnums.push(op);
+        break;
     }
   }
 
@@ -206,6 +215,7 @@ export const orderOps = (
 
   return [
     ...renames,
+    ...createEnums,
     ...cycleDropForeignKeys,
     ...dropForeignKeys,
     ...dropChecks,
@@ -222,5 +232,6 @@ export const orderOps = (
     ...addPrimaryKeys,
     ...addForeignKeys,
     ...cycleForeignKeys,
+    ...dropEnums,
   ];
 };

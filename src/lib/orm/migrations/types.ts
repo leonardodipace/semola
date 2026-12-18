@@ -1,14 +1,30 @@
 import type { CheckSnapshot } from "../checks/types.js";
 import type { SqlClient, SqlExecutor } from "../client/types.js";
-import type { Column } from "../column/types.js";
+import type {
+  ArrayElementType,
+  Column,
+  ColumnSqlType,
+} from "../column/types.js";
 import type { Adapter } from "../dialect/types.js";
 import type { IndexSnapshot } from "../indexes/types.js";
 import type { Table } from "../table/types.js";
 
+export type ColumnElementSnapshot = {
+  type: ArrayElementType;
+  sqlType?: ColumnSqlType;
+  precision?: number;
+  pgType?: string;
+  enumValues?: string[];
+};
+
 export type ColumnSnapshot = {
   name: string;
   type: Column["type"];
-  sqlType?: "uuid";
+  sqlType?: ColumnSqlType;
+  precision?: number;
+  // Native Postgres enum type name. Columns without it store enums as checked text.
+  pgType?: string;
+  element?: ColumnElementSnapshot;
   isNullable: boolean;
   isPrimaryKey: boolean;
   isUnique: boolean;
@@ -29,6 +45,8 @@ export type TableSnapshot = {
 
 export type SchemaSnapshot = {
   tables: Record<string, TableSnapshot>;
+  // Tables declared with managed: false; migrations never create, change, or drop them.
+  unmanaged?: string[];
 };
 
 export type MigrationOp =
@@ -67,7 +85,10 @@ export type MigrationOp =
   | { kind: "createIndex"; index: IndexSnapshot }
   | { kind: "dropIndex"; index: IndexSnapshot }
   | { kind: "createCheck"; check: CheckSnapshot }
-  | { kind: "dropCheck"; check: CheckSnapshot };
+  | { kind: "dropCheck"; check: CheckSnapshot }
+  | { kind: "createEnum"; name: string; values: string[] }
+  | { kind: "addEnumValues"; name: string; values: string[] }
+  | { kind: "dropEnum"; name: string };
 
 export type RenameQuestion =
   | {
@@ -121,6 +142,8 @@ export type MigrationDialectSpec = {
   formatPlaceholder: (index: number) => string;
   formatDefault: (value: string) => string;
   deferCircularForeignKeys: boolean;
+  // Postgres has CREATE TYPE ... AS ENUM; elsewhere native enum columns fall back to text.
+  nativeEnums: boolean;
   sqlTypeFor?: (column: ColumnSnapshot) => string | undefined;
   normalizeOps?: (
     from: SchemaSnapshot,

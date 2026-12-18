@@ -7,36 +7,37 @@ import { usersTable } from "./test-fixtures.js";
 
 describe("select-clause", () => {
   test("builds select columns and rejects unknown select keys", () => {
-    expect(
-      selectClauseBuilder.buildColumns(usersTable, {
-        id: true,
-        firstName: true,
-      }),
-    ).toBe('"id" AS "id", "first_name" AS "firstName"');
-    expect(selectClauseBuilder.buildColumns(usersTable, {})).toBe(
+    const columns = (select: Record<string, boolean>) => {
+      return selectClauseBuilder.buildColumns({
+        table: usersTable,
+        select,
+        spec: SQLITE_SPEC,
+      });
+    };
+
+    expect(columns({ id: true, firstName: true })).toBe(
+      '"id" AS "id", "first_name" AS "firstName"',
+    );
+    expect(columns({})).toBe(
       '"id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive"',
     );
-    expect(() =>
-      selectClauseBuilder.buildColumns(usersTable, {
-        // @ts-expect-error invalid runtime key
-        nickname: true,
-      }),
-    ).toThrow('Unknown select key "nickname" on table users');
-    expect(
-      selectClauseBuilder.buildColumns(usersTable, {
-        id: true,
-        // @ts-expect-error runtime guard for deselected column
-        firstName: false,
-      }),
-    ).toBe('"id" AS "id"');
-    expect(() =>
-      selectClauseBuilder.buildColumns(usersTable, {
-        // @ts-expect-error runtime guard for all-deselected select
-        firstName: false,
-      }),
-    ).toThrow(
+    expect(() => columns({ nickname: true })).toThrow(
+      'Unknown select key "nickname" on table users',
+    );
+    expect(columns({ id: true, firstName: false })).toBe('"id" AS "id"');
+    expect(() => columns({ firstName: false })).toThrow(
       "select must include at least one selected column on table users",
     );
+  });
+
+  test("reads Postgres dates as text so drivers cannot shift them to local time", () => {
+    expect(
+      selectClauseBuilder.buildColumns({
+        table: usersTable,
+        select: { id: true, createdAt: true },
+        spec: POSTGRES_SPEC,
+      }),
+    ).toBe('"id" AS "id", "created_at"::text AS "createdAt"');
   });
 
   test("builds order and pagination fragments", () => {

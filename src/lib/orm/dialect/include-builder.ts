@@ -1,6 +1,5 @@
 import type {
-  HasMany,
-  HasOne,
+  Relation,
   TableOrderBy,
   TableRelations,
   TableWhere,
@@ -11,17 +10,25 @@ import { foreignKeyResolver } from "./foreign-key.js";
 import { selectClauseBuilder } from "./select-clause.js";
 import type {
   BuildIncludeClauseInput,
-  DialectSpec,
+  BuildRelationInput,
   IncludeClause,
   IncludeDescriptor,
-  NextPlaceholder,
+  JsonObjectInput,
+  RelationEntry,
+  RelationListInput,
+  RelationParts,
   RelationQueryOptions,
   RelationSubqueryResult,
 } from "./types.js";
-import { WhereBuilder } from "./where-builder.js";
+import {
+  buildManyToManyLink,
+  WhereBuilder,
+  withScope,
+} from "./where-builder.js";
 
-export const EMPTY_INCLUDE: IncludeClause = {
+const EMPTY_INCLUDE: IncludeClause = {
   sql: "",
+  joins: [],
   params: [],
   descriptors: [],
 };
@@ -30,321 +37,332 @@ export class IncludeBuilder {
   public build<T extends Table, R extends TableRelations>(
     input: BuildIncludeClauseInput<T, R>,
   ): IncludeClause {
-    const { table, parentAlias, relations, tableRelationsMap, include } = input;
+    if (!input.include) return EMPTY_INCLUDE;
 
-    if (!include) return EMPTY_INCLUDE;
-
-    const enabledRelations = Object.entries(include).filter(([, v]) =>
-      Boolean(v),
-    );
-
-    if (!enabledRelations.length) return EMPTY_INCLUDE;
-
-    const clauses: string[] = [];
-    const params: unknown[] = [];
-    const descriptors: IncludeDescriptor[] = [];
-
-    for (const [relationName, includeValue] of enabledRelations) {
-      const relation = relations[relationName as keyof R];
-
-      if (!relation) {
-        throw new Error(
-          `Unknown relation ${relationName} on table ${table.sqlName}`,
-        );
-      }
-
-      const result = this.buildSubquery({
+    const entries = this.buildRelationList({
+      context: {
         spec: input.spec,
         nextPlaceholder: input.nextPlaceholder,
-        parentTable: table,
-        parentAlias,
-        relation,
-        relationName,
-        includeValue,
-        tableRelationsMap,
-      });
-
-      clauses.push(`${result.sql} AS ${quoteIdentifier(relationName)}`);
-      params.push(...result.params);
-      descriptors.push(result.descriptor);
-    }
-
-    return { sql: clauses.join(", "), params, descriptors };
-  }
-
-  private buildSubquery(input: {
-    spec: DialectSpec;
-    nextPlaceholder: NextPlaceholder;
-    parentTable: Table;
-    parentAlias: string;
-    relation: HasMany<Table> | HasOne<Table>;
-    relationName: string;
-    includeValue: unknown;
-    tableRelationsMap: Map<Table, TableRelations>;
-  }): RelationSubqueryResult {
-    if (
-      input.includeValue !== true &&
-      !this.isRelationIncludeOptions(input.includeValue)
-    ) {
-      throw new Error(
-        `Invalid include options for relation ${input.relationName} on table ${input.parentTable.sqlName}`,
-      );
-    }
-
-    const options = this.getRelationOptions(input.includeValue);
-    const relationTable = input.relation._table;
-    const relationAlias = `${input.relationName}__${relationTable.sqlName}`;
-    const nested = this.buildNestedPairs({
-      ...input,
-      relationTable,
-      relationAlias,
-      options,
-    });
-
-    const jsonObj = this.buildJsonObject({
-      spec: input.spec,
-      alias: relationAlias,
-      table: relationTable,
-      extraPairs: nested.nestedExtraPairs,
-      select: options.select,
-    });
-
-    const where = WhereBuilder.from({
-      nextPlaceholder: input.nextPlaceholder,
-      table: relationTable,
-      where: options.where as TableWhere<Table>,
-    });
-
-    const orderBy = selectClauseBuilder.buildOrderBy(
-      relationTable,
-      options.orderBy as TableOrderBy<Table>,
-    );
-
-    const pagination = selectClauseBuilder.buildPagination(
-      input.spec,
-      input.nextPlaceholder,
-      options.take,
-      options.skip,
-    );
-
-    const allParams = [
-      ...nested.nestedParams,
-      ...where.params,
-      ...pagination.params,
-    ];
-
-    if (input.relation._type === "hasMany") {
-      return this.buildHasManySubquery({
-        ...input,
-        relationTable,
-        relationAlias,
-        jsonObj,
-        nestedDescriptors: nested.nestedDescriptors,
-        whereSql: where.sql,
-        orderBy,
-        paginationSql: pagination.sql,
-        allParams,
-      });
-    }
-
-    return this.buildHasOneSubquery({
-      ...input,
-      relationTable,
-      relationAlias,
-      jsonObj,
-      nestedDescriptors: nested.nestedDescriptors,
-      whereSql: where.sql,
-      allParams,
-    });
-  }
-
-  private buildNestedPairs(input: {
-    spec: DialectSpec;
-    nextPlaceholder: NextPlaceholder;
-    relationTable: Table;
-    relationAlias: string;
-    tableRelationsMap: Map<Table, TableRelations>;
-    options: RelationQueryOptions;
-  }) {
-    const nestedRelations =
-      input.tableRelationsMap.get(input.relationTable) ?? {};
-    const nestedExtraPairs: string[] = [];
-    const nestedParams: unknown[] = [];
-    const nestedDescriptors: IncludeDescriptor[] = [];
-
-    if (!input.options.include) {
-      return { nestedExtraPairs, nestedParams, nestedDescriptors };
-    }
-
-    for (const [nestedName, nestedValue] of Object.entries(
-      input.options.include,
-    )) {
-      if (!nestedValue) continue;
-
-      const nestedRelation = nestedRelations[nestedName];
-
-      if (!nestedRelation) {
-        throw new Error(
-          `Unknown relation ${nestedName} on table ${input.relationTable.sqlName}`,
-        );
-      }
-
-      const result = this.buildSubquery({
-        spec: input.spec,
-        nextPlaceholder: input.nextPlaceholder,
-        parentTable: input.relationTable,
-        parentAlias: input.relationAlias,
-        relation: nestedRelation,
-        relationName: nestedName,
-        includeValue: nestedValue,
         tableRelationsMap: input.tableRelationsMap,
-      });
-
-      nestedExtraPairs.push(`'${nestedName}'`, result.sql);
-      nestedParams.push(...result.params);
-      nestedDescriptors.push(result.descriptor);
-    }
-
-    return { nestedExtraPairs, nestedParams, nestedDescriptors };
-  }
-
-  private buildJsonObject(input: {
-    spec: DialectSpec;
-    alias: string;
-    table: Table;
-    extraPairs?: string[];
-    select?: Record<string, boolean>;
-  }) {
-    const allEntries = Object.entries(input.table.columns);
-    const hasSelect =
-      input.select !== undefined && Object.keys(input.select).length > 0;
-
-    let visibleEntries = allEntries;
-
-    if (hasSelect) {
-      const select = input.select ?? {};
-
-      for (const key of Object.keys(select)) {
-        if (!(key in input.table.columns)) {
-          throw new Error(
-            `Unknown select key "${key}" on table ${input.table.sqlName}`,
-          );
-        }
-      }
-
-      visibleEntries = allEntries.filter(([key]) => key in select);
-    }
-
-    const pairs = visibleEntries.flatMap(([jsKey, column]) => [
-      `'${jsKey}'`,
-      `${input.alias}.${quoteIdentifier(column.sqlName)}`,
-    ]);
-
-    const extraPairs = input.extraPairs ?? [];
-
-    return `${input.spec.jsonObjectFunctionName}(${[...pairs, ...extraPairs].join(", ")})`;
-  }
-
-  private buildHasManySubquery(input: {
-    spec: DialectSpec;
-    parentTable: Table;
-    parentAlias: string;
-    relationTable: Table;
-    relationAlias: string;
-    relationName: string;
-    jsonObj: string;
-    nestedDescriptors: IncludeDescriptor[];
-    whereSql: string;
-    orderBy: string;
-    paginationSql: string;
-    allParams: unknown[];
-  }): RelationSubqueryResult {
-    const { fk: foreignKey, source: sourceColumn } =
-      foreignKeyResolver.resolveHasMany(input.parentTable, input.relationTable);
-
-    const fkCondition = `${input.relationAlias}.${quoteIdentifier(foreignKey.sqlName)} = ${input.parentAlias}.${quoteIdentifier(sourceColumn.sqlName)}`;
-    const combinedWhereSql = this.joinWhereSql(fkCondition, input.whereSql);
-    const subquery = this.buildNestedHasManyQuery({
-      spec: input.spec,
-      relationTable: input.relationTable,
-      relationAlias: input.relationAlias,
-      whereSql: combinedWhereSql,
-      orderBy: input.orderBy,
-      paginationSql: input.paginationSql,
-      jsonObj: input.jsonObj,
+        omitMap: input.omitMap ?? new Map(),
+        scope: input.scope,
+      },
+      table: input.table,
+      parentAlias: input.parentAlias,
+      relations: input.relations,
+      include: input.include,
+      depth: 0,
+      allowJoins: input.allowJoins ?? false,
     });
+
+    if (!entries.length) return EMPTY_INCLUDE;
 
     return {
-      sql: `COALESCE((${subquery}), ${input.spec.emptyJsonArrayLiteral})`,
-      params: input.allParams,
-      descriptor: {
-        name: input.relationName,
-        type: "hasMany",
-        table: input.relationTable,
-        nested: input.nestedDescriptors,
-      },
+      sql: entries
+        .map((entry) => `${entry.sql} AS ${quoteIdentifier(entry.name)}`)
+        .join(", "),
+      joins: entries.flatMap((entry) => entry.joins),
+      params: entries.flatMap((entry) => entry.params),
+      descriptors: entries.map((entry) => entry.descriptor),
     };
   }
 
-  private buildHasOneSubquery(input: {
-    parentTable: Table;
-    parentAlias: string;
-    relation: HasMany<Table> | HasOne<Table>;
-    relationTable: Table;
-    relationAlias: string;
-    relationName: string;
-    jsonObj: string;
-    nestedDescriptors: IncludeDescriptor[];
-    whereSql: string;
-    allParams: unknown[];
-  }): RelationSubqueryResult {
+  private buildRelationList(input: RelationListInput) {
+    const entries: RelationEntry[] = [];
+
+    if (!input.include) return entries;
+
+    for (const [relationName, includeValue] of Object.entries(input.include)) {
+      if (!includeValue) continue;
+
+      const relation = input.relations[relationName];
+
+      if (!relation) {
+        throw new Error(
+          `Unknown relation ${relationName} on table ${input.table.sqlName}`,
+        );
+      }
+
+      const result = this.buildRelation({
+        context: input.context,
+        parentTable: input.table,
+        parentAlias: input.parentAlias,
+        relation,
+        relationName,
+        includeValue,
+        depth: input.depth,
+        position: entries.length,
+        allowJoins: input.allowJoins,
+      });
+
+      entries.push({ ...result, name: relationName });
+    }
+
+    return entries;
+  }
+
+  private buildRelation(input: BuildRelationInput): RelationSubqueryResult {
+    if (input.includeValue !== true) {
+      if (!this.isRelationIncludeOptions(input.includeValue)) {
+        throw new Error(
+          `Invalid include options for relation ${input.relationName} on table ${input.parentTable.sqlName}`,
+        );
+      }
+    }
+
+    if (input.relation._type !== "hasOne") {
+      return this.buildToManySubquery(input);
+    }
+
+    const lateralFunction = input.context.spec.lateralJsonObjectFunctionName;
+
+    if (input.allowJoins) {
+      if (lateralFunction)
+        return this.buildLateralHasOne(input, lateralFunction);
+    }
+
+    return this.buildHasOneSubquery(input);
+  }
+
+  private resolveHasOne(input: BuildRelationInput) {
     if (input.relation._type !== "hasOne") {
       throw new Error(`Expected hasOne relation for ${input.relationName}`);
     }
 
-    const { localForeignKey, target } = foreignKeyResolver.resolveHasOne({
+    return foreignKeyResolver.resolveHasOne({
       sourceTable: input.parentTable,
-      relationTable: input.relationTable,
+      relationTable: input.relation._table,
       relationForeignKey: input.relation._foreignKey,
     });
+  }
 
-    const fkCondition = `${input.relationAlias}.${quoteIdentifier(target.sqlName)} = ${input.parentAlias}.${quoteIdentifier(localForeignKey.sqlName)}`;
-    const combinedWhereSql = this.joinWhereSql(fkCondition, input.whereSql);
-    const subquery = `SELECT ${input.jsonObj} FROM ${quoteIdentifier(input.relationTable.sqlName)} AS ${input.relationAlias} WHERE ${combinedWhereSql} LIMIT 1`;
+  private buildParts(
+    input: BuildRelationInput,
+    relationAlias: string,
+    objectFunctionName = input.context.spec.jsonObjectFunctionName,
+  ): RelationParts {
+    const options = this.getRelationOptions(input.includeValue);
+    const relationTable = input.relation._table;
+    const nested = this.buildRelationList({
+      context: input.context,
+      table: relationTable,
+      parentAlias: relationAlias,
+      relations: input.context.tableRelationsMap.get(relationTable) ?? {},
+      include: options.include,
+      depth: input.depth + 1,
+      allowJoins: false,
+    });
+    const jsonObject = this.buildJsonObject({
+      context: input.context,
+      alias: relationAlias,
+      table: relationTable,
+      nested,
+      select: options.select,
+      functionName: objectFunctionName,
+    });
+
+    return { relationTable, relationAlias, options, jsonObject, nested };
+  }
+
+  private buildWhere(input: BuildRelationInput, parts: RelationParts) {
+    return WhereBuilder.from({
+      spec: input.context.spec,
+      nextPlaceholder: input.context.nextPlaceholder,
+      table: parts.relationTable,
+      where: withScope(
+        parts.relationTable,
+        parts.options.where,
+        input.context.scope,
+      ) as TableWhere<Table>,
+      tableRelationsMap: input.context.tableRelationsMap,
+      scope: input.context.scope,
+      parentAlias: parts.relationAlias,
+      depth: input.depth + 1,
+    });
+  }
+
+  // Pre-limited rows join each single-row relation once; LATERAL keeps the plan an index lookup.
+  private buildLateralHasOne(
+    input: BuildRelationInput,
+    objectFunctionName: string,
+  ): RelationSubqueryResult {
+    // The leading position keeps aliases distinct from each other and the base table, even after Postgres truncates names.
+    const alias = quoteIdentifier(
+      `join${input.position}_${input.parentTable.sqlName}`,
+    );
+    const single = this.buildSingleRowQuery(input, objectFunctionName);
 
     return {
-      sql: `(${subquery})`,
-      params: input.allParams,
-      descriptor: {
-        name: input.relationName,
-        type: "hasOne",
-        table: input.relationTable,
-        nested: input.nestedDescriptors,
-      },
+      sql: `${alias}."value"`,
+      joins: [`LEFT JOIN LATERAL (${single.sql}) AS ${alias} ON true`],
+      params: single.params,
+      descriptor: single.descriptor,
     };
   }
 
-  private buildNestedHasManyQuery(input: {
-    spec: DialectSpec;
-    relationTable: Table;
-    relationAlias: string;
-    whereSql: string;
-    orderBy: string;
-    paginationSql: string;
-    jsonObj: string;
-  }) {
-    if (!input.orderBy && !input.paginationSql) {
-      return `SELECT ${input.spec.jsonArrayAggregateFunctionName}(${input.jsonObj}) FROM ${quoteIdentifier(input.relationTable.sqlName)} AS ${input.relationAlias} WHERE ${input.whereSql}`;
+  private buildHasOneSubquery(
+    input: BuildRelationInput,
+  ): RelationSubqueryResult {
+    const single = this.buildSingleRowQuery(input);
+
+    return {
+      sql: `(${single.sql})`,
+      joins: [],
+      params: single.params,
+      descriptor: single.descriptor,
+    };
+  }
+
+  private buildSingleRowQuery(
+    input: BuildRelationInput,
+    objectFunctionName?: string,
+  ) {
+    const { localForeignKey, target } = this.resolveHasOne(input);
+    const parts = this.buildParts(
+      input,
+      this.subqueryAlias(input),
+      objectFunctionName,
+    );
+    const where = this.buildWhere(input, parts);
+    const fkCondition = `${parts.relationAlias}.${quoteIdentifier(target.sqlName)} = ${input.parentAlias}.${quoteIdentifier(localForeignKey.sqlName)}`;
+    const whereSql = this.joinWhereSql(fkCondition, where.sql);
+
+    return {
+      sql: `SELECT ${parts.jsonObject} AS "value" FROM ${quoteIdentifier(parts.relationTable.sqlName)} AS ${parts.relationAlias} WHERE ${whereSql} LIMIT 1`,
+      params: [
+        ...parts.nested.flatMap((entry) => entry.params),
+        ...where.params,
+      ],
+      descriptor: this.descriptor(input, "hasOne", parts.nested),
+    };
+  }
+
+  private buildToManySubquery(
+    input: BuildRelationInput,
+  ): RelationSubqueryResult {
+    const parts = this.buildParts(input, this.subqueryAlias(input));
+    const spec = input.context.spec;
+    const linkParams: unknown[] = [];
+    const link = this.buildToManyLink(input, parts.relationAlias, linkParams);
+    const where = this.buildWhere(input, parts);
+    const orderBy = selectClauseBuilder.buildOrderBy(
+      parts.relationTable,
+      parts.options.orderBy as TableOrderBy<Table>,
+    );
+    const pagination = selectClauseBuilder.buildPagination(
+      spec,
+      input.context.nextPlaceholder,
+      parts.options.take,
+      parts.options.skip,
+    );
+    const whereSql = this.joinWhereSql(link, where.sql);
+    const from = `${quoteIdentifier(parts.relationTable.sqlName)} AS ${parts.relationAlias}`;
+    const aggregate = `${spec.jsonArrayAggregateFunctionName}(${parts.jsonObject})`;
+    const rows = `SELECT * FROM ${from} WHERE ${whereSql}`;
+    let limitedRows = rows;
+
+    if (orderBy) limitedRows = `${limitedRows} ORDER BY ${orderBy}`;
+
+    if (pagination.sql) limitedRows = `${limitedRows} ${pagination.sql}`;
+
+    let subquery = `SELECT ${aggregate} FROM ${from} WHERE ${whereSql}`;
+
+    // Ordering and pagination need the rows limited before they are aggregated.
+    if (limitedRows !== rows) {
+      subquery = `SELECT ${aggregate} FROM (${limitedRows}) AS ${parts.relationAlias}`;
     }
 
-    let innerQuery = `SELECT * FROM ${quoteIdentifier(input.relationTable.sqlName)} AS ${input.relationAlias} WHERE ${input.whereSql}`;
+    return {
+      sql: `COALESCE((${subquery}), ${spec.emptyJsonArrayLiteral})`,
+      joins: [],
+      params: [
+        ...parts.nested.flatMap((entry) => entry.params),
+        ...linkParams,
+        ...where.params,
+        ...pagination.params,
+      ],
+      descriptor: this.descriptor(input, "hasMany", parts.nested),
+    };
+  }
 
-    if (input.orderBy) innerQuery = `${innerQuery} ORDER BY ${input.orderBy}`;
+  private buildToManyLink(
+    input: BuildRelationInput,
+    relationAlias: string,
+    params: unknown[],
+  ) {
+    const relation: Relation = input.relation;
 
-    if (input.paginationSql)
-      innerQuery = `${innerQuery} ${input.paginationSql}`;
+    if (relation._type === "manyToMany") {
+      return buildManyToManyLink({
+        spec: input.context.spec,
+        nextPlaceholder: input.context.nextPlaceholder,
+        tableRelationsMap: input.context.tableRelationsMap,
+        scope: input.context.scope,
+        sourceTable: input.parentTable,
+        relation,
+        relationAlias,
+        parentAlias: input.parentAlias,
+        depth: input.depth,
+        params,
+      });
+    }
 
-    return `SELECT ${input.spec.jsonArrayAggregateFunctionName}(${input.jsonObj}) FROM (${innerQuery}) AS ${input.relationAlias}`;
+    const { fk: foreignKey, source: sourceColumn } =
+      foreignKeyResolver.resolveHasMany(input.parentTable, relation._table);
+
+    return `${relationAlias}.${quoteIdentifier(foreignKey.sqlName)} = ${input.parentAlias}.${quoteIdentifier(sourceColumn.sqlName)}`;
+  }
+
+  private subqueryAlias(input: BuildRelationInput) {
+    return quoteIdentifier(
+      `include${input.depth}_${input.relationName}__${input.relation._table.sqlName}`,
+    );
+  }
+
+  private descriptor(
+    input: BuildRelationInput,
+    type: IncludeDescriptor["type"],
+    nested: RelationEntry[],
+  ): IncludeDescriptor {
+    return {
+      name: input.relationName,
+      type,
+      table: input.relation._table,
+      nested: nested.map((entry) => entry.descriptor),
+    };
+  }
+
+  private buildJsonObject(input: JsonObjectInput) {
+    const { context, alias, table, nested, select } = input;
+    const hasSelect = select !== undefined && Object.keys(select).length > 0;
+    const omitted = context.omitMap.get(table);
+    const pairs: string[] = [];
+
+    if (hasSelect) {
+      for (const key of Object.keys(select)) {
+        if (!(key in table.columns)) {
+          throw new Error(
+            `Unknown select key "${key}" on table ${table.sqlName}`,
+          );
+        }
+      }
+    }
+
+    for (const [jsKey, column] of Object.entries(table.columns)) {
+      if (hasSelect) {
+        if (!select?.[jsKey]) continue;
+      } else if (omitted?.has(jsKey)) {
+        continue;
+      }
+
+      pairs.push(`'${jsKey}'`, `${alias}.${quoteIdentifier(column.sqlName)}`);
+    }
+
+    for (const entry of nested) {
+      pairs.push(`'${entry.name}'`, entry.sql);
+    }
+
+    return `${input.functionName}(${pairs.join(", ")})`;
   }
 
   private joinWhereSql(fkCondition: string, whereSql: string) {

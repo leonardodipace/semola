@@ -18,6 +18,7 @@ const sqlTypes = {
   date: "TEXT",
   json: "TEXT",
   jsonb: "TEXT",
+  array: "TEXT",
 } as const;
 
 const formatDefault = (value: string) => {
@@ -28,6 +29,8 @@ const formatDefault = (value: string) => {
 };
 
 const sqlTypeFor = (column: ColumnSnapshot) => {
+  if (column.sqlType === "integer") return "INTEGER";
+  if (column.sqlType === "bigint") return "INTEGER";
   if (column.type !== "number") return undefined;
 
   if (column.isPrimaryKey) {
@@ -90,6 +93,10 @@ const opTableName = (op: MigrationOp) => {
   if (op.kind === "dropIndex") return op.index.table;
   if (op.kind === "createCheck") return op.check.table;
   if (op.kind === "dropCheck") return op.check.table;
+  // diffSchemas only emits enum ops for dialects with native enums.
+  if (!("table" in op)) {
+    throw new MigrationError(`SQLite cannot render ${op.kind}`);
+  }
 
   return op.table;
 };
@@ -201,6 +208,7 @@ export const SQLITE_MIGRATION_SPEC: MigrationDialectSpec = {
   formatPlaceholder: SQLITE_SPEC.formatPlaceholder,
   formatDefault,
   deferCircularForeignKeys: false,
+  nativeEnums: false,
   sqlTypeFor,
   normalizeOps: foldOpsByTable,
   prepareConnection,

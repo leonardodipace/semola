@@ -29,6 +29,7 @@ export const getDialect = <T extends Table, R extends TableRelations>(
     table: input.table,
     relations: input.relations,
     tableRelationsMap: input.tableRelationsMap ?? new Map(),
+    omitMap: input.omitMap,
   });
 
   // SqlDialect returns untyped driver rows; Dialect is the typed view of them.

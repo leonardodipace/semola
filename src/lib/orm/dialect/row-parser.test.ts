@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { boolean, json, jsonb, uuid } from "../column/index.js";
+import { boolean, date, json, jsonb, uuid } from "../column/index.js";
 import { defineTable } from "../table/index.js";
+import { POSTGRES_SPEC } from "./postgres.js";
 import { RowParser } from "./row-parser.js";
+import { SQLITE_SPEC } from "./sqlite.js";
 import { postsTable, usersTable } from "./test-fixtures.js";
 import type { IncludeDescriptor } from "./types.js";
 
@@ -15,7 +17,7 @@ const eventsTable = defineTable({
   },
 });
 
-const rowParser = new RowParser(true);
+const rowParser = new RowParser(SQLITE_SPEC);
 
 describe("row-parser", () => {
   test("leaves already-parsed JSON string scalars unchanged", () => {
@@ -45,7 +47,7 @@ describe("row-parser", () => {
       { id: "e-1", payload: "42", meta: "true", published: true },
     ];
 
-    new RowParser(false).parseRows({
+    new RowParser(POSTGRES_SPEC).parseRows({
       table: eventsTable,
       rows,
       descriptors: [],
@@ -107,5 +109,59 @@ describe("row-parser", () => {
     const author = posts[0]?.author as Record<string, unknown>;
 
     expect(author?.isActive).toBe(false);
+  });
+});
+
+describe("row-parser dates", () => {
+  const datesTable = defineTable({
+    sqlName: "dates",
+    columns: { at: date("at") },
+  });
+
+  const parse = (value: string) => {
+    const rows: Array<Record<string, unknown>> = [{ at: value }];
+
+    rowParser.parseRows({ table: datesTable, rows, descriptors: [] });
+
+    const [row] = rows;
+
+    return row?.at;
+  };
+
+  test("reads timestamps without a zone as UTC", () => {
+    expect(parse("2025-01-02 03:04:05")).toEqual(
+      new Date("2025-01-02T03:04:05.000Z"),
+    );
+    expect(parse("2025-01-02T03:04:05.6")).toEqual(
+      new Date("2025-01-02T03:04:05.600Z"),
+    );
+    expect(parse("2025-01-02 03:04:05.678912")).toEqual(
+      new Date("2025-01-02T03:04:05.678Z"),
+    );
+  });
+
+  test("keeps explicit offsets, including Postgres hour-only offsets", () => {
+    expect(parse("2025-01-02 04:04:05.678+01")).toEqual(
+      new Date("2025-01-02T03:04:05.678Z"),
+    );
+    expect(parse("2025-01-02T03:04:05.678Z")).toEqual(
+      new Date("2025-01-02T03:04:05.678Z"),
+    );
+    expect(parse("2025-01-02")).toEqual(new Date("2025-01-02T00:00:00.000Z"));
+  });
+
+  test("reads negative, minute and microsecond offsets and years below 100", () => {
+    expect(parse("2025-01-02 03:04:05-08")).toEqual(
+      new Date("2025-01-02T11:04:05.000Z"),
+    );
+    expect(parse("2025-01-02 03:04:05.678912+05:30")).toEqual(
+      new Date("2025-01-01T21:34:05.678Z"),
+    );
+    expect(parse("2025-01-02 03:04:05.678912+00")).toEqual(
+      new Date("2025-01-02T03:04:05.678Z"),
+    );
+    expect(parse("0099-01-02 03:04:05")).toEqual(
+      new Date("0099-01-02T03:04:05.000Z"),
+    );
   });
 });

@@ -1,9 +1,14 @@
 import type { Check, CheckSnapshot } from "../checks/types.js";
-import type { Column } from "../column/types.js";
+import type { ArrayElement, Column } from "../column/types.js";
 import { MigrationError } from "../errors.js";
 import type { Index, IndexSnapshot } from "../indexes/types.js";
 import type { Table } from "../table/types.js";
-import type { ColumnSnapshot, TableSnapshot } from "./types.js";
+import type {
+  ColumnElementSnapshot,
+  ColumnSnapshot,
+  SchemaSnapshot,
+  TableSnapshot,
+} from "./types.js";
 
 const findReferencedColumn = (
   tables: Record<string, Table>,
@@ -23,10 +28,22 @@ const findReferencedColumn = (
   return undefined;
 };
 
+const snapshotElement = (element: ArrayElement) => {
+  const snapshot: ColumnElementSnapshot = { type: element.type };
+
+  if (element.sqlType) snapshot.sqlType = element.sqlType;
+  if (element.precision !== undefined) snapshot.precision = element.precision;
+  if (element.pgType) snapshot.pgType = element.pgType;
+  if (element.enumValues) snapshot.enumValues = [...element.enumValues];
+
+  return snapshot;
+};
+
 const snapshotColumn = (
   column: Column,
   tableName: string,
   tables: Record<string, Table>,
+  inCompositeKey: boolean,
 ) => {
   const snapshot: ColumnSnapshot = {
     name: column.sqlName,
@@ -36,8 +53,25 @@ const snapshotColumn = (
     isUnique: column._meta.isUnique,
   };
 
+  if (inCompositeKey) {
+    snapshot.isPrimaryKey = true;
+    snapshot.isNullable = false;
+  }
+
   if (column.sqlType) {
     snapshot.sqlType = column.sqlType;
+  }
+
+  if (column.precision !== undefined) {
+    snapshot.precision = column.precision;
+  }
+
+  if (column.type === "enum") {
+    if (column.pgType) snapshot.pgType = column.pgType;
+  }
+
+  if (column.type === "array") {
+    if (column.element) snapshot.element = snapshotElement(column.element);
   }
 
   if (column._meta.dbDefault !== undefined) {
@@ -174,6 +208,45 @@ const snapshotCheck = (check: Check, table: Table) => {
   } satisfies CheckSnapshot;
 };
 
+const collectEnumType = (
+  found: Map<string, string[]>,
+  pgType: string | undefined,
+  values: string[] | undefined,
+) => {
+  if (!pgType) return;
+
+  const next = values ?? [];
+  const existing = found.get(pgType);
+
+  if (!existing) {
+    found.set(pgType, next);
+    return;
+  }
+
+  if (existing.join("\0") === next.join("\0")) return;
+
+  throw new MigrationError(
+    `Enum type ${pgType} is declared with different values on different columns`,
+  );
+};
+
+export const enumTypesOf = (tables: Record<string, TableSnapshot>) => {
+  const found = new Map<string, string[]>();
+
+  for (const table of Object.values(tables)) {
+    for (const column of Object.values(table.columns)) {
+      collectEnumType(found, column.pgType, column.enumValues);
+      collectEnumType(
+        found,
+        column.element?.pgType,
+        column.element?.enumValues,
+      );
+    }
+  }
+
+  return found;
+};
+
 const assertUniqueIndexNames = (tables: Record<string, TableSnapshot>) => {
   const seen = new Map<string, string>();
 
@@ -194,9 +267,15 @@ const assertUniqueIndexNames = (tables: Record<string, TableSnapshot>) => {
 
 const snapshotTable = (table: Table, tables: Record<string, Table>) => {
   const columns: Record<string, ColumnSnapshot> = {};
+  const compositeKey = new Set(table.primaryKey ?? []);
 
-  for (const column of Object.values(table.columns)) {
-    columns[column.sqlName] = snapshotColumn(column, table.sqlName, tables);
+  for (const [key, column] of Object.entries(table.columns)) {
+    columns[column.sqlName] = snapshotColumn(
+      column,
+      table.sqlName,
+      tables,
+      compositeKey.has(key),
+    );
   }
 
   const indexes: Record<string, IndexSnapshot> = {};
@@ -237,15 +316,44 @@ const snapshotTable = (table: Table, tables: Record<string, Table>) => {
 
 export const snapshotSchema = (tables: Record<string, Table>) => {
   const result: Record<string, TableSnapshot> = {};
+  const unmanaged: string[] = [];
 
   for (const table of Object.values(tables)) {
+    // Tables owned by another migration tool stay queryable but never get DDL.
+    if (table.managed === false) {
+      unmanaged.push(table.sqlName);
+      continue;
+    }
+
     result[table.sqlName] = snapshotTable(table, tables);
   }
 
   assertForeignKeyTypes(result);
   assertUniqueIndexNames(result);
+  // Throws when one enum type is declared with different values.
+  enumTypesOf(result);
 
-  return { tables: result };
+  const snapshot: SchemaSnapshot = { tables: result };
+
+  if (unmanaged.length) {
+    snapshot.unmanaged = unmanaged.sort();
+  }
+
+  return snapshot;
+};
+
+// A table switched to managed: false must not read as dropped.
+export const withoutUnmanaged = (
+  schema: SchemaSnapshot,
+  unmanaged: string[] = [],
+) => {
+  const tables = { ...schema.tables };
+
+  for (const name of unmanaged) {
+    delete tables[name];
+  }
+
+  return { ...schema, tables };
 };
 
 export const emptySchema = () => {

@@ -2,6 +2,7 @@ import type { CheckSnapshot } from "../checks/types.js";
 import { MigrationError } from "../errors.js";
 import type { IndexSnapshot } from "../indexes/types.js";
 import type { MigrationDialect } from "./dialect/index.js";
+import { enumTypesOf, withoutUnmanaged } from "./snapshot.js";
 import type {
   ColumnSnapshot,
   MigrationOp,
@@ -13,6 +14,9 @@ const columnsEqual = (a: ColumnSnapshot, b: ColumnSnapshot) => {
   if (a.name !== b.name) return false;
   if (a.type !== b.type) return false;
   if (a.sqlType !== b.sqlType) return false;
+  if (a.precision !== b.precision) return false;
+  if (a.pgType !== b.pgType) return false;
+  if (JSON.stringify(a.element) !== JSON.stringify(b.element)) return false;
   if (a.isNullable !== b.isNullable) return false;
   if (a.isPrimaryKey !== b.isPrimaryKey) return false;
   if (a.isUnique !== b.isUnique) return false;
@@ -292,13 +296,45 @@ const diffTable = (
   return tableOps;
 };
 
+// Postgres cannot drop a value from an enum type, so removed values stay in the database.
+const enumOps = (from: SchemaSnapshot, to: SchemaSnapshot) => {
+  const fromEnums = enumTypesOf(from.tables);
+  const toEnums = enumTypesOf(to.tables);
+  const ops: MigrationOp[] = [];
+
+  for (const [name, values] of toEnums) {
+    const existing = fromEnums.get(name);
+
+    if (!existing) {
+      ops.push({ kind: "createEnum", name, values });
+      continue;
+    }
+
+    const added = values.filter((value) => !existing.includes(value));
+
+    if (added.length > 0) {
+      ops.push({ kind: "addEnumValues", name, values: added });
+    }
+  }
+
+  for (const name of fromEnums.keys()) {
+    if (toEnums.has(name)) continue;
+
+    ops.push({ kind: "dropEnum", name });
+  }
+
+  return ops;
+};
+
 export const diffSchemas = (
-  from: SchemaSnapshot,
-  to: SchemaSnapshot,
+  previous: SchemaSnapshot,
+  next: SchemaSnapshot,
   dialect: MigrationDialect,
   options?: { strictAddColumn?: boolean },
 ) => {
   const strictAddColumn = options?.strictAddColumn ?? true;
+  const from = withoutUnmanaged(previous, next.unmanaged);
+  const to = withoutUnmanaged(next, previous.unmanaged);
   const ops: MigrationOp[] = [
     ...createdTables(from, to),
     ...droppedTables(from, to),
@@ -314,5 +350,9 @@ export const diffSchemas = (
     ops.push(...diffTable(name, fromTable, toTable, strictAddColumn));
   }
 
-  return dialect.normalizeOps(from, to, ops);
+  const normalized = dialect.normalizeOps(from, to, ops);
+
+  if (!dialect.nativeEnums) return normalized;
+
+  return [...enumOps(from, to), ...normalized];
 };

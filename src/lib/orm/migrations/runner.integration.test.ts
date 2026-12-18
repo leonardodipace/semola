@@ -2,7 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { string, uuid } from "../column/index.js";
+import {
+  array,
+  bigint,
+  date,
+  enumType,
+  integer,
+  string,
+  uuid,
+} from "../column/index.js";
 import { MigrationError } from "../errors.js";
 import {
   PG_ID,
@@ -1500,6 +1508,234 @@ if (SEMOLA_POSTGRES_URL) {
       ).rejects.toThrow();
 
       await db.$raw.close();
+    });
+
+    test("applies native enums, arrays, composite keys and skips unmanaged tables", async () => {
+      await resetDb();
+
+      const project = await setupProject();
+      const config = await openConfig(project.root);
+
+      await createMigration({ name: "first", config });
+      await applyMigrations(config);
+
+      const external = defineTable({
+        sqlName: "external",
+        columns: { id: uuid("id").primaryKey().notNull() },
+        managed: false,
+      });
+      const accountsFor = (plans: readonly string[]) => {
+        return defineTable({
+          sqlName: "accounts",
+          columns: {
+            id: integer("id").primaryKey().notNull(),
+            plan: enumType("plan", plans, { pgType: "account_plan" }).notNull(),
+            history: array(
+              enumType("history", plans, { pgType: "account_plan" }),
+            ).notNull(),
+            tags: array(string("tags")).notNull(),
+            bytes: bigint("bytes").notNull(),
+            at: date("at", { precision: 3 }).notNull(),
+          },
+        });
+      };
+      const links = defineTable({
+        sqlName: "links",
+        columns: {
+          a: uuid("a").references(() => project.users.columns.id),
+          b: uuid("b"),
+        },
+        primaryKey: (columns) => [columns.a, columns.b],
+      });
+      const withTables = (
+        tables: Record<string, ReturnType<typeof defineTable>>,
+      ) => {
+        return {
+          ...config,
+          db: { ...config.db, $config: { ...config.db.$config, tables } },
+        };
+      };
+      const second = withTables({
+        users: project.users,
+        accounts: accountsFor(["basic", "pro"]),
+        links,
+        external,
+      });
+
+      await createMigration({ name: "types", config: second });
+      await applyMigrations(second);
+
+      const third = withTables({
+        users: project.users,
+        accounts: accountsFor(["basic", "pro", "team"]),
+        links,
+        external,
+      });
+
+      await createMigration({ name: "add_team", config: third });
+      await applyMigrations(third);
+
+      const accounts = accountsFor(["basic", "pro", "team"]);
+      const db = createOrm({
+        client: new Bun.SQL(url, { adapter: "postgres" }),
+        tables: { accounts, links, users: project.users },
+      });
+      const at = new Date("2025-01-02T03:04:05.678Z");
+
+      await db.users.create({
+        data: { id, name: "Ada", email: "ada@example.com" },
+      });
+      await db.links.create({ data: { a: id, b: id2 } });
+
+      const account = await db.accounts.create({
+        data: {
+          id: 1,
+          plan: "team",
+          history: ["basic", "team"],
+          tags: ["a"],
+          bytes: 5_000_000_000,
+          at,
+        },
+      });
+      const [externalTable] = [
+        ...(await db.$raw.unsafe("SELECT to_regclass('external') AS name")),
+      ];
+
+      expect(account).toEqual({
+        id: 1,
+        plan: "team",
+        history: ["basic", "team"],
+        tags: ["a"],
+        bytes: 5_000_000_000,
+        at,
+      });
+      expect(await db.links.findUnique({ where: { a: id, b: id2 } })).toEqual({
+        a: id,
+        b: id2,
+      });
+      expect(externalTable?.name).toBeNull();
+
+      await db.$raw.close();
+
+      await rollbackMigration(third);
+      await rollbackMigration(second);
+
+      const check = new Bun.SQL(url, { adapter: "postgres" });
+      const [type] = [
+        ...(await check.unsafe("SELECT to_regtype('account_plan') AS name")),
+      ];
+
+      expect(type?.name).toBeNull();
+
+      await check.close();
+    });
+
+    test("renames a native enum type shared by two tables and keeps rows, foreign keys to unmanaged tables and rollback", async () => {
+      await resetDb();
+
+      const project = await setupProject();
+      const config = await openConfig(project.root);
+
+      await createMigration({ name: "first", config });
+      await applyMigrations(config);
+
+      const seeded = new Bun.SQL(url, { adapter: "postgres" });
+
+      await seeded.unsafe("CREATE TABLE ext (id UUID PRIMARY KEY)");
+      await seeded.unsafe(`INSERT INTO ext (id) VALUES ('${id}')`);
+
+      const external = defineTable({
+        sqlName: "ext",
+        columns: { id: uuid("id").primaryKey().notNull() },
+        managed: false,
+      });
+      const plans = ["basic", "pro"];
+      const accountsFor = (pgType: string) => {
+        return defineTable({
+          sqlName: "accounts",
+          columns: {
+            id: integer("id").primaryKey().notNull(),
+            plan: enumType("plan", plans, { pgType }).notNull(),
+            extId: uuid("ext_id").references(() => external.columns.id),
+          },
+        });
+      };
+      const auditsFor = (pgType: string) => {
+        return defineTable({
+          sqlName: "audits",
+          columns: {
+            id: integer("id").primaryKey().notNull(),
+            plans: array(enumType("plans", plans, { pgType })).notNull(),
+          },
+        });
+      };
+      const withTables = (
+        tables: Record<string, ReturnType<typeof defineTable>>,
+      ) => {
+        return {
+          ...config,
+          db: { ...config.db, $config: { ...config.db.$config, tables } },
+        };
+      };
+      const second = withTables({
+        users: project.users,
+        external,
+        accounts: accountsFor("tier"),
+        audits: auditsFor("tier"),
+      });
+
+      await createMigration({ name: "tiers", config: second });
+      await applyMigrations(second);
+
+      await seeded.unsafe(
+        `INSERT INTO accounts (id, plan, ext_id) VALUES (1, 'pro', '${id}')`,
+      );
+      await seeded.unsafe(
+        "INSERT INTO audits (id, plans) VALUES (1, ARRAY['basic','pro']::tier[])",
+      );
+
+      const [badFk] = await Promise.allSettled([
+        seeded.unsafe(
+          `INSERT INTO accounts (id, plan, ext_id) VALUES (2, 'pro', '${id2}')`,
+        ),
+      ]);
+
+      expect(badFk.status).toBe("rejected");
+
+      const third = withTables({
+        users: project.users,
+        external,
+        accounts: accountsFor("level"),
+        audits: auditsFor("level"),
+      });
+
+      await createMigration({ name: "rename_tier", config: third });
+      await applyMigrations(third);
+
+      const [renamed] = [
+        ...(await seeded.unsafe(
+          "SELECT to_regtype('tier') AS old, to_regtype('level') AS next, (SELECT plan::text FROM accounts WHERE id = 1) AS plan, (SELECT plans::text FROM audits WHERE id = 1) AS plans",
+        )),
+      ];
+
+      expect(renamed?.old).toBeNull();
+      expect(renamed?.next).toBe("level");
+      expect(renamed?.plan).toBe("pro");
+      expect(renamed?.plans).toBe("{basic,pro}");
+
+      await rollbackMigration(third);
+
+      const [restored] = [
+        ...(await seeded.unsafe(
+          "SELECT to_regtype('tier') AS old, to_regtype('level') AS next, (SELECT plan::text FROM accounts WHERE id = 1) AS plan",
+        )),
+      ];
+
+      expect(restored?.old).toBe("tier");
+      expect(restored?.next).toBeNull();
+      expect(restored?.plan).toBe("pro");
+
+      await seeded.close();
     });
 
     test("renames constraints so later unique drops still apply", async () => {

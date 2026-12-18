@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { check } from "../checks/index.js";
 import {
+  array,
+  bigint,
   boolean,
   date,
   enumType,
+  integer,
   json,
   jsonb,
   number,
@@ -2762,5 +2765,322 @@ describe("orm migrations checks", () => {
         "schema.json",
       ),
     ).toThrow("Invalid schema.json");
+  });
+});
+
+describe("orm migrations postgres types and unmanaged tables", () => {
+  const render = (
+    adapter: "postgres" | "sqlite",
+    from: SchemaSnapshot,
+    to: SchemaSnapshot,
+  ) => {
+    const dialect = getMigrationDialect(adapter);
+
+    return dialect.render(diffSchemas(from, to, dialect));
+  };
+
+  test("renders integer, bigint, timestamp precision and array columns", () => {
+    const events = defineTable({
+      sqlName: "events",
+      columns: {
+        id: integer("id").primaryKey().notNull(),
+        bytes: bigint("bytes").notNull(),
+        at: date("at", { precision: 3 }).notNull(),
+        tags: array(string("tags")).notNull(),
+        owners: array(uuid("owners")),
+      },
+    });
+    const to = snapshotSchema({ events });
+    const postgres = render("postgres", emptySchema(), to);
+    const sqlite = render("sqlite", emptySchema(), to);
+
+    expect(postgres).toContain('"id" INTEGER CONSTRAINT "events_pkey"');
+    expect(postgres).toContain('"bytes" BIGINT NOT NULL');
+    expect(postgres).toContain('"at" TIMESTAMP(3) NOT NULL');
+    expect(postgres).toContain('"tags" TEXT[] NOT NULL');
+    expect(postgres).toContain('"owners" UUID[]');
+    expect(sqlite).toContain('"bytes" INTEGER NOT NULL');
+    expect(sqlite).toContain('"tags" TEXT NOT NULL');
+    expect(() => assertSchemaSnapshot(to, "schema.json")).not.toThrow();
+  });
+
+  test("creates, extends and drops native postgres enum types", () => {
+    const plans = ["basic", "pro"] as const;
+    const before = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        plan: enumType("plan", plans, { pgType: "plan" }).notNull(),
+        history: array(enumType("history", plans, { pgType: "plan" })),
+      },
+    });
+    const after = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        plan: enumType("plan", [...plans, "team"], { pgType: "plan" }),
+        history: array(
+          enumType("history", [...plans, "team"], { pgType: "plan" }),
+        ),
+      },
+    });
+    const created = render(
+      "postgres",
+      emptySchema(),
+      snapshotSchema({ users: before }),
+    );
+    const extended = render(
+      "postgres",
+      snapshotSchema({ users: before }),
+      snapshotSchema({ users: after }),
+    );
+    const dropped = render(
+      "postgres",
+      snapshotSchema({ users: after }),
+      emptySchema(),
+    );
+    const sqlite = render(
+      "sqlite",
+      emptySchema(),
+      snapshotSchema({ users: before }),
+    );
+
+    expect(
+      created.indexOf(`CREATE TYPE "plan" AS ENUM ('basic', 'pro');`),
+    ).toBe(0);
+    expect(created).toContain('"plan" "plan" NOT NULL');
+    expect(created).toContain('"history" "plan"[]');
+    expect(created).not.toContain("CHECK");
+    expect(extended).toContain(
+      `ALTER TYPE "plan" ADD VALUE IF NOT EXISTS 'team';`,
+    );
+    expect(extended).toContain('ALTER COLUMN "plan" DROP NOT NULL');
+    expect(extended).not.toContain("CHECK");
+    expect(extended).not.toContain('ALTER COLUMN "history"');
+    expect(dropped.trim().endsWith('DROP TYPE "plan";')).toBe(true);
+    expect(sqlite).not.toContain("CREATE TYPE");
+    expect(sqlite).toContain("CHECK (\"plan\" IN ('basic', 'pro'))");
+  });
+
+  test("rejects one enum type declared with different values", () => {
+    const users = defineTable({
+      sqlName: "users",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        plan: enumType("plan", ["a"], { pgType: "plan" }).notNull(),
+        other: enumType("other", ["b"], { pgType: "plan" }).notNull(),
+      },
+    });
+
+    expect(() => snapshotSchema({ users })).toThrow(
+      "Enum type plan is declared with different values on different columns",
+    );
+  });
+
+  test("defineTable primaryKey builds a composite key and unmanaged tables get no DDL", () => {
+    const roles = defineTable({
+      sqlName: "roles",
+      columns: { id: uuid("id").primaryKey().notNull() },
+      managed: false,
+    });
+    const roleToUser = defineTable({
+      sqlName: "_RoleToUser",
+      columns: {
+        roleId: uuid("A").references(() => roles.columns.id),
+        userId: uuid("B"),
+      },
+      primaryKey: (columns) => [columns.roleId, columns.userId],
+    });
+    const snapshot = snapshotSchema({ roles, roleToUser });
+    const sql = render("postgres", emptySchema(), snapshot);
+
+    expect(Object.keys(snapshot.tables)).toEqual(["_RoleToUser"]);
+    expect(snapshot.tables._RoleToUser?.columns.A).toEqual(
+      expect.objectContaining({ isPrimaryKey: true, isNullable: false }),
+    );
+    expect(sql).toContain(
+      'CONSTRAINT "_RoleToUser_pkey" PRIMARY KEY ("A", "B")',
+    );
+    expect(sql).not.toContain('CREATE TABLE "roles"');
+    expect(() =>
+      assertSchemaSnapshot(JSON.parse(JSON.stringify(snapshot)), "schema.json"),
+    ).not.toThrow();
+  });
+
+  test("turning a managed table into an unmanaged one never drops it", () => {
+    const columns = { id: uuid("id").primaryKey().notNull() };
+    const managed = defineTable({ sqlName: "legacy", columns });
+    const unmanaged = defineTable({
+      sqlName: "legacy",
+      columns,
+      managed: false,
+    });
+    const sql = render(
+      "postgres",
+      snapshotSchema({ legacy: managed }),
+      snapshotSchema({ legacy: unmanaged }),
+    );
+
+    expect(sql).not.toContain("DROP TABLE");
+    expect(
+      render(
+        "postgres",
+        snapshotSchema({ legacy: unmanaged }),
+        snapshotSchema({ legacy: managed }),
+      ),
+    ).not.toContain("CREATE TABLE");
+  });
+
+  test("converts columns between native enum types through text", () => {
+    const usersFor = (pgType: string) => {
+      return defineTable({
+        sqlName: "users",
+        columns: {
+          id: uuid("id").primaryKey().notNull(),
+          plan: enumType("plan", ["a"], { pgType }).notNull(),
+          history: array(enumType("history", ["a"], { pgType })),
+        },
+      });
+    };
+    const sql = render(
+      "postgres",
+      snapshotSchema({ users: usersFor("plan") }),
+      snapshotSchema({ users: usersFor("tier") }),
+    );
+
+    expect(sql).toContain('TYPE "tier" USING "plan"::text::"tier"');
+    expect(sql).toContain('TYPE "tier"[] USING "history"::text[]::"tier"[]');
+  });
+
+  test("a native enum type shared by two columns gets one ADD VALUE and survives dropping one table", () => {
+    const usersFor = (values: string[]) => {
+      return defineTable({
+        sqlName: "users",
+        columns: {
+          id: uuid("id").primaryKey().notNull(),
+          plan: enumType("plan", values, { pgType: "plan" }).notNull(),
+          prev: enumType("prev", values, { pgType: "plan" }),
+        },
+      });
+    };
+    const posts = defineTable({
+      sqlName: "posts",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        plan: enumType("plan", ["a"], { pgType: "plan" }).notNull(),
+      },
+    });
+    const added = render(
+      "postgres",
+      snapshotSchema({ users: usersFor(["a"]) }),
+      snapshotSchema({ users: usersFor(["a", "b"]) }),
+    );
+    const droppedPosts = render(
+      "postgres",
+      snapshotSchema({ users: usersFor(["a"]), posts }),
+      snapshotSchema({ users: usersFor(["a"]) }),
+    );
+
+    expect(added.match(/ADD VALUE/g)).toHaveLength(1);
+    expect(droppedPosts).toContain('DROP TABLE "posts"');
+    expect(droppedPosts).not.toContain("DROP TYPE");
+  });
+
+  test("native enum values with quotes are escaped and renaming the type converts before dropping", () => {
+    const usersFor = (pgType: string) => {
+      return defineTable({
+        sqlName: "users",
+        columns: {
+          id: uuid("id").primaryKey().notNull(),
+          plan: enumType("plan", ["it's", 'a"b'], { pgType }).notNull(),
+        },
+      });
+    };
+    const created = render(
+      "postgres",
+      emptySchema(),
+      snapshotSchema({ users: usersFor("plan") }),
+    );
+    const renamed = render(
+      "postgres",
+      snapshotSchema({ users: usersFor("plan") }),
+      snapshotSchema({ users: usersFor("tier") }),
+    );
+
+    expect(created).toContain(`CREATE TYPE "plan" AS ENUM ('it''s', 'a"b');`);
+    expect(renamed.indexOf('CREATE TYPE "tier"')).toBeLessThan(
+      renamed.indexOf('ALTER COLUMN "plan" TYPE "tier"'),
+    );
+    expect(renamed.indexOf('ALTER COLUMN "plan" TYPE "tier"')).toBeLessThan(
+      renamed.indexOf('DROP TYPE "plan"'),
+    );
+  });
+
+  test("foreign keys to an unmanaged table are created inline on sqlite and added after the table on postgres", () => {
+    const external = defineTable({
+      sqlName: "ext",
+      columns: { id: uuid("id").primaryKey().notNull() },
+      managed: false,
+    });
+    const child = defineTable({
+      sqlName: "child",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        extId: uuid("ext_id").references(() => external.columns.id),
+      },
+    });
+    const snapshot = snapshotSchema({ external, child });
+    const postgres = render("postgres", emptySchema(), snapshot);
+    const sqlite = render("sqlite", emptySchema(), snapshot);
+
+    expect(postgres).toContain(
+      'ADD CONSTRAINT "child_ext_id_fkey" FOREIGN KEY ("ext_id") REFERENCES "ext" ("id")',
+    );
+    expect(sqlite).toContain('REFERENCES "ext" ("id")');
+    expect(snapshot.unmanaged).toEqual(["ext"]);
+
+    const uniqueChild = defineTable({
+      sqlName: "child",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        extId: uuid("ext_id")
+          .unique()
+          .references(() => external.columns.id),
+      },
+    });
+    const altered = render(
+      "postgres",
+      snapshot,
+      snapshotSchema({ external, child: uniqueChild }),
+    );
+
+    expect(altered).toContain('DROP CONSTRAINT "child_ext_id_fkey"');
+    expect(altered).toContain('ADD CONSTRAINT "child_ext_id_fkey"');
+  });
+
+  test("changing the composite key renders one primary key constraint", () => {
+    const columnsOf = () => ({
+      a: uuid("a").notNull(),
+      b: uuid("b").notNull(),
+      c: uuid("c").notNull(),
+    });
+    const ab = defineTable({
+      sqlName: "links",
+      columns: columnsOf(),
+      primaryKey: (columns) => [columns.a, columns.b],
+    });
+    const bc = defineTable({
+      sqlName: "links",
+      columns: columnsOf(),
+      primaryKey: (columns) => [columns.b, columns.c],
+    });
+    const sql = render(
+      "postgres",
+      snapshotSchema({ links: ab }),
+      snapshotSchema({ links: bc }),
+    );
+
+    expect(sql.match(/PRIMARY KEY/g)).toHaveLength(1);
+    expect(sql).toContain('PRIMARY KEY ("b", "c")');
   });
 });

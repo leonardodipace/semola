@@ -9,9 +9,13 @@ export const serializeParam = (value: unknown) => {
   return value;
 };
 
+const JSON_ENCODED_TYPES = new Set(["json", "jsonb", "array"]);
+
+// _min and _max return a column value; the other aggregates return numbers.
+export const COLUMN_VALUE_AGGREGATES = new Set(["_min", "_max"]);
+
 export const serializeColumnValue = (column: Column, value: unknown) => {
-  if (column.type !== "json" && column.type !== "jsonb")
-    return serializeParam(value);
+  if (!JSON_ENCODED_TYPES.has(column.type)) return serializeParam(value);
   if (value === null) return value;
   if (value === undefined) return null;
 
@@ -55,16 +59,40 @@ export const columnKey = (table: Table, column: object) => {
   return entry[0];
 };
 
-export const primaryKeyOf = (table: Table) => {
-  const entry = Object.entries(table.columns).find(([, column]) => {
-    return column._meta.isPrimaryKey;
-  });
+export const primaryKeysOf = (table: Table) => {
+  if (table.primaryKey) return [...table.primaryKey];
 
-  if (!entry) {
+  const keys = Object.entries(table.columns)
+    .filter(([, column]) => column._meta.isPrimaryKey)
+    .map(([key]) => key);
+
+  if (!keys.length) {
     throw new Error(`Table ${table.sqlName} has no primary key`);
   }
 
-  return entry[0];
+  return keys;
+};
+
+const isUniqueKeyColumn = (table: Table, key: string) => {
+  const column = table.columns[key];
+
+  if (!column) return false;
+  if (column._meta.isUnique) return true;
+  if (!table.primaryKey) return column._meta.isPrimaryKey;
+  if (table.primaryKey.length !== 1) return false;
+
+  return table.primaryKey[0] === key;
+};
+
+const hasCompositeKey = (table: Table, where: Record<string, unknown>) => {
+  if (!table.primaryKey) return false;
+  if (table.primaryKey.length < 2) return false;
+
+  return table.primaryKey.every((key) => {
+    if (where[key] === undefined) return false;
+
+    return where[key] !== null;
+  });
 };
 
 export const validateFindUniqueWhere = (
@@ -74,37 +102,42 @@ export const validateFindUniqueWhere = (
   const entries = Object.entries(where).filter(
     ([, value]) => value !== undefined,
   );
-  const keys = entries.map(([key]) => key);
 
-  if (!keys.length) {
+  if (!entries.length) {
     throw new Error("findUnique requires at least one where key");
   }
 
-  let hasUniqueKey = false;
+  const uniqueKeys: string[] = [];
 
   for (const [key, value] of entries) {
-    const column = table.columns[key];
-
-    if (!column) {
+    if (!table.columns[key]) {
       throw new Error(`Unknown where key ${key} on table ${table.sqlName}`);
     }
 
-    if (column._meta.isPrimaryKey || column._meta.isUnique) {
-      if (value === null) {
-        throw new Error(
-          `findUnique where key "${key}" must be non-null on table ${table.sqlName}`,
-        );
-      }
+    if (!isUniqueKeyColumn(table, key)) continue;
 
-      hasUniqueKey = true;
+    if (value === null) {
+      throw new Error(
+        `findUnique where key "${key}" must be non-null on table ${table.sqlName}`,
+      );
     }
+
+    uniqueKeys.push(key);
   }
 
-  if (!hasUniqueKey) {
+  if (hasCompositeKey(table, where)) {
+    return [...(table.primaryKey ?? [])];
+  }
+
+  const [uniqueKey] = uniqueKeys;
+
+  if (!uniqueKey) {
     throw new Error(
       "findUnique where must include at least one unique or primary key column",
     );
   }
+
+  return [uniqueKey];
 };
 
 export const parseCursor = (table: Table, cursor: Record<string, unknown>) => {
@@ -206,7 +239,11 @@ export const resolveFindManyPagination = (input: {
 
   if (!orderBy) {
     if (reverse) {
-      orderBy = { [primaryKeyOf(input.table)]: "asc" };
+      orderBy = {};
+
+      for (const key of primaryKeysOf(input.table)) {
+        orderBy[key] = "asc";
+      }
     }
   }
 
@@ -250,6 +287,18 @@ export const buildSetClauses = <T extends Table>(
       `${quoteIdentifier(column.sqlName)} = ${nextPlaceholder(column)}`,
     );
     params.push(serializeColumnValue(column, value));
+  }
+
+  if (!setClauses.length) return { setClauses, params };
+
+  for (const [jsKey, column] of Object.entries(table.columns)) {
+    if (!column._meta.onUpdate) continue;
+    if (data[jsKey] !== undefined) continue;
+
+    setClauses.push(
+      `${quoteIdentifier(column.sqlName)} = ${nextPlaceholder(column)}`,
+    );
+    params.push(serializeColumnValue(column, column._meta.onUpdate()));
   }
 
   return { setClauses, params };

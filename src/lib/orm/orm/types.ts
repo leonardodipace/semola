@@ -19,13 +19,36 @@ export type HasOne<T extends Table, TKey extends string = string> = {
   _foreignKey: TKey;
 };
 
-export type TableRelations = Record<string, HasMany<Table> | HasOne<Table>>;
+export type ManyToMany<T extends Table, TThrough extends Table = Table> = {
+  _type: "manyToMany";
+  _table: T;
+  _through: TThrough;
+  _from: string;
+  _to: string;
+};
+
+export type ManyToManyConfig<TThrough extends Table> = {
+  through: () => TThrough;
+  from: keyof TThrough["columns"] & string;
+  to: keyof TThrough["columns"] & string;
+};
+
+export type Relation = HasMany<Table> | HasOne<Table> | ManyToMany<Table>;
+
+export type TableRelations = Record<string, Relation>;
 
 export type RelationsFor<T extends Record<string, Table>> = {
   [TTableName in keyof T]?: {
     [key: string]:
       | HasMany<Table>
-      | HasOne<Table, keyof T[TTableName]["columns"] & string>;
+      | HasOne<Table, keyof T[TTableName]["columns"] & string>
+      | ManyToMany<Table>;
+  };
+};
+
+export type OmitConfig<T extends Record<string, Table>> = {
+  [TTableName in keyof T]?: {
+    [TColumnName in keyof T[TTableName]["columns"]]?: true;
   };
 };
 
@@ -48,32 +71,52 @@ export type OrmQueryOptions = {
 export type CreateOrmOptions<
   T extends Record<string, Table> = Record<string, Table>,
   R extends RelationsFor<T> = RelationsFor<T>,
+  TOmit extends OmitConfig<T> = OmitConfig<T>,
 > = {
   client: OrmClientInput;
   tables: T;
   relations?: R;
+  omit?: TOmit;
   hooks?: OrmHooksConfig<T, R>;
 };
 
-// Look up the raw relations for a table by matching its structural type against all tables.
-// Uses bidirectional extends check to require exact structural match.
+// Matches a table type against all tables to find its key. Bidirectional extends requires an exact match.
+type TableKeyByType<
+  TTable extends Table,
+  TAllTables extends Record<string, Table>,
+> = {
+  [K in keyof TAllTables]: TAllTables[K] extends TTable
+    ? TTable extends TAllTables[K]
+      ? K
+      : never
+    : never;
+}[keyof TAllTables];
+
 type RelationsForTableByType<
   TTable extends Table,
   TAllTables extends Record<string, Table>,
   TAllRelations,
-> = {
-  [K in keyof TAllTables]: TAllTables[K] extends TTable
-    ? TTable extends TAllTables[K]
-      ? K extends keyof TAllRelations
-        ? NonNullable<TAllRelations[K]>
+> = TableKeyByType<TTable, TAllTables> extends infer K
+  ? [K] extends [never]
+    ? Record<never, never>
+    : K extends keyof TAllRelations
+      ? NonNullable<TAllRelations[K]> extends infer R extends TableRelations
+        ? R
         : Record<never, never>
-      : never
-    : never;
-}[keyof TAllTables] extends infer R
-  ? [R] extends [TableRelations]
-    ? R
-    : Record<never, never>
+      : Record<never, never>
   : Record<never, never>;
+
+type OmittedKeysForTable<
+  TTable extends Table,
+  TAllTables extends Record<string, Table>,
+  TOmit,
+> = TableKeyByType<TTable, TAllTables> extends infer K
+  ? [K] extends [never]
+    ? never
+    : K extends keyof TOmit
+      ? keyof NonNullable<TOmit[K]>
+      : never
+  : never;
 
 // Raw relations lookup for a table by its JS name key.
 export type TableRelationsFor<
@@ -83,39 +126,64 @@ export type TableRelationsFor<
   ? NonNullable<TRelations[TTableName]>
   : Record<never, never>;
 
-export type OrmClient<
-  T extends Record<string, Table> = Record<string, Table>,
-  R extends RelationsFor<T> = RelationsFor<T>,
+export type ScopeRules<
+  T extends Record<string, Table>,
+  R extends RelationsFor<T>,
+  TContext,
+> = {
+  [TTableName in keyof T]?: (
+    context: TContext,
+  ) => TableWhere<T[TTableName], TableRelationsFor<R, TTableName>, T, R>;
+};
+
+type TableClients<
+  T extends Record<string, Table>,
+  R extends RelationsFor<T>,
+  TOmit,
 > = {
   [TTableName in keyof T]: TableClient<
     T[TTableName],
     TableRelationsFor<R, TTableName>,
     T,
-    R
+    R,
+    TOmit
   >;
-} & {
+};
+
+export type OrmClient<
+  T extends Record<string, Table> = Record<string, Table>,
+  R extends RelationsFor<T> = RelationsFor<T>,
+  TOmit = Record<never, never>,
+> = TableClients<T, R, TOmit> & {
   $raw: SqlClient;
   $config: {
     adapter: Adapter;
     tables: T;
   };
   $transaction: <TResult>(
-    callback: (tx: TransactionClient<T, R>) => Promise<TResult>,
+    callback: (tx: TransactionClient<T, R, TOmit>) => Promise<TResult>,
   ) => Promise<TResult>;
+  $scope: <TContext>(
+    rules: ScopeRules<T, R, TContext>,
+  ) => (context: TContext) => ScopedClient<T, R, TOmit>;
   $ping: () => Promise<void>;
+};
+
+export type ScopedClient<
+  T extends Record<string, Table>,
+  R extends RelationsFor<T> = RelationsFor<T>,
+  TOmit = Record<never, never>,
+> = TableClients<T, R, TOmit> & {
+  $transaction: <TResult>(
+    callback: (tx: TableClients<T, R, TOmit>) => Promise<TResult>,
+  ) => Promise<TResult>;
 };
 
 export type TransactionClient<
   T extends Record<string, Table>,
   R extends RelationsFor<T> = RelationsFor<T>,
-> = {
-  [TTableName in keyof T]: TableClient<
-    T[TTableName],
-    TableRelationsFor<R, TTableName>,
-    T,
-    R
-  >;
-} & {
+  TOmit = Record<never, never>,
+> = TableClients<T, R, TOmit> & {
   $raw: SqlTransaction;
 };
 
@@ -143,6 +211,9 @@ type ColumnValue<T extends Column> = T["_meta"]["isNullable"] extends false
 
 type NonNullableColumnValue<T extends Column> = Exclude<ColumnValue<T>, null>;
 
+type ArrayElementValue<T extends Column> =
+  NonNullableColumnValue<T> extends Array<infer TElement> ? TElement : never;
+
 type InWhereOperators<T extends Column> = {
   in?: NonNullableColumnValue<T>[];
   notIn?: NonNullableColumnValue<T>[];
@@ -150,13 +221,16 @@ type InWhereOperators<T extends Column> = {
 
 type StringWhereOperators<T extends Column> = InWhereOperators<T> & {
   equals?: ColumnValue<T>;
+  not?: ColumnValue<T> | StringWhereOperators<T>;
   startsWith?: NonNullableColumnValue<T>;
   endsWith?: NonNullableColumnValue<T>;
   contains?: NonNullableColumnValue<T>;
+  mode?: "default" | "insensitive";
 };
 
-type NumberWhereOperators<T extends Column> = InWhereOperators<T> & {
+type RangeWhereOperators<T extends Column> = InWhereOperators<T> & {
   equals?: ColumnValue<T>;
+  not?: ColumnValue<T> | RangeWhereOperators<T>;
   gt?: NonNullableColumnValue<T>;
   gte?: NonNullableColumnValue<T>;
   lt?: NonNullableColumnValue<T>;
@@ -164,35 +238,29 @@ type NumberWhereOperators<T extends Column> = InWhereOperators<T> & {
   between?: [NonNullableColumnValue<T>, NonNullableColumnValue<T>];
 };
 
-type BooleanWhereOperators<T extends Column> = InWhereOperators<T> & {
+type EqualityWhereOperators<T extends Column> = InWhereOperators<T> & {
   equals?: ColumnValue<T>;
+  not?: ColumnValue<T> | EqualityWhereOperators<T>;
 };
 
-type DateWhereOperators<T extends Column> = InWhereOperators<T> & {
+type ArrayWhereOperators<T extends Column> = {
   equals?: ColumnValue<T>;
-  gt?: NonNullableColumnValue<T>;
-  gte?: NonNullableColumnValue<T>;
-  lt?: NonNullableColumnValue<T>;
-  lte?: NonNullableColumnValue<T>;
-  between?: [NonNullableColumnValue<T>, NonNullableColumnValue<T>];
-};
-
-type EnumWhereOperators<T extends Column> = InWhereOperators<T> & {
-  equals?: ColumnValue<T>;
-};
-
-type JsonWhereOperators<T extends Column> = InWhereOperators<T> & {
-  equals?: ColumnValue<T>;
+  not?: ColumnValue<T> | ArrayWhereOperators<T>;
+  has?: ArrayElementValue<T>;
+  hasSome?: ArrayElementValue<T>[];
+  hasEvery?: ArrayElementValue<T>[];
+  isEmpty?: boolean;
 };
 
 type ColumnWhereOperatorsMap<T extends Column> = {
   string: StringWhereOperators<T>;
-  number: NumberWhereOperators<T>;
-  boolean: BooleanWhereOperators<T>;
-  date: DateWhereOperators<T>;
-  enum: EnumWhereOperators<T>;
-  json: JsonWhereOperators<T>;
-  jsonb: JsonWhereOperators<T>;
+  number: RangeWhereOperators<T>;
+  boolean: EqualityWhereOperators<T>;
+  date: RangeWhereOperators<T>;
+  enum: EqualityWhereOperators<T>;
+  json: EqualityWhereOperators<T>;
+  jsonb: EqualityWhereOperators<T>;
+  array: ArrayWhereOperators<T>;
 };
 
 type ColumnWhereOperators<T extends Column> =
@@ -205,41 +273,81 @@ type ColumnWhere<T extends Column> =
 
 type TableLogicalWhere<
   T extends Table,
-  TRelations extends TableRelations = Record<never, never>,
+  TRelations extends TableRelations,
+  TAllTables extends Record<string, Table>,
+  TAllRelations,
 > = {
-  [TKey in "$or"]?: TableWhere<T, TRelations>[];
-} & {
-  [TKey in "$and" | "$not"]?:
-    | TableWhere<T, TRelations>
-    | TableWhere<T, TRelations>[];
+  $or?: TableWhere<T, TRelations, TAllTables, TAllRelations>[];
+  $and?:
+    | TableWhere<T, TRelations, TAllTables, TAllRelations>
+    | TableWhere<T, TRelations, TAllTables, TAllRelations>[];
+  $not?:
+    | TableWhere<T, TRelations, TAllTables, TAllRelations>
+    | TableWhere<T, TRelations, TAllTables, TAllRelations>[];
 };
 
-type RelationWhereFilter<R extends HasMany<Table> | HasOne<Table>> = {
-  every?: TableWhere<RelationTable<R>>;
-  some?: TableWhere<RelationTable<R>>;
-  none?: TableWhere<RelationTable<R>>;
-} & (
-  | { every: TableWhere<RelationTable<R>> }
-  | { some: TableWhere<RelationTable<R>> }
-  | { none: TableWhere<RelationTable<R>> }
-);
+type RelationTargetWhere<
+  R extends Relation,
+  TAllTables extends Record<string, Table>,
+  TAllRelations,
+> = TableWhere<
+  RelationTable<R>,
+  RelationTableRelations<R, TAllTables, TAllRelations>,
+  TAllTables,
+  TAllRelations
+>;
+
+type RelationWhereFilter<
+  R extends Relation,
+  TAllTables extends Record<string, Table>,
+  TAllRelations,
+> = R extends HasOne<Table>
+  ?
+      | AtLeastOne<{
+          is: RelationTargetWhere<R, TAllTables, TAllRelations> | null;
+          isNot: RelationTargetWhere<R, TAllTables, TAllRelations> | null;
+        }>
+      | ToManyRelationFilter<R, TAllTables, TAllRelations>
+  : ToManyRelationFilter<R, TAllTables, TAllRelations>;
+
+type ToManyRelationFilter<
+  R extends Relation,
+  TAllTables extends Record<string, Table>,
+  TAllRelations,
+> = AtLeastOne<{
+  every: RelationTargetWhere<R, TAllTables, TAllRelations>;
+  some: RelationTargetWhere<R, TAllTables, TAllRelations>;
+  none: RelationTargetWhere<R, TAllTables, TAllRelations>;
+}>;
+
+type AtLeastOne<TShape> = Partial<TShape> &
+  { [K in keyof TShape]: Pick<TShape, K> }[keyof TShape];
 
 type IsOpenTableRelations<TRelations extends TableRelations> =
   string extends keyof TRelations ? true : false;
 
-type TableRelationWhere<TRelations extends TableRelations> =
-  IsOpenTableRelations<TRelations> extends true
-    ? Record<never, never>
-    : {
-        [K in keyof TRelations]?: RelationWhereFilter<TRelations[K]>;
-      };
+type TableRelationWhere<
+  TRelations extends TableRelations,
+  TAllTables extends Record<string, Table>,
+  TAllRelations,
+> = IsOpenTableRelations<TRelations> extends true
+  ? Record<never, never>
+  : {
+      [K in keyof TRelations]?: RelationWhereFilter<
+        TRelations[K],
+        TAllTables,
+        TAllRelations
+      >;
+    };
 
 export type TableWhere<
   T extends Table,
   TRelations extends TableRelations = Record<never, never>,
-> = TableLogicalWhere<T, TRelations> & {
+  TAllTables extends Record<string, Table> = Record<string, Table>,
+  TAllRelations = Record<string, unknown>,
+> = TableLogicalWhere<T, TRelations, TAllTables, TAllRelations> & {
   [TColumnName in keyof T["columns"]]?: ColumnWhere<T["columns"][TColumnName]>;
-} & TableRelationWhere<TRelations>;
+} & TableRelationWhere<TRelations, TAllTables, TAllRelations>;
 
 export type TableSelect<T extends Table> = {
   [TColumnName in keyof T["columns"]]?: true;
@@ -251,7 +359,7 @@ export type TableOrderBy<T extends Table> = {
 
 export type TableDistinct<T extends Table> = Array<keyof T["columns"] & string>;
 
-type RelationTable<R extends HasMany<Table> | HasOne<Table>> = R extends {
+type RelationTable<R extends Relation> = R extends {
   _table: infer T extends Table;
 }
   ? T
@@ -260,7 +368,7 @@ type RelationTable<R extends HasMany<Table> | HasOne<Table>> = R extends {
 // Resolves a relation's target table's known relations, falling back to TableRelations
 // when none exist - prevents TypeScript from collapsing include options to never.
 type RelationTableRelations<
-  R extends HasMany<Table> | HasOne<Table>,
+  R extends Relation,
   TAllTables extends Record<string, Table>,
   TAllRelations,
 > = [
@@ -272,11 +380,11 @@ type RelationTableRelations<
 // TAllTables/TAllRelations thread through include options so nested include keys
 // are validated and result types are inferred correctly at any depth.
 export type RelationIncludeOptions<
-  R extends HasMany<Table> | HasOne<Table>,
+  R extends Relation,
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
 > = {
-  where?: TableWhere<RelationTable<R>>;
+  where?: RelationTargetWhere<R, TAllTables, TAllRelations>;
   orderBy?: TableOrderBy<RelationTable<R>>;
   take?: number;
   skip?: number;
@@ -328,6 +436,23 @@ type UniqueColumnWhereShape<T extends Table> = {
   >;
 };
 
+type CompositeKeyColumns<T extends Table> =
+  NonNullable<T["primaryKey"]> extends readonly (infer TKey)[]
+    ? TKey & keyof TableColumns<T>
+    : never;
+
+type CompositeKeyWhereShape<T extends Table> = {
+  [TColumnName in CompositeKeyColumns<T>]: FindUniqueColumnValue<
+    TableColumnByName<T, TColumnName>
+  >;
+};
+
+type UniqueWhereShape<T extends Table> =
+  | ExactlyOne<UniqueColumnWhereShape<T>>
+  | ([CompositeKeyColumns<T>] extends [never]
+      ? never
+      : CompositeKeyWhereShape<T>);
+
 export type TableCursor<T extends Table> = ExactlyOne<
   UniqueColumnWhereShape<T>
 >;
@@ -338,7 +463,7 @@ export type FindManyOptions<
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
 > = OrmQueryOptions & {
-  where?: TableWhere<T, TRelations>;
+  where?: TableWhere<T, TRelations, TAllTables, TAllRelations>;
   select?: TableSelect<T>;
   orderBy?: TableOrderBy<T>;
   distinct?: TableDistinct<T>;
@@ -360,12 +485,10 @@ export type FindFirstOptions<
 
 type NonUniqueColumnKeys<T extends Table> = Exclude<
   keyof TableColumns<T>,
-  UniqueColumnKeys<T>
+  UniqueColumnKeys<T> | CompositeKeyColumns<T>
 >;
 
-export type FindUniqueWhere<T extends Table> = ExactlyOne<
-  UniqueColumnWhereShape<T>
-> & {
+export type FindUniqueWhere<T extends Table> = UniqueWhereShape<T> & {
   [TColumnName in NonUniqueColumnKeys<T>]?: ColumnWhere<
     TableColumnByName<T, TColumnName>
   >;
@@ -385,6 +508,16 @@ export type FindUniqueOptions<
 export type TableRow<T extends Table> = Prettify<{
   [TColumnName in keyof T["columns"]]: ColumnValue<T["columns"][TColumnName]>;
 }>;
+
+type VisibleTableRow<
+  T extends Table,
+  TAllTables extends Record<string, Table>,
+  TOmit,
+> = [keyof TOmit] extends [never]
+  ? TableRow<T>
+  : [OmittedKeysForTable<T, TAllTables, TOmit>] extends [never]
+    ? TableRow<T>
+    : Omit<TableRow<T>, OmittedKeysForTable<T, TAllTables, TOmit>>;
 
 // After-hook results use a row superset so hooks stay assignable when queries select or include.
 export type TableHookResult<T extends Table> = Prettify<
@@ -419,13 +552,19 @@ export type CreateData<T extends Table> = Prettify<
   }
 >;
 
-type RelationWrite<R extends HasMany<Table> | HasOne<Table>> =
-  R extends HasMany<infer TTable>
-    ? {
-        connect?: FindUniqueWhere<TTable>[];
-        disconnect?: FindUniqueWhere<TTable>[];
-      }
-    : { connect?: FindUniqueWhere<RelationTable<R>>; disconnect?: true };
+type RelationWrite<R extends Relation> =
+  R extends HasOne<Table>
+    ? { connect?: FindUniqueWhere<RelationTable<R>>; disconnect?: true }
+    : R extends ManyToMany<Table>
+      ? {
+          connect?: FindUniqueWhere<RelationTable<R>>[];
+          disconnect?: FindUniqueWhere<RelationTable<R>>[];
+          set?: FindUniqueWhere<RelationTable<R>>[];
+        }
+      : {
+          connect?: FindUniqueWhere<RelationTable<R>>[];
+          disconnect?: FindUniqueWhere<RelationTable<R>>[];
+        };
 
 type RelationWriteData<TRelations extends TableRelations> =
   IsOpenTableRelations<TRelations> extends true
@@ -460,9 +599,10 @@ export type CreateResult<
   },
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
+  TOmit = Record<never, never>,
 > = Prettify<
-  SelectResult<T, TOptions> &
-    IncludeResult<TRelations, TOptions, TAllTables, TAllRelations>
+  SelectResult<T, TOptions, TAllTables, TOmit> &
+    IncludeResult<TRelations, TOptions, TAllTables, TAllRelations, TOmit>
 >;
 
 export type UpdateData<T extends Table> = Partial<{
@@ -487,15 +627,26 @@ export type UpdateResult<
   T extends Table,
   TRelations extends TableRelations,
   TOptions extends {
-    where: FindUniqueWhere<T>;
     select?: TableSelect<T>;
     include?: TableInclude<TRelations, TAllTables, TAllRelations>;
   },
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
-> = NonNullable<
-  FindUniqueResult<T, TRelations, TOptions, TAllTables, TAllRelations>
->;
+  TOmit = Record<never, never>,
+> = CreateResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>;
+
+export type UpsertOptions<
+  T extends Table,
+  TRelations extends TableRelations = TableRelations,
+  TAllTables extends Record<string, Table> = Record<string, Table>,
+  TAllRelations = Record<string, unknown>,
+> = {
+  where: FindUniqueWhere<T>;
+  create: CreateData<T>;
+  update: UpdateData<T>;
+  select?: TableSelect<T>;
+  include?: TableInclude<TRelations, TAllTables, TAllRelations>;
+};
 
 export type DeleteOptions<
   T extends Table,
@@ -508,15 +659,13 @@ export type DeleteResult<
   T extends Table,
   TRelations extends TableRelations,
   TOptions extends {
-    where: FindUniqueWhere<T>;
     select?: TableSelect<T>;
     include?: TableInclude<TRelations, TAllTables, TAllRelations>;
   },
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
-> = NonNullable<
-  FindUniqueResult<T, TRelations, TOptions, TAllTables, TAllRelations>
->;
+  TOmit = Record<never, never>,
+> = CreateResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>;
 
 export type CreateManyOptions<T extends Table> = OrmQueryOptions & {
   data: CreateData<T>[];
@@ -525,17 +674,115 @@ export type CreateManyOptions<T extends Table> = OrmQueryOptions & {
 export type UpdateManyOptions<
   T extends Table,
   TRelations extends TableRelations = TableRelations,
+  TAllTables extends Record<string, Table> = Record<string, Table>,
+  TAllRelations = Record<string, unknown>,
 > = OrmQueryOptions & {
-  where?: TableWhere<T, TRelations>;
+  where?: TableWhere<T, TRelations, TAllTables, TAllRelations>;
   data: UpdateData<T>;
 };
 
 export type DeleteManyOptions<
   T extends Table,
   TRelations extends TableRelations = TableRelations,
+  TAllTables extends Record<string, Table> = Record<string, Table>,
+  TAllRelations = Record<string, unknown>,
 > = OrmQueryOptions & {
-  where?: TableWhere<T, TRelations>;
+  where?: TableWhere<T, TRelations, TAllTables, TAllRelations>;
 };
+
+type ColumnKeysOfType<T extends Table, TTypes extends Column["type"]> = {
+  [TColumnName in keyof TableColumns<T>]: TableColumnByName<
+    T,
+    TColumnName
+  >["type"] extends TTypes
+    ? TColumnName
+    : never;
+}[keyof TableColumns<T>];
+
+type AggregateFieldSelect<TKeys extends PropertyKey> = {
+  [TColumnName in TKeys]?: true;
+};
+
+export type CountOptions<
+  T extends Table,
+  TRelations extends TableRelations = TableRelations,
+  TAllTables extends Record<string, Table> = Record<string, Table>,
+  TAllRelations = Record<string, unknown>,
+> = {
+  where?: TableWhere<T, TRelations, TAllTables, TAllRelations>;
+};
+
+export type AggregateOptions<
+  T extends Table,
+  TRelations extends TableRelations = TableRelations,
+  TAllTables extends Record<string, Table> = Record<string, Table>,
+  TAllRelations = Record<string, unknown>,
+> = CountOptions<T, TRelations, TAllTables, TAllRelations> & {
+  _count?: true | AggregateFieldSelect<keyof TableColumns<T> | "_all">;
+  _sum?: AggregateFieldSelect<ColumnKeysOfType<T, "number">>;
+  _avg?: AggregateFieldSelect<ColumnKeysOfType<T, "number">>;
+  _min?: AggregateFieldSelect<
+    ColumnKeysOfType<T, "number" | "date" | "string" | "enum">
+  >;
+  _max?: AggregateFieldSelect<
+    ColumnKeysOfType<T, "number" | "date" | "string" | "enum">
+  >;
+};
+
+export type GroupByOptions<
+  T extends Table,
+  TRelations extends TableRelations = TableRelations,
+  TAllTables extends Record<string, Table> = Record<string, Table>,
+  TAllRelations = Record<string, unknown>,
+> = AggregateOptions<T, TRelations, TAllTables, TAllRelations> & {
+  by: readonly (keyof TableColumns<T> & string)[];
+  orderBy?: TableOrderBy<T>;
+  take?: number;
+  skip?: number;
+};
+
+type AggregateCountResult<TCount> = TCount extends true
+  ? number
+  : { [TColumnName in keyof TCount]: number };
+
+type AggregateValueResult<T extends Table, TFields> = {
+  [TColumnName in keyof TFields &
+    keyof TableColumns<T>]: NonNullableColumnValue<
+    TableColumnByName<T, TColumnName>
+  > | null;
+};
+
+type AggregateNumberResult<TFields> = {
+  [TColumnName in keyof TFields]: number | null;
+};
+
+export type AggregateResult<T extends Table, TOptions> = Prettify<
+  (TOptions extends { _count: infer TCount }
+    ? { _count: AggregateCountResult<TCount> }
+    : {}) &
+    (TOptions extends { _sum: infer TFields }
+      ? { _sum: AggregateNumberResult<TFields> }
+      : {}) &
+    (TOptions extends { _avg: infer TFields }
+      ? { _avg: AggregateNumberResult<TFields> }
+      : {}) &
+    (TOptions extends { _min: infer TFields }
+      ? { _min: AggregateValueResult<T, TFields> }
+      : {}) &
+    (TOptions extends { _max: infer TFields }
+      ? { _max: AggregateValueResult<T, TFields> }
+      : {})
+>;
+
+export type GroupByResult<
+  T extends Table,
+  TOptions extends { by: readonly string[] },
+> = Prettify<
+  {
+    [TColumnName in TOptions["by"][number] &
+      keyof TableColumns<T>]: ColumnValue<TableColumnByName<T, TColumnName>>;
+  } & AggregateResult<T, TOptions>
+>;
 
 type IncludedKeys<TInclude> = keyof {
   [K in keyof TInclude as TInclude[K] extends false | undefined
@@ -546,34 +793,27 @@ type IncludedKeys<TInclude> = keyof {
 type SelectResult<
   T extends Table,
   TOptions extends { select?: TableSelect<T> },
+  TAllTables extends Record<string, Table>,
+  TOmit,
 > = TOptions extends { select: infer TSelect extends TableSelect<T> }
   ? [keyof TSelect] extends [never]
-    ? TableRow<T>
+    ? VisibleTableRow<T, TAllTables, TOmit>
     : {
         [K in keyof TSelect & keyof T["columns"]]: ColumnValue<T["columns"][K]>;
       }
-  : TableRow<T>;
-
-// Non-recursive: handles select narrowing only.
-// Uses `infer extends` to fuse the TSelect constraint check into a single condition,
-// eliminating the duplicate TableRow<TTable> fallback arm.
-type RelationBaseRow<
-  TTable extends Table,
-  TIncludeValue,
-> = TIncludeValue extends { select: infer TSelect extends TableSelect<TTable> }
-  ? SelectResult<TTable, { select: TSelect }>
-  : TableRow<TTable>;
+  : VisibleTableRow<T, TAllTables, TOmit>;
 
 // Computes a single row for a relation result, handling nested select and include.
-// Extracted to eliminate the identical ~20-line block duplicated in each branch
-// of RelationResultType (HasMany vs HasOne only differ in wrapping, not row shape).
 type RelationRow<
   TTable extends Table,
   TIncludeValue,
   TAllTables extends Record<string, Table>,
   TAllRelations,
+  TOmit,
 > = Prettify<
-  RelationBaseRow<TTable, TIncludeValue> &
+  (TIncludeValue extends { select: infer TSelect extends TableSelect<TTable> }
+    ? SelectResult<TTable, { select: TSelect }, TAllTables, TOmit>
+    : VisibleTableRow<TTable, TAllTables, TOmit>) &
     (TIncludeValue extends { include?: infer TNestedInclude }
       ? IncludeResult<
           RelationsForTableByType<TTable, TAllTables, TAllRelations>,
@@ -585,24 +825,30 @@ type RelationRow<
             ? { include: TNestedInclude }
             : {},
           TAllTables,
-          TAllRelations
+          TAllRelations,
+          TOmit
         >
       : {})
 >;
 
 // Dynamic nested relation lookup - works at any depth without phantom types.
-// TAllTables + TAllRelations are threaded from OrmClient so RelationsForTableByType
-// can resolve the related table's relations at every level of recursion.
 type RelationResultType<
-  R extends HasMany<Table> | HasOne<Table>,
+  R extends Relation,
   TIncludeValue,
   TAllTables extends Record<string, Table>,
   TAllRelations,
-> = R extends HasMany<infer TTable>
-  ? Array<RelationRow<TTable, TIncludeValue, TAllTables, TAllRelations>>
-  : R extends HasOne<infer TTable>
-    ? RelationRow<TTable, TIncludeValue, TAllTables, TAllRelations> | null
-    : never;
+  TOmit,
+> = R extends HasOne<infer TTable>
+  ? RelationRow<TTable, TIncludeValue, TAllTables, TAllRelations, TOmit> | null
+  : Array<
+      RelationRow<
+        RelationTable<R>,
+        TIncludeValue,
+        TAllTables,
+        TAllRelations,
+        TOmit
+      >
+    >;
 
 type IncludeResult<
   TRelations extends TableRelations,
@@ -611,6 +857,7 @@ type IncludeResult<
   },
   TAllTables extends Record<string, Table>,
   TAllRelations,
+  TOmit,
 > = [keyof TRelations] extends [never]
   ? {}
   : TOptions["include"] extends TableInclude<
@@ -626,7 +873,8 @@ type IncludeResult<
               TRelations[K],
               NonNullable<TOptions["include"]>[K],
               TAllTables,
-              TAllRelations
+              TAllRelations,
+              TOmit
             >
           : never;
       }
@@ -638,10 +886,8 @@ export type FindManyResult<
   TOptions extends FindManyOptions<T, TRelations, TAllTables, TAllRelations>,
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
-> = Prettify<
-  SelectResult<T, TOptions> &
-    IncludeResult<TRelations, TOptions, TAllTables, TAllRelations>
->;
+  TOmit = Record<never, never>,
+> = CreateResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>;
 
 export type FindFirstResult<
   T extends Table,
@@ -649,9 +895,14 @@ export type FindFirstResult<
   TOptions extends FindFirstOptions<T, TRelations, TAllTables, TAllRelations>,
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
-> = Prettify<
-  SelectResult<T, TOptions> &
-    IncludeResult<TRelations, TOptions, TAllTables, TAllRelations>
+  TOmit = Record<never, never>,
+> = CreateResult<
+  T,
+  TRelations,
+  TOptions,
+  TAllTables,
+  TAllRelations,
+  TOmit
 > | null;
 
 export type FindUniqueResult<
@@ -660,9 +911,14 @@ export type FindUniqueResult<
   TOptions extends FindUniqueOptions<T, TRelations, TAllTables, TAllRelations>,
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
-> = Prettify<
-  SelectResult<T, TOptions> &
-    IncludeResult<TRelations, TOptions, TAllTables, TAllRelations>
+  TOmit = Record<never, never>,
+> = CreateResult<
+  T,
+  TRelations,
+  TOptions,
+  TAllTables,
+  TAllRelations,
+  TOmit
 > | null;
 
 export type OrmHookContext<TOptions, TResult = undefined> = {
@@ -914,6 +1170,8 @@ export type OrmHooksConfig<
   };
 };
 
+export type QueryScope = (table: Table) => Record<string, unknown> | undefined;
+
 export type CreateTableClientInput<
   T extends Table = Table,
   TRelations extends TableRelations = TableRelations,
@@ -924,6 +1182,7 @@ export type CreateTableClientInput<
   adapter: Adapter;
   relations: TRelations;
   tableRelationsMap: Map<Table, TableRelations>;
+  omitMap: Map<Table, ReadonlySet<string>>;
   globalHooks?: GlobalOrmHooks;
   tableHooks?: TableHooks<T, TRelations>;
 };
@@ -933,6 +1192,7 @@ export type TableClient<
   TRelations extends TableRelations = TableRelations,
   TAllTables extends Record<string, Table> = Record<string, Table>,
   TAllRelations = Record<string, unknown>,
+  TOmit = Record<never, never>,
 > = {
   findMany<
     const TOptions extends FindManyOptions<
@@ -944,7 +1204,9 @@ export type TableClient<
   >(
     options?: TOptions,
   ): Promise<
-    Array<FindManyResult<T, TRelations, TOptions, TAllTables, TAllRelations>>
+    Array<
+      FindManyResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>
+    >
   >;
 
   findFirst<
@@ -957,7 +1219,7 @@ export type TableClient<
   >(
     options?: TOptions,
   ): Promise<
-    FindFirstResult<T, TRelations, TOptions, TAllTables, TAllRelations>
+    FindFirstResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>
   >;
 
   findUnique<
@@ -970,8 +1232,30 @@ export type TableClient<
   >(
     options: TOptions,
   ): Promise<
-    FindUniqueResult<T, TRelations, TOptions, TAllTables, TAllRelations>
+    FindUniqueResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>
   >;
+
+  count(
+    options?: CountOptions<T, TRelations, TAllTables, TAllRelations>,
+  ): Promise<number>;
+
+  aggregate<
+    const TOptions extends AggregateOptions<
+      T,
+      TRelations,
+      TAllTables,
+      TAllRelations
+    >,
+  >(options: TOptions): Promise<AggregateResult<T, TOptions>>;
+
+  groupBy<
+    const TOptions extends GroupByOptions<
+      T,
+      TRelations,
+      TAllTables,
+      TAllRelations
+    >,
+  >(options: TOptions): Promise<Array<GroupByResult<T, TOptions>>>;
 
   create<
     const TOptions extends CreateOptions<
@@ -982,9 +1266,26 @@ export type TableClient<
     >,
   >(
     options: TOptions,
-  ): Promise<CreateResult<T, TRelations, TOptions, TAllTables, TAllRelations>>;
+  ): Promise<
+    CreateResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>
+  >;
 
-  createMany(options: CreateManyOptions<T>): Promise<Array<TableRow<T>>>;
+  createMany(
+    options: CreateManyOptions<T>,
+  ): Promise<Array<VisibleTableRow<T, TAllTables, TOmit>>>;
+
+  upsert<
+    const TOptions extends UpsertOptions<
+      T,
+      TRelations,
+      TAllTables,
+      TAllRelations
+    >,
+  >(
+    options: TOptions,
+  ): Promise<
+    CreateResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>
+  >;
 
   update<
     const TOptions extends UpdateOptions<
@@ -995,11 +1296,13 @@ export type TableClient<
     >,
   >(
     options: TOptions,
-  ): Promise<UpdateResult<T, TRelations, TOptions, TAllTables, TAllRelations>>;
+  ): Promise<
+    UpdateResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>
+  >;
 
   updateMany(
-    options: UpdateManyOptions<T, TRelations>,
-  ): Promise<Array<TableRow<T>>>;
+    options: UpdateManyOptions<T, TRelations, TAllTables, TAllRelations>,
+  ): Promise<Array<VisibleTableRow<T, TAllTables, TOmit>>>;
 
   delete<
     const TOptions extends DeleteOptions<
@@ -1010,9 +1313,11 @@ export type TableClient<
     >,
   >(
     options: TOptions,
-  ): Promise<DeleteResult<T, TRelations, TOptions, TAllTables, TAllRelations>>;
+  ): Promise<
+    DeleteResult<T, TRelations, TOptions, TAllTables, TAllRelations, TOmit>
+  >;
 
   deleteMany(
-    options: DeleteManyOptions<T, TRelations>,
-  ): Promise<Array<TableRow<T>>>;
+    options: DeleteManyOptions<T, TRelations, TAllTables, TAllRelations>,
+  ): Promise<Array<VisibleTableRow<T, TAllTables, TOmit>>>;
 };

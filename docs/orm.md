@@ -33,7 +33,7 @@ createOrm({ client: fromPostgresJs(postgres(url)), tables });
 - Bun infers the SQLite adapter from `:memory:`, `file:`, and `sqlite://` URLs. A bare path such as `./dev.db` is read as Postgres, so pass `new Bun.SQL(path, { adapter: "sqlite" })`.
 - Passing an unwrapped client (a `pg.Pool` or a postgres.js `sql`) throws an `OrmError` that names the adapters.
 - Connection pooling belongs to your client: set pool size and timeouts where you construct `Bun.SQL`, `pg.Pool`, or `postgres()`.
-- Semola `date` columns are Postgres `TIMESTAMP` (no time zone). Bun SQL and postgres.js read them as UTC; `pg` reads them in the process time zone. With `pg`, run with `TZ=UTC` or register a UTC parser for type 1114 (`pg.types.setTypeParser`).
+- Semola `date` columns are Postgres `TIMESTAMP` (no time zone), read as UTC on every client. `$raw` queries return what the client returns: `pg` parses `TIMESTAMP` in the process time zone unless you run with `TZ=UTC` or register a parser for type 1114.
 - Postgres `json` and `jsonb` columns store real JSON with every client, so `->`, `->>`, and `jsonb_typeof` work on ORM-written rows.
 
 ## Quick start
@@ -127,11 +127,32 @@ const users = defineTable({
 | --- | --- |
 | `string` | `string` |
 | `number` | `number` |
+| `integer`, `bigint` | `number` (Postgres `INTEGER` / `BIGINT`; values past `Number.MAX_SAFE_INTEGER` lose precision) |
 | `boolean` | `boolean` |
 | `uuid` | `string` |
 | `date` | `Date` |
 | `json`, `jsonb` | `unknown` (pass a generic to narrow) |
 | `enumType` | union of the listed strings |
+| `array(element)` | array of the element's type |
+
+```typescript
+const plans = ["basic", "pro"] as const;
+
+const accounts = defineTable({
+  sqlName: "accounts",
+  columns: {
+    id: integer("id").primaryKey(),
+    createdAt: date("created_at", { precision: 3 }).notNull(),
+    plan: enumType("plan", plans, { pgType: "account_plan" }).notNull(),
+    history: array(enumType("history", plans, { pgType: "account_plan" })),
+    tags: array(string("tags")).notNull(),
+  },
+});
+```
+
+- `date(name, { precision })` maps to `TIMESTAMP(precision)` on Postgres. Timestamps without a time zone are read and written as UTC at every level, including included relations and aggregates, on every client. On Postgres, Semola selects date columns as text so the `pg` client does not parse them in local time.
+- `enumType(name, values, { pgType })` uses a native Postgres enum type instead of `TEXT` with a `CHECK`. SQLite keeps `TEXT` with a `CHECK`.
+- `array(element)` takes another column builder for the element type. Postgres stores a native array (`TEXT[]`, `UUID[]`, `"account_plan"[]`). SQLite stores JSON text. Array columns take `.default(fn)` or `.dbDefault(sql, { as: "sql" })`.
 
 ### Modifiers
 
@@ -142,6 +163,7 @@ const users = defineTable({
 | `.nullable()` | Optional |
 | `.unique()` | Unique constraint |
 | `.default(fn)` | App fills the value on `create()` |
+| `.onUpdate(fn)` | App fills the value when `update()` / `updateMany()` / `upsert()` writes at least one column, unless `data` sets it |
 | `.dbDefault(value)` | SQL literal default (`"user"`, `0`, `true`) |
 | `.dbDefault(sql, { as: "sql" })` | Raw SQL default (`now()`, `gen_random_uuid()`) |
 | `.references(() => col)` | Foreign key |
@@ -153,7 +175,26 @@ const users = defineTable({
 | Who fills it | App, on `create()` | Database |
 | Omitted insert | Runs `fn` | Uses the SQL default (not `null`) |
 
-Use `.dbDefault()` when adding a `NOT NULL` column. `{ as: "sql" }` is for SQL expressions such as functions and `CURRENT_TIMESTAMP` (a single expression only).
+Use `.dbDefault()` when adding a `NOT NULL` column. `{ as: "sql" }` is for SQL expressions such as functions and `CURRENT_TIMESTAMP` (a single expression only). An auto-incrementing Postgres key uses its sequence: `integer("id").primaryKey().dbDefault("nextval('users_id_seq')", { as: "sql" })`.
+
+### Composite keys and unmanaged tables
+
+`primaryKey` declares a composite primary key. `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. The key's columns follow the order they are declared in `columns`.
+
+```typescript
+const roleToUser = defineTable({
+  sqlName: "_RoleToUser",
+  columns: {
+    roleId: uuid("A").notNull().references(() => roles.columns.id),
+    userId: uuid("B").notNull().references(() => users.columns.id),
+  },
+  primaryKey: (columns) => [columns.roleId, columns.userId],
+});
+
+await db.roleToUser.delete({ where: { roleId, userId } });
+```
+
+`managed: false` keeps a table queryable while migrations never create, change, or drop it, and managed tables may reference it. Use it for tables another tool owns. Switching a table to `managed: false`, or back, generates no DDL for it. Rolling back the migration that created a table still drops it, even if the table is now `managed: false`.
 
 ### Relations
 
@@ -184,6 +225,22 @@ const db = createOrm({
 ```
 
 `one(foreignKeyColumn, () => table)` uses the source table's FK column name. `many(() => table)` is the reverse side.
+
+`manyToMany` links two tables through a join table. `from` is the join column pointing at the source table, `to` the one pointing at the target. Join columns without `.references()` point at the table's primary key.
+
+```typescript
+relations: {
+  users: {
+    roles: manyToMany(() => roles, {
+      through: () => roleToUser,
+      from: "userId",
+      to: "roleId",
+    }),
+  },
+},
+```
+
+`include: { roles: true }` returns `Role[]`, and `where: { roles: { some: { name: "Admin" } } }` filters through the join table in the same statement.
 
 ### Checks
 
@@ -306,7 +363,7 @@ await db.posts.deleteMany({
 
 | Option | Meaning |
 | --- | --- |
-| `where` | Column operators, plus `$and` / `$or` / `$not`. Relations: `every` / `some` / `none` |
+| `where` | Column operators, plus `$and` / `$or` / `$not`. Relation filters (below) |
 | `select` | Fields to return |
 | `distinct` | Deduplicate by these columns (Postgres: `DISTINCT ON`, SQLite: `GROUP BY`). On Postgres, `orderBy` must start with the same columns when set |
 | `include` | Related rows |
@@ -317,9 +374,77 @@ await db.posts.deleteMany({
 | Method | Meaning |
 | --- | --- |
 | `findMany` / `findFirst` / `findUnique` | Read |
+| `count` / `aggregate` / `groupBy` | Count and summarize |
 | `create` / `createMany` | Insert |
+| `upsert` | Insert or update by unique key |
 | `update` / `updateMany` | Patch |
 | `delete` / `deleteMany` | Remove |
+
+Every read runs as one SQL statement, includes and relation filters included. On Postgres, single-row includes (`one()`) are `LEFT JOIN LATERAL` lookups on the already limited rows. To-many includes are subqueries.
+
+### Where operators
+
+| Operator | Columns | Meaning |
+| --- | --- | --- |
+| `equals`, `in`, `notIn` | all | Match values (`equals: null` is `IS NULL`) |
+| `not` | all | A value, `null` (`IS NOT NULL`), or nested operators to negate |
+| `lt`, `lte`, `gt`, `gte`, `between` | number, date, string | Ranges |
+| `contains`, `startsWith`, `endsWith` | string | `LIKE` with escaping |
+| `mode: "insensitive"` | string | Case-insensitive `equals` / `contains` / `startsWith` / `endsWith` (`ILIKE` on Postgres, `lower()` on SQLite, which folds ASCII only; SQLite `LIKE` is already ASCII case-insensitive) |
+| `has`, `hasSome`, `hasEvery`, `isEmpty` | array | Element tests |
+
+`not` and `$not` follow SQL: a row whose column is `NULL` does not match `{ not: "x" }` or `{ $not: { name: "x" } }`. `every` counts a related row whose condition is `NULL` as failing, and `none` counts it as not matching.
+
+Relation filters nest to any depth and work inside `$and` / `$or` / `$not` and inside an include's `where`:
+
+| Relation | Filters |
+| --- | --- |
+| `one()` | `is`, `isNot` (a where, or `null` for "no related row") |
+| `many()`, `manyToMany()` | `some`, `every`, `none` |
+
+```typescript
+const computers = await db.computers.findMany({
+  where: {
+    user: { is: { roles: { some: { name: "Admin" } } } },
+    tags: { has: "laptop" },
+    name: { contains: "mac", mode: "insensitive" },
+  },
+});
+```
+
+### Count, aggregate, groupBy, upsert
+
+```typescript
+const admins = await db.users.count({
+  where: { roles: { some: { name: "Admin" } } },
+});
+
+const stats = await db.users.aggregate({
+  where: { orgId },
+  _count: true,
+  _sum: { visits: true },
+  _min: { createdAt: true },
+  _max: { name: true },
+});
+// { _count: number, _sum: { visits: number | null }, _min: { createdAt: Date | null }, _max: { name: string | null } }
+
+const byOrg = await db.users.groupBy({
+  by: ["orgId"],
+  _count: true,
+  orderBy: { orgId: "asc" },
+});
+// Array<{ orgId: string, _count: number }>
+
+const user = await db.users.upsert({
+  where: { email: "ada@example.com" },
+  create: { /* full row */ },
+  update: { name: "Ada" },
+});
+```
+
+`_count` also takes `{ column: true }` (non-null values) or `{ _all: true }`. `_avg` is available for number columns. On Postgres, `uuid` columns have no `_min` / `_max` (Postgres has no `min(uuid)`). `groupBy` takes `where`, `orderBy` (on `by` columns, checked at runtime), `take`, and `skip`.
+
+`upsert` is one `INSERT ... ON CONFLICT (...) DO UPDATE ... RETURNING` statement. The conflict target is the unique key in `where`, so `create` must carry the same key values; a mismatch throws.
 
 ### Connect and disconnect
 
@@ -337,12 +462,53 @@ await db.users.update({
 });
 ```
 
-| Relation | `connect` | `disconnect` |
-| --- | --- | --- |
-| `one()` | One unique where | `true` (sets the FK to `null`) |
-| `many()` | Array of unique wheres | Array of unique wheres (sets their FK to `null`) |
+| Relation | `connect` | `disconnect` | `set` |
+| --- | --- | --- | --- |
+| `one()` | One unique where | `true` (sets the FK to `null`) | |
+| `many()` | Array of unique wheres | Array of unique wheres (sets their FK to `null`) | |
+| `manyToMany()` | Array of unique wheres (adds join rows) | Array of unique wheres (removes join rows) | Array of unique wheres (replaces all join rows) |
 
 The whole write runs in one transaction (a savepoint inside `$transaction`). A missing record throws and rolls everything back.
+
+## Scoped clients
+
+`$scope` adds a where per table, built from a context value, to every query of a scoped client. Use it for row-level access rules.
+
+```typescript
+const forOrg = db.$scope({
+  computers: (ctx: { orgId: string }) => ({ organizationId: ctx.orgId }),
+  users: (ctx: { orgId: string }) => ({ organizationId: ctx.orgId }),
+});
+
+const scoped = forOrg({ orgId: session.orgId });
+
+await scoped.computers.findMany(); // only this org's computers
+await scoped.$transaction(async (tx) => tx.users.count());
+```
+
+The rule's where is ANDed into `findMany` / `findFirst` / `findUnique`, `count`, `aggregate`, `groupBy`, `update` / `updateMany`, `delete` / `deleteMany`, the update side of `upsert`, relation filters, and included relations. An `update`, `delete`, or `upsert` on a row outside the scope throws `Record not found`. A many-to-many `set` replaces only links to targets the scope can see.
+
+The scope picks which rows a query reads or changes; it does not check written values. `create`, `createMany`, `update` `data`, and `upsert` `create` can write a row outside the scope. The exception is a `create` or `update` with relation writes, which reads the row back through the scope and throws if it falls outside.
+
+Rules run once, when `forOrg(ctx)` builds the scoped client, so later changes to `ctx` do not move it. A rule must return a where object with no `undefined` values; anything else throws, so a missing context field never widens access. A scoped client has no `$raw`, in transactions too.
+
+## Omitted columns
+
+`omit` hides columns from every result, includes too. Selecting the column opts back in. Queries can still name an omitted column in `where`, `orderBy`, `groupBy` `by`, and aggregates.
+
+```typescript
+const db = createOrm({
+  client,
+  tables: { users },
+  omit: { users: { password: true } },
+});
+
+const user = await db.users.findUnique({ where: { id } }); // no password
+const login = await db.users.findUnique({
+  where: { email },
+  select: { id: true, password: true },
+});
+```
 
 ## Transactions and raw SQL
 
@@ -374,7 +540,7 @@ On `pg` and `node:sqlite`, Semola issues `BEGIN`, `COMMIT`, and `SAVEPOINT` itse
 
 ## Hooks
 
-Before-hooks may return patched options. After-hooks and read hooks receive context only. Column-specific work belongs on `hooks.tables.<name>`.
+Before-hooks may return patched options. After-hooks and read hooks receive context only. Column-specific work belongs on `hooks.tables.<name>`. `upsert`, `count`, `aggregate`, and `groupBy` run no hooks.
 
 ```typescript
 const db = createOrm({
@@ -469,7 +635,9 @@ migrations/
     schema.json
 ```
 
-Not yet supported: foreign-key `ON DELETE` / `ON UPDATE` actions, `CONCURRENTLY`, custom Postgres `USING` expressions, or expression indexes.
+Native enum types (`enumType(..., { pgType })`) get `CREATE TYPE` before the tables that use them, `ALTER TYPE ... ADD VALUE` when values are added, and `DROP TYPE` after the last column using them is gone. Postgres cannot remove a value from an enum type, so removed values stay in the database. A value added by a migration cannot be used in that same migration (for example as a column default); use it from a later migration. Tables defined with `managed: false` never appear in migrations.
+
+Migrations do not generate foreign-key `ON DELETE` / `ON UPDATE` actions, `CONCURRENTLY`, custom Postgres `USING` expressions, or expression indexes.
 
 ## Examples
 
@@ -520,8 +688,9 @@ On SQLite, overlapping `$transaction` calls (and nested relation writes that ope
 | --- | --- |
 | `client` | `Bun.SQL`, or a client wrapped with `fromNodeSqlite`, `fromPg`, or `fromPostgresJs` |
 | `tables` | Map of `defineTable` results |
-| `relations` | Optional `one` / `many` map |
+| `relations` | Optional `one` / `many` / `manyToMany` map |
 | `hooks` | Global and per-table lifecycle hooks |
+| `omit` | Columns to leave out of every result, per table |
 
 ### Client
 
@@ -530,6 +699,7 @@ On SQLite, overlapping `$transaction` calls (and nested relation writes that ope
 | `db.<table>` | Typed table client |
 | `db.$raw` | `SqlClient`: `unsafe`, `begin`, `close` |
 | `db.$transaction(cb)` | Run work in a transaction |
+| `db.$scope(rules)` | Returns `(context) => scoped client` |
 | `db.$config` | Adapter and tables |
 | `db.$ping()` | Health check (`SELECT 1`) |
 

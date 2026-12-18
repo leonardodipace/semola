@@ -16,7 +16,12 @@ const COLUMN_TYPES = new Set([
   "date",
   "json",
   "jsonb",
+  "array",
 ]);
+
+const SQL_TYPES = new Set(["uuid", "integer", "bigint"]);
+
+const ELEMENT_TYPES = new Set(["string", "enum", "number", "boolean", "date"]);
 
 const isPlainObject = (value: unknown) => {
   if (typeof value !== "object") return false;
@@ -46,6 +51,40 @@ const requireBoolean = (value: unknown, label: string, detail: string) => {
   if (typeof value === "boolean") return;
 
   throw new MigrationError(`Invalid ${label}: ${detail}`);
+};
+
+const assertTypeFacts = (
+  value: Record<string, unknown>,
+  label: string,
+  col: string,
+) => {
+  if (value.sqlType !== undefined) {
+    if (!SQL_TYPES.has(String(value.sqlType))) {
+      throw new MigrationError(`Invalid ${label}: ${col} has unknown sqlType`);
+    }
+  }
+
+  if (value.precision !== undefined) {
+    if (!Number.isInteger(value.precision)) {
+      throw new MigrationError(
+        `Invalid ${label}: ${col} has invalid precision`,
+      );
+    }
+  }
+
+  if (value.pgType !== undefined) {
+    nonEmptyString(value.pgType, label, `${col} has invalid pgType`);
+  }
+
+  if (value.enumValues === undefined) return;
+
+  if (!Array.isArray(value.enumValues)) {
+    throw new MigrationError(`Invalid ${label}: ${col} has invalid enumValues`);
+  }
+
+  if (value.enumValues.some((entry) => typeof entry !== "string")) {
+    throw new MigrationError(`Invalid ${label}: ${col} has invalid enumValues`);
+  }
 };
 
 const assertColumnSnapshot = (
@@ -84,32 +123,26 @@ const assertColumnSnapshot = (
   requireBoolean(column.isPrimaryKey, label, `${col} missing isPrimaryKey`);
   requireBoolean(column.isUnique, label, `${col} missing isUnique`);
 
-  if (column.sqlType !== undefined) {
-    if (column.sqlType !== "uuid") {
-      throw new MigrationError(`Invalid ${label}: ${col} has unknown sqlType`);
+  assertTypeFacts(column, label, col);
+
+  if (column.element !== undefined) {
+    if (!isPlainObject(column.element)) {
+      throw new MigrationError(`Invalid ${label}: ${col} has invalid element`);
     }
+
+    const element = asRecord(column.element);
+
+    if (!ELEMENT_TYPES.has(String(element.type))) {
+      throw new MigrationError(`Invalid ${label}: ${col} has invalid element`);
+    }
+
+    assertTypeFacts(element, label, `${col} element`);
   }
 
   if (column.dbDefault !== undefined) {
     if (typeof column.dbDefault !== "string") {
       throw new MigrationError(
         `Invalid ${label}: ${col} has invalid dbDefault`,
-      );
-    }
-  }
-
-  const enumValues = column.enumValues;
-
-  if (enumValues !== undefined) {
-    if (!Array.isArray(enumValues)) {
-      throw new MigrationError(
-        `Invalid ${label}: ${col} has invalid enumValues`,
-      );
-    }
-
-    if (enumValues.some((entry) => typeof entry !== "string")) {
-      throw new MigrationError(
-        `Invalid ${label}: ${col} has invalid enumValues`,
       );
     }
   }
@@ -361,11 +394,23 @@ export const assertSchemaSnapshot = (value: unknown, label: string) => {
     tables[tableKey] = assertTableSnapshot(table, label, tableKey);
   }
 
+  const unmanaged = record.unmanaged ?? [];
+
+  if (!Array.isArray(unmanaged)) {
+    throw new MigrationError(`Invalid ${label}: invalid unmanaged tables`);
+  }
+
+  if (unmanaged.some((entry) => typeof entry !== "string")) {
+    throw new MigrationError(`Invalid ${label}: invalid unmanaged tables`);
+  }
+
   for (const table of Object.values(tables)) {
     for (const column of Object.values(table.columns)) {
       if (!column.references) continue;
 
       const target = tables[column.references.table];
+
+      if (unmanaged.includes(column.references.table)) continue;
 
       if (!target) {
         throw new MigrationError(
@@ -401,7 +446,13 @@ export const assertSchemaSnapshot = (value: unknown, label: string) => {
     }
   }
 
-  return { tables } satisfies SchemaSnapshot;
+  const schema: SchemaSnapshot = { tables };
+
+  if (unmanaged.length) {
+    schema.unmanaged = unmanaged as string[];
+  }
+
+  return schema;
 };
 
 const skipQuoted = (source: string, start: number, quote: string) => {

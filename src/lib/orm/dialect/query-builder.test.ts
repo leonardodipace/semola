@@ -27,7 +27,7 @@ describe("DialectQueryBuilder", () => {
     });
 
     expect(query.statement).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", COALESCE((SELECT json_group_array(json_object(\'id\', posts__posts."id", \'title\', posts__posts."title", \'authorId\', posts__posts."author_id")) FROM "posts" AS posts__posts WHERE posts__posts."author_id" = "users"."id" AND "title" = ?), \'[]\') AS "posts" FROM "users" WHERE "first_name" LIKE ? ESCAPE \'\\\' AND "created_at" >= ? ORDER BY "created_at" DESC LIMIT ? OFFSET ?',
+      'SELECT "id" AS "id", "first_name" AS "firstName", COALESCE((SELECT json_group_array(json_object(\'id\', "include0_posts__posts"."id", \'title\', "include0_posts__posts"."title", \'authorId\', "include0_posts__posts"."author_id")) FROM "posts" AS "include0_posts__posts" WHERE "include0_posts__posts"."author_id" = "users"."id" AND "title" = ?), \'[]\') AS "posts" FROM "users" WHERE "first_name" LIKE ? ESCAPE \'\\\' AND "created_at" >= ? ORDER BY "users"."created_at" DESC LIMIT ? OFFSET ?',
     );
     expect(query.params).toEqual([
       "Hello",
@@ -52,7 +52,7 @@ describe("DialectQueryBuilder", () => {
     });
 
     expect(query.statement).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE NOT EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND ((1 = 1))) AND "is_active" = ?',
+      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE NOT EXISTS (SELECT 1 FROM "posts" AS "where0_posts__posts" WHERE "where0_posts__posts"."author_id" = "users"."id" AND ((1 = 1))) AND "is_active" = ?',
     );
     expect(query.params).toEqual([true]);
   });
@@ -69,7 +69,7 @@ describe("DialectQueryBuilder", () => {
     });
 
     expect(query.statement).toBe(
-      'SELECT "id" AS "id", "title" AS "title" FROM "posts" GROUP BY "title"',
+      'SELECT "id" AS "id", "title" AS "title" FROM "posts" GROUP BY "posts"."title"',
     );
     expect(query.params).toEqual([]);
     expect(
@@ -79,7 +79,7 @@ describe("DialectQueryBuilder", () => {
         orderBy: { id: "asc" },
       }).statement,
     ).toBe(
-      'SELECT "id" AS "id", "title" AS "title" FROM "posts" GROUP BY "title" ORDER BY "id" ASC',
+      'SELECT "id" AS "id", "title" AS "title" FROM "posts" GROUP BY "posts"."title" ORDER BY "posts"."id" ASC',
     );
     expect(() =>
       builder.buildFindMany({
@@ -111,15 +111,15 @@ describe("DialectQueryBuilder", () => {
     });
 
     expect(forward.statement).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE "id" >= ? ORDER BY "id" ASC LIMIT ? OFFSET ?',
+      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE "id" >= ? ORDER BY "users"."id" ASC LIMIT ? OFFSET ?',
     );
     expect(forward.params).toEqual(["u-2", 10, 1]);
     expect(backward.statement).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE "id" <= ? ORDER BY "id" DESC LIMIT ?',
+      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE "id" <= ? ORDER BY "users"."id" DESC LIMIT ?',
     );
     expect(backward.params).toEqual(["u-2", 5]);
     expect(negativeOnly.statement).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" ORDER BY "id" DESC LIMIT ?',
+      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" ORDER BY "users"."id" DESC LIMIT ?',
     );
     expect(negativeOnly.params).toEqual([3]);
 

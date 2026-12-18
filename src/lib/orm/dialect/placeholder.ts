@@ -1,24 +1,23 @@
-import type { Column } from "../column/types.js";
-import type { DialectSpec, NextPlaceholder } from "./types.js";
+import type { DialectSpec, NextPlaceholder, SqlValueType } from "./types.js";
 
 export class PlaceholderGenerator {
   private index = 0;
 
   public constructor(private spec: DialectSpec) {}
 
-  public next(column?: Column) {
+  public next(valueType?: SqlValueType) {
     this.index += 1;
 
     const placeholder = this.spec.formatPlaceholder(this.index);
 
-    if (!column) return placeholder;
+    if (!valueType) return placeholder;
 
     return (
-      this.spec.formatColumnPlaceholder?.(placeholder, column) ?? placeholder
+      this.spec.formatColumnPlaceholder?.(placeholder, valueType) ?? placeholder
     );
   }
 
   public asFn(): NextPlaceholder {
-    return (column) => this.next(column);
+    return (valueType) => this.next(valueType);
   }
 }

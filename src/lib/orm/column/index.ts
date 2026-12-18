@@ -1,8 +1,13 @@
 import { OrmError } from "../errors.js";
 import type {
+  ArrayElementBuilder,
+  ArrayElementType,
   ColumnBuilder,
+  ColumnBuilderState,
   ColumnRuntimeValueMap,
   ColumnType,
+  DateColumnOptions,
+  EnumColumnOptions,
 } from "./types.js";
 
 const sqlLiteral = (value: unknown) => {
@@ -62,32 +67,13 @@ const dbDefaultLiteral = (type: ColumnType, value: unknown) => {
     return sqlJsonLiteral(value);
   }
 
-  return sqlLiteral(value);
-};
+  if (type === "array") {
+    throw new OrmError(
+      'Array columns take .dbDefault(sql, { as: "sql" }) or .default(fn)',
+    );
+  }
 
-type ColumnBuilderState<
-  TType extends ColumnType,
-  TNullable extends boolean,
-  TPrimaryKey extends boolean,
-  TUnique extends boolean,
-  THasDefault extends boolean,
-  TValue extends ColumnRuntimeValueMap[TType],
-> = {
-  sqlName: string;
-  type: TType;
-  _meta: {
-    isNullable: TNullable;
-    isPrimaryKey: TPrimaryKey;
-    isUnique: TUnique;
-    hasDefault: THasDefault;
-    default?: () => TValue;
-    dbDefault?: string;
-  };
-  sqlType?: "uuid";
-  enumValues?: readonly TValue[];
-  references?: {
-    tableColumn: () => { sqlName: string };
-  };
+  return sqlLiteral(value);
 };
 
 const createColumnBuilder = <
@@ -323,6 +309,30 @@ const createColumnBuilder = <
     TValue
   >["dbDefault"];
 
+  const onUpdate: ColumnBuilder<
+    TType,
+    TNullable,
+    TPrimaryKey,
+    TUnique,
+    THasDefault,
+    TValue
+  >["onUpdate"] = (value) => {
+    return createColumnBuilder<
+      TType,
+      TNullable,
+      TPrimaryKey,
+      TUnique,
+      THasDefault,
+      TValue
+    >({
+      ...column,
+      _meta: {
+        ...column._meta,
+        onUpdate: value,
+      },
+    });
+  };
+
   const referencesBuilder = (tableColumn: () => { sqlName: string }) => {
     return createColumnBuilder<
       TType,
@@ -357,6 +367,7 @@ const createColumnBuilder = <
     nullable,
     unique,
     default: defaultHandler,
+    onUpdate,
     dbDefault,
     references,
   };
@@ -368,12 +379,12 @@ const createBaseColumn = <
 >(
   sqlName: string,
   type: TType,
-  enumValues?: readonly TValue[],
+  extra?: Partial<ColumnBuilderState<TType, true, false, false, false, TValue>>,
 ) => {
   const column: ColumnBuilderState<TType, true, false, false, false, TValue> = {
+    ...extra,
     sqlName,
     type,
-    enumValues,
     _meta: {
       isNullable: true,
       isPrimaryKey: false,
@@ -390,33 +401,41 @@ export const string = (sqlName: string): ColumnBuilder<"string"> => {
 };
 
 export const uuid = (sqlName: string): ColumnBuilder<"string"> => {
-  const column = createBaseColumn(sqlName, "string");
-
-  return createColumnBuilder({
-    sqlName: column.sqlName,
-    type: column.type,
-    _meta: column._meta,
-    sqlType: "uuid",
-  });
+  return createBaseColumn(sqlName, "string", { sqlType: "uuid" });
 };
 
 export const number = (sqlName: string): ColumnBuilder<"number"> => {
   return createBaseColumn(sqlName, "number");
 };
 
+export const integer = (sqlName: string): ColumnBuilder<"number"> => {
+  return createBaseColumn(sqlName, "number", { sqlType: "integer" });
+};
+
+export const bigint = (sqlName: string): ColumnBuilder<"number"> => {
+  return createBaseColumn(sqlName, "number", { sqlType: "bigint" });
+};
+
 export const boolean = (sqlName: string): ColumnBuilder<"boolean"> => {
   return createBaseColumn(sqlName, "boolean");
 };
 
-export const date = (sqlName: string): ColumnBuilder<"date"> => {
-  return createBaseColumn(sqlName, "date");
+export const date = (
+  sqlName: string,
+  options?: DateColumnOptions,
+): ColumnBuilder<"date"> => {
+  return createBaseColumn(sqlName, "date", { precision: options?.precision });
 };
 
 export const enumType = <const TValues extends readonly string[]>(
   sqlName: string,
   values: TValues,
+  options?: EnumColumnOptions,
 ): ColumnBuilder<"enum", true, false, false, false, TValues[number]> => {
-  return createBaseColumn<"enum", TValues[number]>(sqlName, "enum", values);
+  return createBaseColumn<"enum", TValues[number]>(sqlName, "enum", {
+    enumValues: values,
+    pgType: options?.pgType,
+  });
 };
 
 export const json = <T = unknown>(
@@ -429,4 +448,21 @@ export const jsonb = <T = unknown>(
   sqlName: string,
 ): ColumnBuilder<"jsonb", true, false, false, false, T> => {
   return createBaseColumn<"jsonb", T>(sqlName, "jsonb");
+};
+
+export const array = <
+  TType extends ArrayElementType,
+  TValue extends ColumnRuntimeValueMap[TType],
+>(
+  element: ArrayElementBuilder<TType, TValue>,
+): ColumnBuilder<"array", true, false, false, false, TValue[]> => {
+  return createBaseColumn<"array", TValue[]>(element.sqlName, "array", {
+    element: {
+      type: element.type,
+      sqlType: element.sqlType,
+      precision: element.precision,
+      enumValues: element.enumValues?.map(String),
+      pgType: element.pgType,
+    },
+  });
 };

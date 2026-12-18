@@ -17,7 +17,7 @@ describe("postgres dialect", () => {
     });
 
     expect(query.statement).toBe(
-      'SELECT DISTINCT ON ("title") "id" AS "id", "title" AS "title" FROM "posts"',
+      'SELECT DISTINCT ON ("posts"."title") "id" AS "id", "title" AS "title" FROM "posts"',
     );
     expect(query.params).toEqual([]);
 
@@ -28,7 +28,7 @@ describe("postgres dialect", () => {
     });
 
     expect(ordered.statement).toBe(
-      'SELECT DISTINCT ON ("title") "id" AS "id", "title" AS "title" FROM "posts" ORDER BY "title" ASC, "id" ASC',
+      'SELECT DISTINCT ON ("posts"."title") "id" AS "id", "title" AS "title" FROM "posts" ORDER BY "posts"."title" ASC, "posts"."id" ASC',
     );
     expect(() =>
       builder.buildFindMany({
@@ -55,12 +55,12 @@ describe("postgres dialect", () => {
     });
 
     expect(query.statement).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE "first_name" LIKE $1 ESCAPE \'\\\' AND "created_at" >= $2 ORDER BY "created_at" DESC LIMIT ALL OFFSET $3',
+      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at"::text AS "createdAt", "is_active" AS "isActive" FROM "users" WHERE "first_name" LIKE $1 ESCAPE \'\\\' AND "created_at" >= $2 ORDER BY "users"."created_at" DESC LIMIT ALL OFFSET $3',
     );
     expect(query.params).toEqual(["Jo%", createdAfter.toISOString(), 5]);
   });
 
-  test("uses jsonb functions for hasMany and hasOne includes", () => {
+  test("uses jsonb subqueries for hasMany and LEFT JOIN LATERAL for hasOne includes", () => {
     const usersBuilder = new DialectQueryBuilder({
       spec: POSTGRES_SPEC,
       table: usersTable,
@@ -75,12 +75,12 @@ describe("postgres dialect", () => {
     expect(
       usersBuilder.buildFindMany({ include: { posts: true } }).statement,
     ).toBe(
-      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive", COALESCE((SELECT jsonb_agg(jsonb_build_object(\'id\', posts__posts."id", \'title\', posts__posts."title", \'authorId\', posts__posts."author_id")) FROM "posts" AS posts__posts WHERE posts__posts."author_id" = "users"."id"), \'[]\'::jsonb) AS "posts" FROM "users"',
+      'SELECT "id" AS "id", "first_name" AS "firstName", "created_at"::text AS "createdAt", "is_active" AS "isActive", COALESCE((SELECT jsonb_agg(jsonb_build_object(\'id\', "include0_posts__posts"."id", \'title\', "include0_posts__posts"."title", \'authorId\', "include0_posts__posts"."author_id")) FROM "posts" AS "include0_posts__posts" WHERE "include0_posts__posts"."author_id" = "users"."id"), \'[]\'::jsonb) AS "posts" FROM "users"',
     );
     expect(
       postsBuilder.buildFindMany({ include: { author: true } }).statement,
     ).toBe(
-      'SELECT "id" AS "id", "title" AS "title", "author_id" AS "authorId", (SELECT jsonb_build_object(\'id\', author__users."id", \'firstName\', author__users."first_name", \'createdAt\', author__users."created_at", \'isActive\', author__users."is_active") FROM "users" AS author__users WHERE author__users."id" = "posts"."author_id" LIMIT 1) AS "author" FROM "posts"',
+      'SELECT "posts"."id" AS "id", "posts"."title" AS "title", "posts"."author_id" AS "authorId", "join0_posts"."value" AS "author" FROM (SELECT * FROM "posts") AS "posts" LEFT JOIN LATERAL (SELECT json_build_object(\'id\', "include0_author__users"."id", \'firstName\', "include0_author__users"."first_name", \'createdAt\', "include0_author__users"."created_at", \'isActive\', "include0_author__users"."is_active") AS "value" FROM "users" AS "include0_author__users" WHERE "include0_author__users"."id" = "posts"."author_id" LIMIT 1) AS "join0_posts" ON true',
     );
   });
 
@@ -101,7 +101,7 @@ describe("postgres dialect", () => {
         },
       }).statement,
     ).toBe(
-      'INSERT INTO "users" ("id", "first_name", "created_at", "is_active") VALUES ($1, $2, $3, $4) RETURNING "id" AS "id", "first_name" AS "firstName", "created_at" AS "createdAt", "is_active" AS "isActive"',
+      'INSERT INTO "users" ("id", "first_name", "created_at", "is_active") VALUES ($1, $2, $3, $4) RETURNING "id" AS "id", "first_name" AS "firstName", "created_at"::text AS "createdAt", "is_active" AS "isActive"',
     );
 
     const include = { posts: { where: { title: "Hello" } } };

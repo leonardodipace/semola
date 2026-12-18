@@ -2,13 +2,7 @@ import type { Check, CheckInput } from "../checks/types.js";
 import type { Column } from "../column/types.js";
 import { OrmError } from "../errors.js";
 import type { Index, IndexInput } from "../indexes/types.js";
-
-type DefineTableConfig<TColumns extends Record<string, Column>> = {
-  sqlName: string;
-  columns: TColumns;
-  indexes?: (columns: TColumns) => IndexInput[];
-  checks?: (columns: TColumns) => CheckInput[];
-};
+import type { ColumnKeys, DefinedTable, DefineTableConfig } from "./types.js";
 
 const finalizeIndex = (value: IndexInput) => {
   const index: Index = {
@@ -36,18 +30,58 @@ const finalizeCheck = (value: CheckInput) => {
   } satisfies Check;
 };
 
-export const defineTable = <const TColumns extends Record<string, Column>>(
-  config: DefineTableConfig<TColumns>,
+const columnKeysOf = <TColumns extends Record<string, Column>>(
+  columns: TColumns,
 ) => {
-  const table: {
-    sqlName: string;
-    columns: TColumns;
-    indexes?: Index[];
-    checks?: Check[];
-  } = {
+  const keys: Record<string, string> = {};
+
+  for (const key of Object.keys(columns)) {
+    keys[key] = key;
+  }
+
+  return keys as ColumnKeys<TColumns>;
+};
+
+const assertCompositePrimaryKey = (
+  sqlName: string,
+  columns: Record<string, Column>,
+  primaryKey: readonly string[],
+) => {
+  if (!primaryKey.length) {
+    throw new OrmError(`Table ${sqlName} primaryKey needs at least one column`);
+  }
+
+  for (const column of Object.values(columns)) {
+    if (column._meta.isPrimaryKey) {
+      throw new OrmError(
+        `Table ${sqlName} sets primaryKey and column ${column.sqlName}.primaryKey(); use one`,
+      );
+    }
+  }
+};
+
+export const defineTable = <
+  const TName extends string,
+  const TColumns extends Record<string, Column>,
+  const TPrimaryKey extends readonly (keyof TColumns & string)[] = [],
+>(
+  config: DefineTableConfig<TName, TColumns, TPrimaryKey>,
+) => {
+  const table: DefinedTable<TName, TColumns, TPrimaryKey> = {
     sqlName: config.sqlName,
     columns: config.columns,
   };
+
+  if (config.primaryKey) {
+    const primaryKey = config.primaryKey(columnKeysOf(config.columns));
+
+    assertCompositePrimaryKey(config.sqlName, config.columns, primaryKey);
+    table.primaryKey = primaryKey;
+  }
+
+  if (config.managed === false) {
+    table.managed = false;
+  }
 
   if (config.indexes) {
     table.indexes = config.indexes(config.columns).map(finalizeIndex);

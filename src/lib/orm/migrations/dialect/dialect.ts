@@ -13,23 +13,30 @@ import type {
 import { orderOps } from "./order.js";
 import { dataLossWarnings } from "./warnings.js";
 
-const enumCheckSql = (column: ColumnSnapshot) => {
+const quoteLiteral = (value: string) => `'${value.replaceAll("'", "''")}'`;
+
+// Native enum types limit values themselves, so they need no CHECK.
+export const enumCheckSql = (column: ColumnSnapshot, nativeEnums: boolean) => {
   if (!column.enumValues?.length) return undefined;
 
-  const list = column.enumValues
-    .map((value) => `'${value.replaceAll("'", "''")}'`)
-    .join(", ");
+  if (column.pgType) {
+    if (nativeEnums) return undefined;
+  }
+
+  const list = column.enumValues.map(quoteLiteral).join(", ");
 
   return `CHECK (${quoteIdentifier(column.name)} IN (${list}))`;
 };
 
 export class MigrationDialect {
   public readonly name;
+  public readonly nativeEnums;
   private spec: MigrationDialectSpec;
 
   public constructor(spec: MigrationDialectSpec) {
     this.spec = spec;
     this.name = spec.name;
+    this.nativeEnums = spec.nativeEnums;
   }
 
   public async prepareConnection(sql: SqlClient) {
@@ -101,7 +108,9 @@ export class MigrationDialect {
     return {
       sqlTypeFor: (column: ColumnSnapshot) => this.sqlTypeFor(column),
       formatDefault: (value: string) => this.spec.formatDefault(value),
-      enumCheckSql,
+      enumCheckSql: (column: ColumnSnapshot) => {
+        return enumCheckSql(column, this.spec.nativeEnums);
+      },
     };
   }
 
@@ -136,7 +145,7 @@ export class MigrationDialect {
       parts.push(`DEFAULT ${this.spec.formatDefault(column.dbDefault)}`);
     }
 
-    const check = enumCheckSql(column);
+    const check = enumCheckSql(column, this.spec.nativeEnums);
 
     if (check) {
       parts.push(
@@ -366,6 +375,16 @@ export class MigrationDialect {
         return this.renderCreateCheck(op.check);
       case "dropCheck":
         return this.renderDropCheck(op.check);
+      case "createEnum":
+        return `CREATE TYPE ${quoteIdentifier(op.name)} AS ENUM (${op.values.map(quoteLiteral).join(", ")});`;
+      case "addEnumValues":
+        return op.values
+          .map((value) => {
+            return `ALTER TYPE ${quoteIdentifier(op.name)} ADD VALUE IF NOT EXISTS ${quoteLiteral(value)};`;
+          })
+          .join("\n");
+      case "dropEnum":
+        return `DROP TYPE ${quoteIdentifier(op.name)};`;
     }
   }
 }

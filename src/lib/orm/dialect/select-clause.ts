@@ -1,7 +1,9 @@
-import type { TableDistinct, TableOrderBy, TableSelect } from "../orm/types.js";
+import type { Column } from "../column/types.js";
+import type { TableDistinct, TableOrderBy } from "../orm/types.js";
 import type { Table } from "../table/types.js";
 import { quoteIdentifier } from "../utils.js";
 import type {
+  BuildColumnsInput,
   BuildSelectStatementInput,
   DialectSpec,
   IncludeClause,
@@ -10,24 +12,11 @@ import type {
 } from "./types.js";
 
 export class SelectClauseBuilder {
-  public buildColumns<T extends Table>(table: T, select?: TableSelect<T>) {
-    if (!select) {
-      const columnEntries = Object.entries(table.columns);
-      const columnAliases = columnEntries.map(([key, column]) =>
-        this.getColumnAlias(column.sqlName, key),
-      );
+  public buildColumns<T extends Table>(input: BuildColumnsInput<T>) {
+    const { table, select } = input;
 
-      return columnAliases.join(", ");
-    }
-
-    if (Object.keys(select).length === 0) {
-      const columnEntries = Object.entries(table.columns);
-      const columnAliases = columnEntries.map(([key, column]) =>
-        this.getColumnAlias(column.sqlName, key),
-      );
-
-      return columnAliases.join(", ");
-    }
+    if (!select) return this.visibleColumns(input);
+    if (Object.keys(select).length === 0) return this.visibleColumns(input);
 
     const selectedColumns: string[] = [];
     const keys = Object.entries(select)
@@ -49,10 +38,22 @@ export class SelectClauseBuilder {
         );
       }
 
-      selectedColumns.push(this.getColumnAlias(column.sqlName, key));
+      selectedColumns.push(this.getColumnAlias(input, column, key));
     }
 
     return selectedColumns.join(", ");
+  }
+
+  private visibleColumns<T extends Table>(input: BuildColumnsInput<T>) {
+    const columnAliases: string[] = [];
+
+    for (const [key, column] of Object.entries(input.table.columns)) {
+      if (input.omitted?.has(key)) continue;
+
+      columnAliases.push(this.getColumnAlias(input, column, key));
+    }
+
+    return columnAliases.join(", ");
   }
 
   public buildList(columns: string, include: IncludeClause) {
@@ -61,7 +62,11 @@ export class SelectClauseBuilder {
     return columns;
   }
 
-  public buildOrderBy<T extends Table>(table: T, orderBy?: TableOrderBy<T>) {
+  public buildOrderBy<T extends Table>(
+    table: T,
+    orderBy?: TableOrderBy<T>,
+    qualifier?: string,
+  ) {
     if (!orderBy) return "";
 
     const clauses: string[] = [];
@@ -75,13 +80,15 @@ export class SelectClauseBuilder {
         );
       }
 
+      const columnSql = this.qualify(column.sqlName, qualifier);
+
       if (direction === "desc") {
-        clauses.push(`${quoteIdentifier(column.sqlName)} DESC`);
+        clauses.push(`${columnSql} DESC`);
         continue;
       }
 
       if (direction === "asc") {
-        clauses.push(`${quoteIdentifier(column.sqlName)} ASC`);
+        clauses.push(`${columnSql} ASC`);
         continue;
       }
 
@@ -130,7 +137,11 @@ export class SelectClauseBuilder {
     return { sql: `LIMIT ${takePh} OFFSET ${skipPh}`, params };
   }
 
-  public buildDistinct<T extends Table>(table: T, distinct?: TableDistinct<T>) {
+  public buildDistinct<T extends Table>(
+    table: T,
+    distinct?: TableDistinct<T>,
+    qualifier?: string,
+  ) {
     if (!distinct) return null;
 
     if (!distinct.length) return null;
@@ -146,7 +157,7 @@ export class SelectClauseBuilder {
         );
       }
 
-      quotedColumns.push(quoteIdentifier(column.sqlName));
+      quotedColumns.push(this.qualify(column.sqlName, qualifier));
     }
 
     return quotedColumns;
@@ -196,8 +207,20 @@ export class SelectClauseBuilder {
     return query;
   }
 
-  private getColumnAlias(sqlName: string, jsKey: string) {
-    return `${quoteIdentifier(sqlName)} AS ${quoteIdentifier(jsKey)}`;
+  private getColumnAlias<T extends Table>(
+    input: BuildColumnsInput<T>,
+    column: Column,
+    jsKey: string,
+  ) {
+    const columnSql = this.qualify(column.sqlName, input.qualifier);
+
+    return `${input.spec.readColumn(columnSql, column)} AS ${quoteIdentifier(jsKey)}`;
+  }
+
+  private qualify(sqlName: string, qualifier?: string) {
+    if (!qualifier) return quoteIdentifier(sqlName);
+
+    return `${qualifier}.${quoteIdentifier(sqlName)}`;
   }
 }
 

@@ -1,7 +1,7 @@
 import type { Column } from "../column/types.js";
 import type {
-  HasMany,
-  HasOne,
+  QueryScope,
+  Relation,
   TableRelations,
   TableWhere,
 } from "../orm/types.js";
@@ -12,18 +12,27 @@ import { serializeColumnValue, serializeParam } from "./sql-helpers.js";
 import type {
   BuildWhereClauseInput,
   CollectedLogicalWhere,
+  DialectSpec,
   LogicalJoinOperator,
   LogicalNotOperator,
   LogicalWhereJoinKey,
   LogicalWhereKey,
+  ManyToManyLinkInput,
   NextPlaceholder,
   ParsedRelationFilter,
+  RelationFilterInput,
+  RelationFilterKey,
   SqlFragment,
 } from "./types.js";
 
 const FALSE_WHERE_SQL = "(1 = 0)";
 const TRUE_WHERE_SQL = "(1 = 1)";
-const RELATION_FILTER_KEYS = ["every", "some", "none"] as const;
+const MAX_RELATION_DEPTH = 32;
+const TO_MANY_FILTER_KEYS = ["every", "some", "none"] as const;
+// one() keeps every/some/none, which it accepted before is/isNot existed.
+const HAS_ONE_FILTER_KEYS = ["is", "isNot", ...TO_MANY_FILTER_KEYS] as const;
+const LIKE_OPERATORS = new Set(["startsWith", "endsWith", "contains"]);
+const ARRAY_OPERATORS = new Set(["has", "hasSome", "hasEvery", "isEmpty"]);
 
 const escapeLikeValue = (value: unknown) => {
   const escaped = `${serializeParam(value)}`
@@ -69,7 +78,7 @@ const OPERATORS = {
   },
 } as const;
 
-const isPlainObject = (value: unknown) => {
+export const isPlainObject = (value: unknown) => {
   if (value === null) return false;
 
   if (typeof value !== "object") return false;
@@ -87,6 +96,30 @@ const isPlainObject = (value: unknown) => {
   return false;
 };
 
+const isInsensitive = (operators: Record<string, unknown>) => {
+  if (operators.mode === "insensitive") return true;
+
+  if (operators.mode === undefined) return false;
+
+  if (operators.mode === "default") return false;
+
+  throw new Error(`Unknown where mode: ${String(operators.mode)}`);
+};
+
+export const withScope = (
+  table: Table,
+  where: Record<string, unknown> | undefined,
+  scope: QueryScope | undefined,
+) => {
+  const scopeWhere = scope?.(table);
+
+  if (!scopeWhere) return where;
+
+  if (!where) return scopeWhere;
+
+  return { $and: [where, scopeWhere] };
+};
+
 export class WhereBuilder<
   T extends Table,
   R extends TableRelations = Record<never, never>,
@@ -95,20 +128,26 @@ export class WhereBuilder<
   private params: unknown[] = [];
 
   private constructor(
-    private table: T,
-    private relations: R | undefined,
-    private parentAlias: string | undefined,
+    private input: BuildWhereClauseInput<T, R>,
+    private spec: DialectSpec,
     private nextPlaceholder: NextPlaceholder,
+    private relations: TableRelations | undefined,
   ) {}
 
   public static from<T extends Table, R extends TableRelations>(
     input: BuildWhereClauseInput<T, R>,
   ): SqlFragment {
+    if ((input.depth ?? 0) > MAX_RELATION_DEPTH) {
+      throw new Error(
+        `Where nests more than ${MAX_RELATION_DEPTH} relation levels; check for $scope rules that filter through each other`,
+      );
+    }
+
     const builder = new WhereBuilder(
-      input.table,
-      input.relations,
-      input.parentAlias,
+      input,
+      input.spec,
       input.nextPlaceholder,
+      input.relations ?? input.tableRelationsMap?.get(input.table),
     );
 
     return builder.build(input.where);
@@ -129,14 +168,11 @@ export class WhereBuilder<
 
       const relation = this.relations?.[jsKey];
 
-      if (relation && this.isRelationFilterValue(value)) {
-        this.appendRelation({
-          relation,
-          relationName: jsKey,
-          value,
-          parentAlias: this.parentAlias ?? quoteIdentifier(this.table.sqlName),
-        });
-        continue;
+      if (relation) {
+        if (this.readsAsRelationFilter(jsKey, relation, value)) {
+          this.appendRelation(relation, jsKey, value);
+          continue;
+        }
       }
 
       this.appendField(jsKey, value);
@@ -148,13 +184,41 @@ export class WhereBuilder<
     return { sql, params: this.params };
   }
 
-  private appendField(jsKey: string, value: unknown) {
-    if (!(jsKey in this.table.columns)) {
-      throw new Error(
-        `Unknown where key "${jsKey}" on table ${this.table.sqlName}`,
-      );
-    }
+  // A column sharing a relation's key wins unless the value is shaped like a relation filter.
+  private readsAsRelationFilter(
+    jsKey: string,
+    relation: Relation,
+    value: unknown,
+  ) {
+    if (!this.table.columns[jsKey]) return true;
+    if (!isPlainObject(value)) return false;
 
+    const filter = value as Record<string, unknown>;
+
+    return this.relationFilterKeys(relation).some((key) => key in filter);
+  }
+
+  private get table() {
+    return this.input.table;
+  }
+
+  private get parentAlias() {
+    return this.input.parentAlias ?? quoteIdentifier(this.table.sqlName);
+  }
+
+  private get depth() {
+    return this.input.depth ?? 0;
+  }
+
+  private columnSql(column: Column) {
+    const name = quoteIdentifier(column.sqlName);
+
+    if (!this.input.columnQualifier) return name;
+
+    return `${this.input.columnQualifier}.${name}`;
+  }
+
+  private appendField(jsKey: string, value: unknown) {
     const column = this.table.columns[jsKey];
 
     if (!column) {
@@ -163,75 +227,222 @@ export class WhereBuilder<
       );
     }
 
-    const sqlName = quoteIdentifier(column.sqlName);
+    const sqlName = this.columnSql(column);
 
     if (!isPlainObject(value)) {
-      this.appendDirect(column, sqlName, value);
+      this.clauses.push(this.buildDirect(column, sqlName, value));
       return;
     }
 
-    this.appendOperators(
+    const operators = value as Record<string, unknown>;
+    const clauses = this.buildOperators(
       column,
       sqlName,
       jsKey,
-      value as Record<string, unknown>,
+      operators,
+      isInsensitive(operators),
     );
+
+    this.clauses.push(...clauses);
   }
 
-  private appendDirect(column: Column, sqlName: string, value: unknown) {
-    if (value === null) {
-      this.clauses.push(`${sqlName} IS NULL`);
-      return;
-    }
+  private buildDirect(column: Column, sqlName: string, value: unknown) {
+    if (value === null) return `${sqlName} IS NULL`;
 
-    this.clauses.push(`${sqlName} = ${this.nextPlaceholder(column)}`);
     this.params.push(serializeColumnValue(column, value));
+
+    return `${sqlName} = ${this.nextPlaceholder(column)}`;
   }
 
-  private appendOperators(
+  private buildOperators(
     column: Column,
     sqlName: string,
     jsKey: string,
-    value: Record<string, unknown>,
+    operators: Record<string, unknown>,
+    insensitive: boolean,
   ) {
-    const entries = Object.entries(value);
+    const entries = Object.entries(operators).filter(([op]) => op !== "mode");
 
     if (!entries.length) {
       throw new Error(`Missing where operator for field ${jsKey}`);
     }
 
+    const clauses: string[] = [];
+
     for (const [op, operand] of entries) {
-      if (op === "in" || op === "notIn") {
-        this.appendInOperator(column, sqlName, jsKey, op, operand);
-        continue;
-      }
+      if (operand === undefined) continue;
 
-      if (op === "between") {
-        this.appendBetweenOperator(column, sqlName, jsKey, operand);
-        continue;
-      }
-
-      const operator = OPERATORS[op as keyof typeof OPERATORS];
-
-      if (!operator) {
-        throw new Error(`Unknown where operator: ${op} for field ${jsKey}`);
-      }
-
-      if (op === "equals" && operand === null) {
-        this.clauses.push(`${sqlName} IS NULL`);
-        continue;
-      }
-
-      this.clauses.push(
-        `${sqlName} ${operator.sql(this.nextPlaceholder(column))}`,
+      const clause = this.buildOperator(
+        column,
+        sqlName,
+        jsKey,
+        op,
+        operand,
+        insensitive,
       );
-      this.params.push(
-        operator.transform(serializeColumnValue(column, operand)),
-      );
+
+      if (clause) clauses.push(clause);
     }
+
+    return clauses;
   }
 
-  private appendInOperator(
+  private buildOperator(
+    column: Column,
+    sqlName: string,
+    jsKey: string,
+    op: string,
+    operand: unknown,
+    insensitive: boolean,
+  ) {
+    if (op === "in" || op === "notIn") {
+      return this.buildInOperator(column, sqlName, jsKey, op, operand);
+    }
+
+    if (op === "between") {
+      return this.buildBetweenOperator(column, sqlName, jsKey, operand);
+    }
+
+    if (op === "not") {
+      return this.buildNotOperator(
+        column,
+        sqlName,
+        jsKey,
+        operand,
+        insensitive,
+      );
+    }
+
+    if (ARRAY_OPERATORS.has(op)) {
+      return this.buildArrayOperator(column, sqlName, jsKey, op, operand);
+    }
+
+    const operator = OPERATORS[op as keyof typeof OPERATORS];
+
+    if (!operator) {
+      throw new Error(`Unknown where operator: ${op} for field ${jsKey}`);
+    }
+
+    if (op === "equals") {
+      if (operand === null) return `${sqlName} IS NULL`;
+    }
+
+    if (insensitive) {
+      return this.buildInsensitiveOperator(column, sqlName, op, operand);
+    }
+
+    const placeholder = this.nextPlaceholder(column);
+
+    this.params.push(operator.transform(serializeColumnValue(column, operand)));
+
+    return `${sqlName} ${operator.sql(placeholder)}`;
+  }
+
+  private buildInsensitiveOperator(
+    column: Column,
+    sqlName: string,
+    op: string,
+    operand: unknown,
+  ) {
+    if (op !== "equals") {
+      if (!LIKE_OPERATORS.has(op)) {
+        throw new Error(`mode "insensitive" does not apply to ${op}`);
+      }
+    }
+
+    const placeholder = this.nextPlaceholder();
+    const serialized = serializeColumnValue(column, operand);
+    const operator = OPERATORS[op as keyof typeof OPERATORS];
+    let value = escapeLikeValue(serialized);
+
+    if (op !== "equals") {
+      value = operator.transform(serialized);
+    }
+
+    this.params.push(value);
+
+    return this.spec.insensitiveLike(sqlName, placeholder);
+  }
+
+  private buildNotOperator(
+    column: Column,
+    sqlName: string,
+    jsKey: string,
+    operand: unknown,
+    insensitive: boolean,
+  ) {
+    if (operand === null) return `${sqlName} IS NOT NULL`;
+
+    if (!isPlainObject(operand)) {
+      if (insensitive) {
+        const clause = this.buildInsensitiveOperator(
+          column,
+          sqlName,
+          "equals",
+          operand,
+        );
+
+        return `NOT (${clause})`;
+      }
+
+      this.params.push(serializeColumnValue(column, operand));
+
+      return `${sqlName} <> ${this.nextPlaceholder(column)}`;
+    }
+
+    const nested = operand as Record<string, unknown>;
+    const clauses = this.buildOperators(
+      column,
+      sqlName,
+      jsKey,
+      nested,
+      insensitive || isInsensitive(nested),
+    );
+
+    if (!clauses.length) return undefined;
+
+    return `NOT (${clauses.join(" AND ")})`;
+  }
+
+  private buildArrayOperator(
+    column: Column,
+    sqlName: string,
+    jsKey: string,
+    op: string,
+    operand: unknown,
+  ) {
+    if (column.type !== "array") {
+      throw new Error(`Where operator ${op} needs an array column (${jsKey})`);
+    }
+
+    const operators = this.spec.arrayOperators;
+
+    if (op === "isEmpty") {
+      return operators.isEmpty(sqlName, operand === true);
+    }
+
+    if (op === "has") {
+      this.params.push(serializeParam(operand));
+
+      return operators.has(sqlName, this.nextPlaceholder(column.element));
+    }
+
+    if (!Array.isArray(operand)) {
+      throw new Error(
+        `Expected array for where operator: ${op} for field ${jsKey}`,
+      );
+    }
+
+    this.params.push(serializeColumnValue(column, operand));
+
+    if (op === "hasSome") {
+      return operators.hasSome(sqlName, this.nextPlaceholder(column));
+    }
+
+    return operators.hasEvery(sqlName, this.nextPlaceholder(column));
+  }
+
+  private buildInOperator(
     column: Column,
     sqlName: string,
     jsKey: string,
@@ -245,12 +456,11 @@ export class WhereBuilder<
     }
 
     if (op === "in" && operand.length === 0) {
-      this.clauses.push(FALSE_WHERE_SQL);
-      return;
+      return FALSE_WHERE_SQL;
     }
 
     if (op === "notIn" && operand.length === 0) {
-      return;
+      return undefined;
     }
 
     const placeholders = operand.map(() => this.nextPlaceholder(column));
@@ -260,14 +470,14 @@ export class WhereBuilder<
       keyword = "IN";
     }
 
-    this.clauses.push(`${sqlName} ${keyword} (${placeholders.join(", ")})`);
-
     for (const item of operand) {
       this.params.push(serializeColumnValue(column, item));
     }
+
+    return `${sqlName} ${keyword} (${placeholders.join(", ")})`;
   }
 
-  private appendBetweenOperator(
+  private buildBetweenOperator(
     column: Column,
     sqlName: string,
     jsKey: string,
@@ -289,11 +499,12 @@ export class WhereBuilder<
     const ph1 = this.nextPlaceholder(column);
     const ph2 = this.nextPlaceholder(column);
 
-    this.clauses.push(`${sqlName} BETWEEN ${ph1} AND ${ph2}`);
     this.params.push(
       serializeColumnValue(column, min),
       serializeColumnValue(column, max),
     );
+
+    return `${sqlName} BETWEEN ${ph1} AND ${ph2}`;
   }
 
   private appendLogical(jsKey: LogicalWhereKey, value: unknown) {
@@ -340,15 +551,14 @@ export class WhereBuilder<
       }
 
       const nested = WhereBuilder.from({
-        nextPlaceholder: this.nextPlaceholder,
-        table: this.table,
-        where: nestedValue as TableWhere<T>,
+        ...this.input,
         relations: this.relations,
-        parentAlias: this.parentAlias,
+        where: nestedValue as TableWhere<T>,
       });
 
+      // Keep going so placeholders already used by earlier branches keep their params.
       if (!nested.sql) {
-        if (jsKey === "$or") return TRUE_WHERE_SQL;
+        if (jsKey === "$or") nestedClauses.push(TRUE_WHERE_SQL);
 
         continue;
       }
@@ -362,100 +572,136 @@ export class WhereBuilder<
     return { nestedClauses, nestedParams };
   }
 
-  private appendRelation(input: {
-    relation: HasMany<Table> | HasOne<Table>;
-    relationName: string;
-    value: unknown;
-    parentAlias: string;
-  }) {
-    const filters = this.parseRelationFilters(input.relationName, input.value);
+  private appendRelation(
+    relation: Relation,
+    relationName: string,
+    value: unknown,
+  ) {
+    const filters = this.parseRelationFilters(relation, relationName, value);
 
     for (const filter of filters) {
-      this.appendRelationFilter({
-        ...input,
-        ...filter,
-      });
+      this.clauses.push(
+        this.buildRelationFilter({
+          relation,
+          relationName,
+          parentAlias: this.parentAlias,
+          ...filter,
+        }),
+      );
     }
   }
 
-  private appendRelationFilter(input: {
-    relation: HasMany<Table> | HasOne<Table>;
-    relationName: string;
-    parentAlias: string;
-    key: ParsedRelationFilter["key"];
-    where: TableWhere<Table>;
-  }) {
+  private buildRelationFilter(input: RelationFilterInput) {
     const relationTable = input.relation._table;
-    const relationAlias = `where_${input.relationName}__${relationTable.sqlName}`;
-    const fkCondition = this.buildRelationForeignKeyCondition({
-      relation: input.relation,
+    const relationAlias = quoteIdentifier(
+      `where${this.depth}_${input.relationName}__${relationTable.sqlName}`,
+    );
+    const link = this.buildRelationLink(input, relationAlias);
+    const visible = this.buildNestedWhere(
       relationTable,
       relationAlias,
-      parentAlias: input.parentAlias,
-    });
-    const nested = WhereBuilder.from({
-      nextPlaceholder: this.nextPlaceholder,
-      table: relationTable,
-      where: input.where,
-    });
-    let nestedCondition = TRUE_WHERE_SQL;
-
-    if (nested.sql) {
-      nestedCondition = nested.sql;
-    }
-
-    this.params.push(...nested.params);
-
-    const relationFrom = `${quoteIdentifier(relationTable.sqlName)} AS ${relationAlias}`;
-
-    if (input.key === "some") {
-      this.clauses.push(
-        `EXISTS (SELECT 1 FROM ${relationFrom} WHERE ${fkCondition} AND (${nestedCondition}))`,
-      );
-
-      return;
-    }
-
-    if (input.key === "none") {
-      this.clauses.push(
-        `NOT EXISTS (SELECT 1 FROM ${relationFrom} WHERE ${fkCondition} AND (${nestedCondition}))`,
-      );
-
-      return;
-    }
-
-    this.clauses.push(
-      `NOT EXISTS (SELECT 1 FROM ${relationFrom} WHERE ${fkCondition} AND NOT (${nestedCondition}))`,
+      this.input.scope?.(relationTable),
     );
+    const condition = this.buildNestedWhere(
+      relationTable,
+      relationAlias,
+      input.where ?? undefined,
+    );
+    const visibleSql = [link, visible.sql].filter(Boolean).join(" AND ");
+
+    this.params.push(...visible.params, ...condition.params);
+
+    const from = `${quoteIdentifier(relationTable.sqlName)} AS ${relationAlias}`;
+    const conditionSql = condition.sql || TRUE_WHERE_SQL;
+    const exists = (negateCondition: boolean) => {
+      if (input.where === null) {
+        return `EXISTS (SELECT 1 FROM ${from} WHERE ${visibleSql})`;
+      }
+
+      if (negateCondition) {
+        // A NULL condition counts as a violation, so every cannot match through it.
+        return `EXISTS (SELECT 1 FROM ${from} WHERE ${visibleSql} AND NOT COALESCE((${conditionSql}), ${FALSE_WHERE_SQL}))`;
+      }
+
+      return `EXISTS (SELECT 1 FROM ${from} WHERE ${visibleSql} AND (${conditionSql}))`;
+    };
+
+    return this.combineRelationExists(input.key, input.where, exists);
   }
 
-  private buildRelationForeignKeyCondition(input: {
-    relation: HasMany<Table> | HasOne<Table>;
-    relationTable: Table;
-    relationAlias: string;
-    parentAlias: string;
-  }) {
-    if (input.relation._type === "hasMany") {
-      const { fk: foreignKey, source: sourceColumn } =
-        foreignKeyResolver.resolveHasMany(this.table, input.relationTable);
+  private combineRelationExists(
+    key: RelationFilterKey,
+    where: ParsedRelationFilter["where"],
+    exists: (negateCondition: boolean) => string,
+  ) {
+    if (key === "some") return exists(false);
+    if (key === "none") return `NOT ${exists(false)}`;
+    if (key === "every") return `NOT ${exists(true)}`;
 
-      return `${input.relationAlias}.${quoteIdentifier(foreignKey.sqlName)} = ${input.parentAlias}.${quoteIdentifier(sourceColumn.sqlName)}`;
+    if (key === "is") {
+      if (where === null) return `NOT ${exists(false)}`;
+
+      return exists(false);
     }
 
-    if (input.relation._type !== "hasOne") {
-      throw new Error("Expected hasOne relation");
-    }
+    if (where === null) return exists(false);
 
-    const { localForeignKey, target } = foreignKeyResolver.resolveHasOne({
-      sourceTable: this.table,
-      relationTable: input.relationTable,
-      relationForeignKey: input.relation._foreignKey,
+    return `NOT ${exists(false)}`;
+  }
+
+  private buildNestedWhere(
+    table: Table,
+    alias: string,
+    where: Record<string, unknown> | undefined,
+  ) {
+    return WhereBuilder.from({
+      spec: this.spec,
+      nextPlaceholder: this.nextPlaceholder,
+      table,
+      where: where as TableWhere<Table>,
+      tableRelationsMap: this.input.tableRelationsMap,
+      scope: this.input.scope,
+      parentAlias: alias,
+      depth: this.depth + 1,
     });
+  }
 
-    return `${input.relationAlias}.${quoteIdentifier(target.sqlName)} = ${input.parentAlias}.${quoteIdentifier(localForeignKey.sqlName)}`;
+  private buildRelationLink(input: RelationFilterInput, relationAlias: string) {
+    const relation = input.relation;
+
+    if (relation._type === "hasMany") {
+      const { fk: foreignKey, source: sourceColumn } =
+        foreignKeyResolver.resolveHasMany(this.table, relation._table);
+
+      return `${relationAlias}.${quoteIdentifier(foreignKey.sqlName)} = ${input.parentAlias}.${quoteIdentifier(sourceColumn.sqlName)}`;
+    }
+
+    if (relation._type === "hasOne") {
+      const { localForeignKey, target } = foreignKeyResolver.resolveHasOne({
+        sourceTable: this.table,
+        relationTable: relation._table,
+        relationForeignKey: relation._foreignKey,
+      });
+
+      return `${relationAlias}.${quoteIdentifier(target.sqlName)} = ${input.parentAlias}.${quoteIdentifier(localForeignKey.sqlName)}`;
+    }
+
+    return buildManyToManyLink({
+      spec: this.spec,
+      nextPlaceholder: this.nextPlaceholder,
+      tableRelationsMap: this.input.tableRelationsMap,
+      scope: this.input.scope,
+      sourceTable: this.table,
+      relation,
+      relationAlias,
+      parentAlias: input.parentAlias,
+      depth: this.depth,
+      params: this.params,
+    });
   }
 
   private parseRelationFilters(
+    relation: Relation,
     relationName: string,
     value: unknown,
   ): ParsedRelationFilter[] {
@@ -466,12 +712,34 @@ export class WhereBuilder<
     }
 
     const filter = value as Record<string, unknown>;
+    const allowedKeys: readonly string[] = this.relationFilterKeys(relation);
     const filters: ParsedRelationFilter[] = [];
+    const unknownKeys = Object.keys(filter).filter((key) => {
+      return !allowedKeys.includes(key);
+    });
 
-    for (const filterKey of RELATION_FILTER_KEYS) {
-      if (!(filterKey in filter)) continue;
+    if (unknownKeys.length) {
+      throw new Error(
+        `Relation where filter for ${relationName} has unknown operators: ${unknownKeys.join(", ")}`,
+      );
+    }
 
+    for (const filterKey of this.relationFilterKeys(relation)) {
       const nestedWhere = filter[filterKey];
+
+      if (nestedWhere === undefined) continue;
+
+      if (nestedWhere === null) {
+        if (filterKey === "is") {
+          filters.push({ key: filterKey, where: null });
+          continue;
+        }
+
+        if (filterKey === "isNot") {
+          filters.push({ key: filterKey, where: null });
+          continue;
+        }
+      }
 
       if (!isPlainObject(nestedWhere)) {
         throw new Error(`Relation where filter ${filterKey} must be an object`);
@@ -480,36 +748,19 @@ export class WhereBuilder<
       filters.push({ key: filterKey, where: nestedWhere as TableWhere<Table> });
     }
 
-    const allowedKeys = new Set<string>(RELATION_FILTER_KEYS);
-    const unknownKeys = Object.keys(filter).filter(
-      (key) => !allowedKeys.has(key),
-    );
-
-    if (unknownKeys.length) {
-      throw new Error(
-        `Relation where filter for ${relationName} has unknown operators: ${unknownKeys.join(", ")}`,
-      );
-    }
-
     if (filters.length === 0) {
       throw new Error(
-        `Relation where filter for ${relationName} must include at least one of every, some, or none`,
+        `Relation where filter for ${relationName} must include at least one of ${allowedKeys.join(", ")}`,
       );
     }
 
     return filters;
   }
 
-  private isRelationFilterValue(value: unknown) {
-    if (!isPlainObject(value)) return false;
+  private relationFilterKeys(relation: Relation): readonly RelationFilterKey[] {
+    if (relation._type === "hasOne") return HAS_ONE_FILTER_KEYS;
 
-    const filter = value as Record<string, unknown>;
-
-    for (const key of RELATION_FILTER_KEYS) {
-      if (key in filter) return true;
-    }
-
-    return Object.keys(filter).length === 0;
+    return TO_MANY_FILTER_KEYS;
   }
 
   private getLogicalWhereKey(jsKey: string): LogicalWhereKey | null {
@@ -536,3 +787,33 @@ export class WhereBuilder<
     return [value];
   }
 }
+
+// `target IN (SELECT join.to FROM join WHERE join.from = parent.source)`, shared by filters and includes.
+export const buildManyToManyLink = (input: ManyToManyLinkInput) => {
+  const link = foreignKeyResolver.resolveManyToMany(
+    input.sourceTable,
+    input.relation,
+  );
+  const throughAlias = quoteIdentifier(
+    `through${input.depth}_${link.through.sqlName}`,
+  );
+  const throughScope = WhereBuilder.from({
+    spec: input.spec,
+    nextPlaceholder: input.nextPlaceholder,
+    table: link.through,
+    where: input.scope?.(link.through) as TableWhere<Table>,
+    tableRelationsMap: input.tableRelationsMap,
+    scope: input.scope,
+    parentAlias: throughAlias,
+    depth: input.depth + 1,
+  });
+  let joinWhere = `${throughAlias}.${quoteIdentifier(link.fromColumn.sqlName)} = ${input.parentAlias}.${quoteIdentifier(link.sourceColumn.sqlName)}`;
+
+  if (throughScope.sql) {
+    joinWhere = `${joinWhere} AND ${throughScope.sql}`;
+  }
+
+  input.params.push(...throughScope.params);
+
+  return `${input.relationAlias}.${quoteIdentifier(link.targetColumn.sqlName)} IN (SELECT ${throughAlias}.${quoteIdentifier(link.toColumn.sqlName)} FROM ${quoteIdentifier(link.through.sqlName)} AS ${throughAlias} WHERE ${joinWhere})`;
+};

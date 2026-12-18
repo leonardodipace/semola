@@ -23,6 +23,7 @@ describe("where-builder", () => {
     const createdAfter = new Date("2025-01-01T00:00:00.000Z");
     const nextPlaceholder = new PlaceholderGenerator(SQLITE_SPEC).asFn();
     const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder,
       table: usersTable,
       where: {
@@ -49,6 +50,7 @@ describe("where-builder", () => {
 
   test("treats empty $or as unsatisfiable", () => {
     const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -62,6 +64,7 @@ describe("where-builder", () => {
 
   test("treats empty $and as a no-op", () => {
     const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -73,21 +76,24 @@ describe("where-builder", () => {
     expect(where.params).toEqual([]);
   });
 
-  test("treats tautological $or branches as always true", () => {
+  test("keeps params aligned when an $or branch is empty", () => {
     const where = WhereBuilder.from({
-      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+      spec: POSTGRES_SPEC,
+      nextPlaceholder: new PlaceholderGenerator(POSTGRES_SPEC).asFn(),
       table: usersTable,
       where: {
-        $or: [{}, { id: "u-1" }],
+        $or: [{ firstName: "Ada" }, {}],
+        id: "u-1",
       },
     });
 
-    expect(where.sql).toBe("(1 = 1)");
-    expect(where.params).toEqual([]);
+    expect(where.sql).toBe('(("first_name" = $1) OR (1 = 1)) AND "id" = $2');
+    expect(where.params).toEqual(["Ada", "u-1"]);
   });
 
   test("negates each $not array entry separately", () => {
     const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -103,6 +109,7 @@ describe("where-builder", () => {
     const createdBefore = new Date("2025-02-01T00:00:00.000Z");
     const createdAfter = new Date("2025-01-01T00:00:00.000Z");
     const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -130,6 +137,7 @@ describe("where-builder", () => {
     const payload = [1, 2, 3];
     const meta = { type: "click" };
     const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: eventsTable,
       where: {
@@ -147,6 +155,7 @@ describe("where-builder", () => {
     ]);
 
     const nullWhere = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -163,6 +172,7 @@ describe("where-builder", () => {
     const payload = { type: "click" };
     const meta = { source: "web" };
     const where = WhereBuilder.from({
+      spec: POSTGRES_SPEC,
       nextPlaceholder: new PlaceholderGenerator(POSTGRES_SPEC).asFn(),
       table: eventsTable,
       where: {
@@ -186,6 +196,7 @@ describe("where-builder", () => {
 
   test("treats empty in as unsatisfiable and empty notIn as a no-op", () => {
     const emptyIn = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -197,6 +208,7 @@ describe("where-builder", () => {
     expect(emptyIn.params).toEqual([]);
 
     const emptyNotIn = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -208,6 +220,7 @@ describe("where-builder", () => {
     expect(emptyNotIn.params).toEqual([]);
 
     const combined = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -220,10 +233,26 @@ describe("where-builder", () => {
     expect(combined.params).toEqual(["u-1"]);
   });
 
+  test("drops a not whose nested operators are all undefined", () => {
+    const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
+      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+      table: usersTable,
+      where: {
+        id: "u-1",
+        firstName: { not: { equals: undefined } },
+      },
+    });
+
+    expect(where.sql).toBe('"id" = ?');
+    expect(where.params).toEqual(["u-1"]);
+  });
+
   test("builds between operator with serialization", () => {
     const start = new Date("2025-01-01T00:00:00.000Z");
     const end = new Date("2025-12-31T23:59:59.999Z");
     const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       where: {
@@ -235,6 +264,7 @@ describe("where-builder", () => {
     expect(where.params).toEqual([start.toISOString(), end.toISOString()]);
 
     const postgres = WhereBuilder.from({
+      spec: POSTGRES_SPEC,
       nextPlaceholder: new PlaceholderGenerator(POSTGRES_SPEC).asFn(),
       table: usersTable,
       where: { createdAt: { between: [start, end] } },
@@ -246,6 +276,7 @@ describe("where-builder", () => {
   test("rejects unknown where keys and operators", () => {
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         // @ts-expect-error invalid runtime key
@@ -255,6 +286,7 @@ describe("where-builder", () => {
 
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         where: {
@@ -272,6 +304,7 @@ describe("where-builder", () => {
     const nextPlaceholder = new PlaceholderGenerator(SQLITE_SPEC).asFn();
 
     const everyWhere = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder,
       table: usersTable,
       relations: postsRelations,
@@ -282,11 +315,12 @@ describe("where-builder", () => {
     });
 
     expect(everyWhere.sql).toBe(
-      'NOT EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND NOT ("title" = ?))',
+      'NOT EXISTS (SELECT 1 FROM "posts" AS "where0_posts__posts" WHERE "where0_posts__posts"."author_id" = "users"."id" AND NOT COALESCE(("title" = ?), (1 = 0)))',
     );
     expect(everyWhere.params).toEqual(["Published"]);
 
     const someWhere = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       relations: postsRelations,
@@ -297,11 +331,12 @@ describe("where-builder", () => {
     });
 
     expect(someWhere.sql).toBe(
-      'EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND ("title" = ?))',
+      'EXISTS (SELECT 1 FROM "posts" AS "where0_posts__posts" WHERE "where0_posts__posts"."author_id" = "users"."id" AND ("title" = ?))',
     );
     expect(someWhere.params).toEqual(["Hello"]);
 
     const noneWhere = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       relations: postsRelations,
@@ -312,7 +347,7 @@ describe("where-builder", () => {
     });
 
     expect(noneWhere.sql).toBe(
-      'NOT EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND ((1 = 1)))',
+      'NOT EXISTS (SELECT 1 FROM "posts" AS "where0_posts__posts" WHERE "where0_posts__posts"."author_id" = "users"."id" AND ((1 = 1)))',
     );
     expect(noneWhere.params).toEqual([]);
   });
@@ -338,6 +373,7 @@ describe("where-builder", () => {
     const itemRelations = { tags: many(() => tagsTable) };
 
     const columnWhere = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: itemsTable,
       relations: itemRelations,
@@ -351,6 +387,7 @@ describe("where-builder", () => {
     expect(columnWhere.params).toEqual(['["alpha","beta"]']);
 
     const relationWhere = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: itemsTable,
       relations: itemRelations,
@@ -361,7 +398,7 @@ describe("where-builder", () => {
     });
 
     expect(relationWhere.sql).toBe(
-      'EXISTS (SELECT 1 FROM "tags" AS where_tags__tags WHERE where_tags__tags."item_id" = "items"."id" AND ("name" = ?))',
+      'EXISTS (SELECT 1 FROM "tags" AS "where0_tags__tags" WHERE "where0_tags__tags"."item_id" = "items"."id" AND ("name" = ?))',
     );
     expect(relationWhere.params).toEqual(["alpha"]);
   });
@@ -369,6 +406,7 @@ describe("where-builder", () => {
   test("combines multiple relation where filters on the same relation", () => {
     const postsRelations = { posts: many(() => postsTable) };
     const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
       nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
       table: usersTable,
       relations: postsRelations,
@@ -382,7 +420,7 @@ describe("where-builder", () => {
     });
 
     expect(where.sql).toBe(
-      'NOT EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND NOT ("title" = ?)) AND NOT EXISTS (SELECT 1 FROM "posts" AS where_posts__posts WHERE where_posts__posts."author_id" = "users"."id" AND ("title" = ?))',
+      'NOT EXISTS (SELECT 1 FROM "posts" AS "where0_posts__posts" WHERE "where0_posts__posts"."author_id" = "users"."id" AND NOT COALESCE(("title" = ?), (1 = 0))) AND NOT EXISTS (SELECT 1 FROM "posts" AS "where0_posts__posts" WHERE "where0_posts__posts"."author_id" = "users"."id" AND ("title" = ?))',
     );
     expect(where.params).toEqual(["Published", "Spam"]);
   });
@@ -392,6 +430,7 @@ describe("where-builder", () => {
 
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         relations: postsRelations,
@@ -402,11 +441,12 @@ describe("where-builder", () => {
         },
       }),
     ).toThrow(
-      "Relation where filter for posts must include at least one of every, some, or none",
+      "Relation where filter for posts must include at least one of every, some, none",
     );
 
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         relations: postsRelations,
@@ -425,6 +465,7 @@ describe("where-builder", () => {
   test("rejects non-array operands for in and notIn", () => {
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         where: {
@@ -438,6 +479,7 @@ describe("where-builder", () => {
 
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         where: {
@@ -453,6 +495,7 @@ describe("where-builder", () => {
   test("rejects invalid operands for between", () => {
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         where: {
@@ -469,6 +512,7 @@ describe("where-builder", () => {
 
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         where: {
@@ -484,6 +528,7 @@ describe("where-builder", () => {
 
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         where: {
@@ -501,6 +546,7 @@ describe("where-builder", () => {
   test("rejects invalid logical where values", () => {
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         where: {
@@ -512,6 +558,7 @@ describe("where-builder", () => {
 
     expect(() =>
       WhereBuilder.from({
+        spec: SQLITE_SPEC,
         nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
         table: usersTable,
         where: {

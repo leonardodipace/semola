@@ -1,7 +1,11 @@
+import type { Column } from "../column/types.js";
+import type { ManyToMany } from "../orm/types.js";
 import type { Table } from "../table/types.js";
+import { primaryKeysOf } from "./sql-helpers.js";
 import type {
   HasManyCandidate,
   HasOneCandidate,
+  ManyToManyLink,
   ResolveHasOneForeignKeyColumnInput,
 } from "./types.js";
 
@@ -78,6 +82,72 @@ export class ForeignKeyResolver {
     };
 
     return result;
+  }
+
+  public resolveManyToMany(sourceTable: Table, relation: ManyToMany<Table>) {
+    const through = relation._through;
+    const fromColumn = this.joinColumn(through, relation._from);
+    const toColumn = this.joinColumn(through, relation._to);
+    const link: ManyToManyLink = {
+      through,
+      fromColumn,
+      toColumn,
+      sourceColumn: this.referencedColumn(through, fromColumn, sourceTable),
+      targetColumn: this.referencedColumn(through, toColumn, relation._table),
+    };
+
+    return link;
+  }
+
+  private joinColumn(through: Table, key: string) {
+    const column = through.columns[key];
+
+    if (!column) {
+      throw new Error(`Missing join column ${key} on ${through.sqlName}`);
+    }
+
+    return column;
+  }
+
+  // Join columns without .references() point at the table's single primary key.
+  private referencedColumn(through: Table, joinColumn: Column, table: Table) {
+    const referenced = joinColumn.references?.tableColumn?.();
+
+    if (!referenced) {
+      const [key, ...otherKeys] = primaryKeysOf(table);
+
+      if (key === undefined) {
+        throw new Error(
+          `Join column ${through.sqlName}.${joinColumn.sqlName} needs .references() because ${table.sqlName} has no primary key`,
+        );
+      }
+
+      if (otherKeys.length > 0) {
+        throw new Error(
+          `Join column ${through.sqlName}.${joinColumn.sqlName} needs .references() because ${table.sqlName} has a composite primary key`,
+        );
+      }
+
+      const primaryKey = table.columns[key];
+
+      if (!primaryKey) {
+        throw new Error(`Missing primary key ${key} on ${table.sqlName}`);
+      }
+
+      return primaryKey;
+    }
+
+    const column = Object.values(table.columns).find((candidate) => {
+      return candidate === referenced;
+    });
+
+    if (!column) {
+      throw new Error(
+        `Join column ${through.sqlName}.${joinColumn.sqlName} does not reference ${table.sqlName}`,
+      );
+    }
+
+    return column;
   }
 }
 

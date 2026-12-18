@@ -1,30 +1,112 @@
 import { mightThrowSync } from "../../errors/index.js";
 import type { SqlExecutor } from "../client/types.js";
+import type { ArrayElement, Column } from "../column/types.js";
 import type { Table } from "../table/types.js";
 import type {
   CoerceRelationItemsInput,
   CoerceRowInput,
+  ColumnCoercion,
+  DialectSpec,
   IncludeDescriptor,
   ParseIncludeRowsInput,
   ReturningQuery,
+  ValueCoercer,
 } from "./types.js";
 
-type ColumnKeysByType = {
-  boolKeys: Set<string>;
-  jsonKeys: Set<string>;
+const TIME_ZONE_SUFFIX = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+// Postgres prints `timestamptz` text with an hour-only offset, which Date cannot parse.
+const HOUR_ONLY_OFFSET = /T\d\d:\d\d:\d\d(?:\.\d+)?[+-]\d{2}$/;
+
+const ZONELESS_TIMESTAMP = /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?$/;
+
+const digits = (text: string, start: number, end: number) => {
+  let value = 0;
+
+  for (let index = start; index < end; index++) {
+    value = value * 10 + text.charCodeAt(index) - 48;
+  }
+
+  return value;
 };
 
-type ColumnKeyCache = Map<Table, ColumnKeysByType>;
+const milliseconds = (text: string) => {
+  if (text.length < 21) return 0;
+
+  return digits(text.slice(20, 23).padEnd(3, "0"), 0, 3);
+};
+
+// Reading digits directly is about twice as fast as Date parsing, and rows hold many dates.
+const zonelessToDate = (text: string) => {
+  const year = digits(text, 0, 4);
+
+  // Date.UTC maps years below 100 to 19xx.
+  if (year < 100) return new Date(`${text.replace(" ", "T")}Z`);
+
+  const month = digits(text, 5, 7) - 1;
+  const day = digits(text, 8, 10);
+  const hours = digits(text, 11, 13);
+  const minutes = digits(text, 14, 16);
+  const seconds = digits(text, 17, 19);
+
+  return new Date(
+    Date.UTC(year, month, day, hours, minutes, seconds, milliseconds(text)),
+  );
+};
+
+// Timestamps without a zone are written as UTC, so they are read as UTC too.
+const toDate = (value: unknown) => {
+  if (typeof value === "string") {
+    if (ZONELESS_TIMESTAMP.test(value)) return zonelessToDate(value);
+
+    const iso = value.replace(" ", "T");
+
+    if (HOUR_ONLY_OFFSET.test(iso)) return new Date(`${iso}:00`);
+    if (TIME_ZONE_SUFFIX.test(iso)) return new Date(iso);
+
+    return new Date(`${iso}Z`);
+  }
+
+  if (typeof value === "number") return new Date(value);
+
+  return value;
+};
+
+const toNumber = (value: unknown) => {
+  if (typeof value === "string") return Number(value);
+  if (typeof value === "bigint") return Number(value);
+
+  return value;
+};
+
+const toBoolean = (value: unknown) => {
+  if (value === null) return value;
+  if (value === undefined) return value;
+  if (value === "t") return true;
+  if (value === "f") return false;
+
+  return Boolean(value);
+};
+
+const scalarCoercer = (type: Column["type"]): ValueCoercer | undefined => {
+  if (type === "date") return toDate;
+  if (type === "number") return toNumber;
+  if (type === "boolean") return toBoolean;
+
+  return undefined;
+};
 
 export class RowParser {
-  public constructor(private returnsJsonAsText: boolean) {}
+  // Tables never change after defineTable, so their coercions are computed once.
+  private coercionCache = new WeakMap<Table, ColumnCoercion[]>();
+
+  public constructor(private spec: DialectSpec) {}
 
   public parseRows(input: ParseIncludeRowsInput) {
     const { table, rows, descriptors } = input;
-    const columnKeyCache: ColumnKeyCache = new Map();
 
     for (const row of rows) {
-      this.coerceRow({ row, table, descriptors, columnKeyCache });
+      this.coerceRow({ row, table, descriptors });
     }
   }
 
@@ -40,54 +122,36 @@ export class RowParser {
     return rows;
   }
 
-  private coerceRow(
-    input: CoerceRowInput & {
-      columnKeyCache: ColumnKeyCache;
-    },
-  ) {
-    const { row, table, descriptors, columnKeyCache } = input;
+  public coerceValue(column: Column, value: unknown) {
+    const coerce = this.columnCoercer(column);
 
-    this.coerceColumnValues(row, table, columnKeyCache);
-    this.coerceRelationValues(row, descriptors, columnKeyCache);
+    if (!coerce) return value;
+    if (value === null) return value;
+
+    return coerce(value);
   }
 
-  private coerceColumnValues(
-    row: Record<string, unknown>,
-    table: Table,
-    columnKeyCache: ColumnKeyCache,
-  ) {
-    const { boolKeys, jsonKeys } = this.getCachedColumnKeysByType(
-      table,
-      columnKeyCache,
-    );
+  private coerceRow(input: CoerceRowInput) {
+    const { row, table, descriptors } = input;
 
-    for (const key of boolKeys) {
-      if (key in row) row[key] = this.coerceBooleanValue(row[key]);
+    for (const [key, coerce] of this.coercionsFor(table)) {
+      const value = row[key];
+
+      if (value === null) continue;
+      if (value === undefined) continue;
+
+      row[key] = coerce(value);
     }
 
-    for (const key of jsonKeys) {
-      if (!(key in row)) continue;
-
-      row[key] = this.coerceJsonValue(row[key]);
-    }
-  }
-
-  private coerceRelationValues(
-    row: Record<string, unknown>,
-    descriptors: IncludeDescriptor[],
-    columnKeyCache: ColumnKeyCache,
-  ) {
     for (const descriptor of descriptors) {
-      this.coerceRelationValue({ row, descriptor, columnKeyCache });
+      this.coerceRelationValue(row, descriptor);
     }
   }
 
-  private coerceRelationValue(input: {
-    row: Record<string, unknown>;
-    descriptor: IncludeDescriptor;
-    columnKeyCache: ColumnKeyCache;
-  }) {
-    const { row, descriptor } = input;
+  private coerceRelationValue(
+    row: Record<string, unknown>,
+    descriptor: IncludeDescriptor,
+  ) {
     const value = row[descriptor.name];
 
     if (value === null) {
@@ -103,7 +167,6 @@ export class RowParser {
         value: parsed,
         table: descriptor.table,
         nested,
-        columnKeyCache: input.columnKeyCache,
       });
       row[descriptor.name] = parsed;
       return;
@@ -113,16 +176,11 @@ export class RowParser {
       value,
       table: descriptor.table,
       nested,
-      columnKeyCache: input.columnKeyCache,
     });
   }
 
-  private coerceRelationItems(
-    input: CoerceRelationItemsInput & {
-      columnKeyCache: ColumnKeyCache;
-    },
-  ) {
-    const { value, table, nested, columnKeyCache } = input;
+  private coerceRelationItems(input: CoerceRelationItemsInput) {
+    const { value, table, nested } = input;
 
     if (Array.isArray(value)) {
       for (const item of value) {
@@ -133,7 +191,6 @@ export class RowParser {
           row: item as Record<string, unknown>,
           table,
           descriptors: nested,
-          columnKeyCache,
         });
       }
 
@@ -147,52 +204,70 @@ export class RowParser {
       row: value as Record<string, unknown>,
       table,
       descriptors: nested,
-      columnKeyCache,
     });
   }
 
-  private getCachedColumnKeysByType(
-    table: Table,
-    columnKeyCache: ColumnKeyCache,
-  ) {
-    const cached = columnKeyCache.get(table);
+  private coercionsFor(table: Table) {
+    const cached = this.coercionCache.get(table);
 
     if (cached) return cached;
 
-    const columnKeys = this.getColumnKeysByType(table);
-    columnKeyCache.set(table, columnKeys);
+    const coercions: ColumnCoercion[] = [];
 
-    return columnKeys;
-  }
+    for (const [key, column] of Object.entries(table.columns)) {
+      const coerce = this.columnCoercer(column);
 
-  private coerceBooleanValue(val: unknown) {
-    if (val === null) return val;
-    if (val === undefined) return val;
-
-    return Boolean(val);
-  }
-
-  private coerceJsonValue(val: unknown) {
-    if (!this.returnsJsonAsText) return val;
-    if (typeof val !== "string") return val;
-
-    const [error, parsed] = mightThrowSync(() => JSON.parse(val));
-
-    if (error) return val;
-
-    return parsed;
-  }
-
-  private getColumnKeysByType(table: Table): ColumnKeysByType {
-    const boolKeys = new Set<string>();
-    const jsonKeys = new Set<string>();
-
-    for (const [key, col] of Object.entries(table.columns)) {
-      if (col.type === "boolean") boolKeys.add(key);
-      if (col.type === "json") jsonKeys.add(key);
-      if (col.type === "jsonb") jsonKeys.add(key);
+      if (coerce) coercions.push([key, coerce]);
     }
 
-    return { boolKeys, jsonKeys };
+    this.coercionCache.set(table, coercions);
+
+    return coercions;
+  }
+
+  private columnCoercer(column: Column): ValueCoercer | undefined {
+    if (column.type === "array") return this.arrayCoercer(column.element);
+
+    if (column.type === "json") return (value) => this.toJson(value);
+    if (column.type === "jsonb") return (value) => this.toJson(value);
+
+    return scalarCoercer(column.type);
+  }
+
+  private arrayCoercer(element: ArrayElement | undefined): ValueCoercer {
+    const coerceItem = scalarCoercer(element?.type ?? "string");
+
+    return (value) => {
+      let items = value;
+
+      if (typeof items === "string") {
+        items = this.spec.parseArray(items);
+      }
+
+      // Bun.SQL returns integer arrays as typed arrays.
+      if (ArrayBuffer.isView(items)) {
+        items = Array.from(items as Int32Array);
+      }
+
+      if (!Array.isArray(items)) return items;
+      if (!coerceItem) return items;
+
+      return items.map((item) => {
+        if (item === null) return item;
+
+        return coerceItem(item);
+      });
+    };
+  }
+
+  private toJson(value: unknown) {
+    if (!this.spec.returnsJsonAsText) return value;
+    if (typeof value !== "string") return value;
+
+    const [error, parsed] = mightThrowSync(() => JSON.parse(value));
+
+    if (error) return value;
+
+    return parsed;
   }
 }

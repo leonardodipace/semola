@@ -1,2 +1,2 @@
 export { createOrm } from "./orm.js";
-export { many, one } from "./relations.js";
+export { many, manyToMany, one } from "./relations.js";

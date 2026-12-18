@@ -2,12 +2,14 @@ import type { SqlExecutor } from "../../client/types.js";
 import { POSTGRES_SPEC } from "../../dialect/postgres.js";
 import { quoteIdentifier } from "../../utils.js";
 import type {
+  ColumnElementSnapshot,
   ColumnSnapshot,
   MigrationDialectSpec,
   MigrationOp,
   MigrationRenderHelpers,
   SchemaSnapshot,
 } from "../types.js";
+import { enumCheckSql } from "./dialect.js";
 import { foreignKeysOf, withoutForeignKeys } from "./order.js";
 
 const sqlTypes = {
@@ -18,11 +20,55 @@ const sqlTypes = {
   date: "TIMESTAMP",
   json: "JSON",
   jsonb: "JSONB",
+  array: "TEXT[]",
 } as const;
 
-const typeOrKeyChanged = (from: ColumnSnapshot, to: ColumnSnapshot) => {
+const SQL_TYPE_NAMES = {
+  uuid: "UUID",
+  integer: "INTEGER",
+  bigint: "BIGINT",
+} as const;
+
+const scalarType = (column: ColumnSnapshot | ColumnElementSnapshot) => {
+  if (column.sqlType) return SQL_TYPE_NAMES[column.sqlType];
+  if (column.pgType) return quoteIdentifier(column.pgType);
+
+  if (column.type === "date") {
+    if (column.precision === undefined) return sqlTypes.date;
+
+    return `TIMESTAMP(${column.precision})`;
+  }
+
+  return sqlTypes[column.type];
+};
+
+const sqlTypeFor = (column: ColumnSnapshot) => {
+  if (column.element) return `${scalarType(column.element)}[]`;
+
+  return scalarType(column);
+};
+
+// Compares rendered types so new values on a native enum element alter nothing.
+const columnTypeChanged = (from: ColumnSnapshot, to: ColumnSnapshot) => {
   if (from.type !== to.type) return true;
-  if (from.sqlType !== to.sqlType) return true;
+
+  return sqlTypeFor(from) !== sqlTypeFor(to);
+};
+
+// Postgres has no cast between two enum types, so native enums convert through text.
+const usingCast = (columnId: string, from: ColumnSnapshot, sqlType: string) => {
+  if (from.pgType) return `${columnId}::text::${sqlType}`;
+  if (from.element?.pgType) return `${columnId}::text[]::${sqlType}`;
+
+  return `CAST(${columnId} AS ${sqlType})`;
+};
+
+const hasEnumCheck = (column: ColumnSnapshot) => {
+  return enumCheckSql(column, true) !== undefined;
+};
+
+const typeOrKeyChanged = (from: ColumnSnapshot, to: ColumnSnapshot) => {
+  if (columnTypeChanged(from, to)) return true;
   if (from.isPrimaryKey !== to.isPrimaryKey) return true;
   if (from.isUnique !== to.isUnique) return true;
 
@@ -131,13 +177,21 @@ const expandForeignKeys = (
     drops.push({ kind: "dropForeignKey", table, column });
   };
 
+  // Unmanaged tables exist in the database but are left out of both snapshots.
+  const unmanaged = new Set([
+    ...(from.unmanaged ?? []),
+    ...(to.unmanaged ?? []),
+  ]);
+
   const queueAdd = (table: string, column: ColumnSnapshot) => {
     if (!column.references) return;
 
     const target = to.tables[column.references.table];
 
-    if (!target) return;
-    if (!target.columns[column.references.column]) return;
+    if (!unmanaged.has(column.references.table)) {
+      if (!target) return;
+      if (!target.columns[column.references.column]) return;
+    }
 
     const key = `${table}.${column.name}`;
 
@@ -210,7 +264,7 @@ const columnConstraintRenames = (
     }
   }
 
-  if (column.enumValues?.length) {
+  if (hasEnumCheck(column)) {
     constraints.push({
       from: `${fromTable}_${fromColumn}_check`,
       to: `${toTable}_${toColumn}_check`,
@@ -280,13 +334,6 @@ const renderRenameColumn = (
   ].join("\n");
 };
 
-const columnTypeChanged = (from: ColumnSnapshot, to: ColumnSnapshot) => {
-  if (from.type !== to.type) return true;
-  if (from.sqlType !== to.sqlType) return true;
-
-  return false;
-};
-
 const hasStandaloneUnique = (column: ColumnSnapshot) => {
   if (!column.isUnique) return false;
   if (column.isPrimaryKey) return false;
@@ -351,13 +398,13 @@ const renderAlterColumn = (
       alterColumn("DROP DEFAULT");
     }
 
-    if (from.enumValues?.length) {
+    if (hasEnumCheck(from)) {
       dropConstraint(`${table}_${from.name}_check`);
     }
 
     const sqlType = helpers.sqlTypeFor(to);
 
-    alterColumn(`TYPE ${sqlType} USING CAST(${columnId} AS ${sqlType})`);
+    alterColumn(`TYPE ${sqlType} USING ${usingCast(columnId, from, sqlType)}`);
   }
 
   if (fromUnique) {
@@ -390,7 +437,7 @@ const renderAlterColumn = (
 
   if (!typeChanged) {
     if (enumChanged) {
-      if (from.enumValues?.length) {
+      if (hasEnumCheck(from)) {
         dropConstraint(`${table}_${to.name}_check`);
       }
     }
@@ -418,6 +465,8 @@ export const POSTGRES_MIGRATION_SPEC: MigrationDialectSpec = {
   formatPlaceholder: POSTGRES_SPEC.formatPlaceholder,
   formatDefault,
   deferCircularForeignKeys: true,
+  nativeEnums: true,
+  sqlTypeFor,
   normalizeOps,
   renderAlterColumn,
   renderRenameTable,

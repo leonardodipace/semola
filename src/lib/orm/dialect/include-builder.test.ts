@@ -47,7 +47,12 @@ describe("include-builder", () => {
       include: { posts: false },
     });
 
-    expect(disabled).toEqual({ sql: "", params: [], descriptors: [] });
+    expect(disabled).toEqual({
+      sql: "",
+      params: [],
+      descriptors: [],
+      joins: [],
+    });
   });
 
   test("throws for missing or ambiguous hasMany foreign keys", () => {

@@ -18,7 +18,7 @@ import { getMigrationDialect } from "./dialect/index.js";
 import { hasDestructiveOps } from "./dialect/warnings.js";
 import { diffSchemas } from "./diff.js";
 import { resolveRenames, reverseRenameOps } from "./renames.js";
-import { emptySchema, snapshotSchema } from "./snapshot.js";
+import { emptySchema, snapshotSchema, withoutUnmanaged } from "./snapshot.js";
 import { assertSchemaSnapshot, splitStatements } from "./sql.js";
 import type {
   LoadedConfig,
@@ -500,7 +500,8 @@ export const createMigration = async (input: {
 
   const dialect = getMigrationDialect(config.db.$config.adapter);
   const to = snapshotSchema(config.db.$config.tables);
-  const renamed = await resolveRenames(baseline.fromSchema, to, input.onRename);
+  const from = withoutUnmanaged(baseline.fromSchema, to.unmanaged);
+  const renamed = await resolveRenames(from, to, input.onRename);
   const diffOps = diffSchemas(renamed.from, to, dialect);
   const ops = [...renamed.ops, ...diffOps];
 
@@ -520,10 +521,16 @@ export const createMigration = async (input: {
     throw new MigrationError("No schema changes to migrate");
   }
 
-  const downSql = renderDownSql(dialect, renamed.from, to, renamed.ops);
+  let downSql = renderDownSql(dialect, renamed.from, to, renamed.ops);
 
   if (splitStatements(downSql).length === 0) {
-    throw new MigrationError("Generated down.sql has no SQL statements");
+    if (!ops.some((op) => op.kind === "addEnumValues")) {
+      throw new MigrationError("Generated down.sql has no SQL statements");
+    }
+
+    // Postgres cannot remove enum values, but rollback still needs a statement to run.
+    downSql =
+      "-- Postgres cannot remove enum values; rollback keeps them.\nSELECT 1;\n";
   }
 
   return withConnection(config, async (sql, dialect) => {

@@ -1,4 +1,6 @@
 import type {
+  AggregateOptions,
+  CountOptions,
   CreateManyOptions,
   CreateOptions,
   DeleteManyOptions,
@@ -6,10 +8,15 @@ import type {
   FindFirstOptions,
   FindManyOptions,
   FindUniqueOptions,
+  GroupByOptions,
+  QueryScope,
   TableInclude,
   TableRelations,
+  TableSelect,
+  TableWhere,
   UpdateManyOptions,
   UpdateOptions,
+  UpsertOptions,
 } from "../orm/types.js";
 import type { Table } from "../table/types.js";
 import { quoteIdentifier } from "../utils.js";
@@ -19,39 +26,73 @@ import { selectClauseBuilder } from "./select-clause.js";
 import {
   bindCreateValue,
   buildSetClauses,
+  COLUMN_VALUE_AGGREGATES,
   resolveFindManyPagination,
+  serializeColumnValue,
   validateFindUniqueWhere,
 } from "./sql-helpers.js";
 import type {
+  AggregateField,
+  AggregateQuery,
   DialectSpec,
+  IncludeClause,
   NextPlaceholder,
   QueryBuilderInput,
   QueryBuilderReturningInput,
   QueryBuilderSelectInput,
   ReturningQuery,
 } from "./types.js";
-import { WhereBuilder } from "./where-builder.js";
+import { WhereBuilder, withScope } from "./where-builder.js";
+
+const AGGREGATE_OPERATIONS = [
+  "_count",
+  "_sum",
+  "_avg",
+  "_min",
+  "_max",
+] as const;
+
+const AGGREGATE_FUNCTIONS = {
+  _count: "COUNT",
+  _sum: "SUM",
+  _avg: "AVG",
+  _min: "MIN",
+  _max: "MAX",
+} as const;
+
+// Base rows are limited in a subquery under the table's own name, so joins never multiply them.
+const wrapForJoins = (baseQuery: string, alias: string, joins: string[]) => {
+  return `(${baseQuery}) AS ${alias} ${joins.join(" ")}`;
+};
 
 export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
   public readonly spec: DialectSpec;
   public readonly table: T;
   public readonly relations: R;
   public readonly tableRelationsMap: Map<Table, TableRelations>;
+  public readonly omitMap: Map<Table, ReadonlySet<string>>;
+  private readonly tableName: string;
+  private readonly defaultColumnsCache = new Map<string, string>();
 
   public constructor(input: QueryBuilderInput<T, R>) {
     this.spec = input.spec;
     this.table = input.table;
     this.relations = input.relations;
     this.tableRelationsMap = input.tableRelationsMap ?? new Map();
+    this.omitMap = input.omitMap ?? new Map();
+    this.tableName = quoteIdentifier(input.table.sqlName);
   }
 
-  public buildFindMany(options?: FindManyOptions<T, R>): ReturningQuery {
-    const placeholders = new PlaceholderGenerator(this.spec);
-    const nextPlaceholder = placeholders.asFn();
-    const parts = this.buildSelectIncludeWhere(nextPlaceholder, {
+  public buildFindMany(
+    options?: FindManyOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
+    const nextPlaceholder = this.placeholders();
+    const parts = this.buildSelectIncludeWhere(nextPlaceholder, scope, {
       where: options?.where,
       select: options?.select,
       include: options?.include,
+      allowJoins: true,
     });
     const paginationPlan = resolveFindManyPagination({
       table: this.table,
@@ -71,9 +112,15 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
       }
     }
 
+    const orderByInput = paginationPlan.orderBy as FindManyOptions<
+      T,
+      R
+    >["orderBy"];
+    // Qualified so Postgres sorts by the column, not the ::text output alias of a date.
     const orderBy = selectClauseBuilder.buildOrderBy(
       this.table,
-      paginationPlan.orderBy as FindManyOptions<T, R>["orderBy"],
+      orderByInput,
+      this.tableName,
     );
     const pagination = selectClauseBuilder.buildPagination(
       this.spec,
@@ -89,6 +136,7 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
     const distinctColumns = selectClauseBuilder.buildDistinct(
       this.table,
       options?.distinct,
+      this.tableName,
     );
     const distinctClause = distinctColumns
       ? this.spec.formatDistinct(distinctColumns)
@@ -103,90 +151,264 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
       }
     }
 
-    const statement = selectClauseBuilder.buildStatement({
-      tableName: quoteIdentifier(this.table.sqlName),
-      columns: parts.selectColumns,
+    const base = {
       where: whereSql,
       orderBy,
       pagination: pagination.sql,
       distinctPrefix: distinctClause?.selectPrefix || undefined,
       groupBy: distinctClause?.groupBy || undefined,
-    });
+    };
 
+    if (!parts.include.joins.length) {
+      return {
+        statement: selectClauseBuilder.buildStatement({
+          ...base,
+          tableName: this.tableName,
+          columns: parts.selectColumns,
+        }),
+        params,
+        includeDescriptors: parts.include.descriptors,
+      };
+    }
+
+    const baseQuery = selectClauseBuilder.buildStatement({
+      ...base,
+      tableName: this.tableName,
+      columns: "*",
+    });
     return {
-      statement,
+      statement: selectClauseBuilder.buildStatement({
+        tableName: wrapForJoins(baseQuery, this.tableName, parts.include.joins),
+        columns: parts.selectColumns,
+        where: "",
+        orderBy,
+        pagination: "",
+      }),
       params,
       includeDescriptors: parts.include.descriptors,
     };
   }
 
-  public buildFindFirst(options?: FindFirstOptions<T, R>): ReturningQuery {
-    return this.buildFindMany({
-      ...options,
-      take: 1,
-    } as FindManyOptions<T, R>);
+  public buildFindFirst(
+    options?: FindFirstOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
+    return this.buildFindMany(
+      { ...options, take: 1 } as FindManyOptions<T, R>,
+      scope,
+    );
   }
 
-  public buildFindUnique(options: FindUniqueOptions<T, R>): ReturningQuery {
+  public buildFindUnique(
+    options: FindUniqueOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
     validateFindUniqueWhere(this.table, options.where);
 
-    const placeholders = new PlaceholderGenerator(this.spec);
-    const nextPlaceholder = placeholders.asFn();
-    const parts = this.buildSelectIncludeWhere(nextPlaceholder, {
-      where: options.where,
+    const nextPlaceholder = this.placeholders();
+    const parts = this.buildSelectIncludeWhere(nextPlaceholder, scope, {
+      where: options.where as TableWhere<T, R>,
       select: options.select,
       include: options.include,
+      allowJoins: true,
     });
-    const statement = selectClauseBuilder.buildStatement({
-      tableName: quoteIdentifier(this.table.sqlName),
-      columns: parts.selectColumns,
-      where: parts.where.sql,
-      orderBy: "",
-      pagination: "LIMIT 1",
-    });
+    const params = [...parts.include.params, ...parts.where.params];
+    let tableName = this.tableName;
+    let where = parts.where.sql;
+    let pagination = "LIMIT 1";
+
+    if (parts.include.joins.length) {
+      const baseQuery = selectClauseBuilder.buildStatement({
+        tableName,
+        columns: "*",
+        where,
+        orderBy: "",
+        pagination,
+      });
+
+      tableName = wrapForJoins(baseQuery, this.tableName, parts.include.joins);
+      where = "";
+      pagination = "";
+    }
 
     return {
-      statement,
-      params: [...parts.include.params, ...parts.where.params],
+      statement: selectClauseBuilder.buildStatement({
+        tableName,
+        columns: parts.selectColumns,
+        where,
+        orderBy: "",
+        pagination,
+      }),
+      params,
       includeDescriptors: parts.include.descriptors,
     };
   }
 
-  public buildCreate(options: CreateOptions<T, R>): ReturningQuery {
-    const placeholders = new PlaceholderGenerator(this.spec);
-    const nextPlaceholder = placeholders.asFn();
-    const provided = new Map<string, unknown>(Object.entries(options.data));
-    const sqlNames: string[] = [];
-    const valuePlaceholders: string[] = [];
-    const params: unknown[] = [];
+  public buildCount(
+    options?: CountOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
+    const where = this.buildWhere(this.placeholders(), options?.where, scope);
+    const statement = selectClauseBuilder.buildStatement({
+      tableName: this.tableName,
+      columns: `COUNT(*) AS ${quoteIdentifier("count")}`,
+      where: where.sql,
+      orderBy: "",
+      pagination: "",
+    });
 
-    for (const [jsKey, column] of Object.entries(this.table.columns)) {
-      sqlNames.push(quoteIdentifier(column.sqlName));
-      valuePlaceholders.push(
-        bindCreateValue(column, provided.get(jsKey), nextPlaceholder, params),
+    return { statement, params: where.params, includeDescriptors: [] };
+  }
+
+  public buildAggregate(
+    options: AggregateOptions<T, R>,
+    scope?: QueryScope,
+  ): AggregateQuery {
+    return this.buildGroupBy({ ...options, by: [] }, scope);
+  }
+
+  public buildGroupBy(
+    options: GroupByOptions<T, R>,
+    scope?: QueryScope,
+  ): AggregateQuery {
+    const nextPlaceholder = this.placeholders();
+    const by = [...options.by];
+    const fields = this.aggregateFields(options);
+    const groupColumns = by.map((key) => this.columnSqlName(key, "by"));
+    const columns = [
+      ...by.map((key) => {
+        const column = this.requireColumn(key, "by");
+        const columnSql = quoteIdentifier(column.sqlName);
+
+        return `${this.spec.readColumn(columnSql, column)} AS ${quoteIdentifier(key)}`;
+      }),
+      ...fields.map((field) => this.aggregateColumn(field)),
+    ];
+
+    if (!columns.length) {
+      throw new Error(
+        `aggregate needs at least one of ${AGGREGATE_OPERATIONS.join(", ")} on table ${this.table.sqlName}`,
       );
     }
 
-    const columns = selectClauseBuilder.buildColumns(
+    const where = this.buildWhere(nextPlaceholder, options.where, scope);
+
+    this.assertGroupByOrder(by, options.orderBy);
+
+    const orderBy = selectClauseBuilder.buildOrderBy(
       this.table,
-      options.select,
+      options.orderBy,
     );
-    const include = this.buildInclude(nextPlaceholder, options.include);
-    const returning = selectClauseBuilder.buildList(columns, include);
-    const statement = `INSERT INTO ${quoteIdentifier(this.table.sqlName)} (${sqlNames.join(", ")}) VALUES (${valuePlaceholders.join(", ")}) RETURNING ${returning}`;
+    const pagination = selectClauseBuilder.buildPagination(
+      this.spec,
+      nextPlaceholder,
+      options.take,
+      options.skip,
+    );
+    const statement = selectClauseBuilder.buildStatement({
+      tableName: this.tableName,
+      columns: columns.join(", "),
+      where: where.sql,
+      groupBy: groupColumns.join(", ") || undefined,
+      orderBy,
+      pagination: pagination.sql,
+    });
 
     return {
       statement,
-      params: [...params, ...include.params],
-      includeDescriptors: include.descriptors,
+      params: [...where.params, ...pagination.params],
+      includeDescriptors: [],
+      fields,
+      by,
     };
   }
 
-  public buildUpdate(options: UpdateOptions<T, R>): ReturningQuery {
+  public buildCreate(
+    options: CreateOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
+    const nextPlaceholder = this.placeholders();
+    const insert = this.buildInsertValues(nextPlaceholder, options.data);
+    const returning = this.buildReturning(nextPlaceholder, scope, options);
+    const statement = `INSERT INTO ${this.tableName} (${insert.columns}) VALUES (${insert.values}) RETURNING ${returning.sql}`;
+
+    return {
+      statement,
+      params: [...insert.params, ...returning.include.params],
+      includeDescriptors: returning.include.descriptors,
+    };
+  }
+
+  public buildUpsert(
+    options: UpsertOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
+    const conflictKeys = validateFindUniqueWhere(this.table, options.where);
+
+    const create: Record<string, unknown> = options.create;
+    const uniqueWhere: Record<string, unknown> = options.where;
+
+    // ON CONFLICT only matches the where row when create inserts the same key.
+    for (const key of conflictKeys) {
+      const column = this.requireColumn(key, "where");
+      const created = serializeColumnValue(column, create[key]);
+
+      if (created !== serializeColumnValue(column, uniqueWhere[key])) {
+        throw new Error(
+          `upsert create.${key} must equal where.${key} on table ${this.table.sqlName}`,
+        );
+      }
+    }
+
+    const nextPlaceholder = this.placeholders();
+    const insert = this.buildInsertValues(nextPlaceholder, options.create);
+    const set = buildSetClauses({
+      nextPlaceholder,
+      table: this.table,
+      data: options.update,
+    });
+    const conflictColumns = conflictKeys.map((key) => {
+      return this.columnSqlName(key, "where");
+    });
+
+    if (!set.setClauses.length) {
+      const [firstColumn] = conflictColumns;
+
+      set.setClauses.push(`${firstColumn} = EXCLUDED.${firstColumn}`);
+    }
+
+    const where = this.buildWhere(
+      nextPlaceholder,
+      options.where as TableWhere<T, R>,
+      scope,
+      this.tableName,
+    );
+    const returning = this.buildReturning(nextPlaceholder, scope, options);
+    let statement = `INSERT INTO ${this.tableName} (${insert.columns}) VALUES (${insert.values}) ON CONFLICT (${conflictColumns.join(", ")}) DO UPDATE SET ${set.setClauses.join(", ")}`;
+
+    if (where.sql) {
+      statement = `${statement} WHERE ${where.sql}`;
+    }
+
+    return {
+      statement: `${statement} RETURNING ${returning.sql}`,
+      params: [
+        ...insert.params,
+        ...set.params,
+        ...where.params,
+        ...returning.include.params,
+      ],
+      includeDescriptors: returning.include.descriptors,
+    };
+  }
+
+  public buildUpdate(
+    options: UpdateOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
     validateFindUniqueWhere(this.table, options.where);
 
-    const placeholders = new PlaceholderGenerator(this.spec);
-    const nextPlaceholder = placeholders.asFn();
+    const nextPlaceholder = this.placeholders();
     const set = buildSetClauses({
       nextPlaceholder,
       table: this.table,
@@ -197,13 +419,13 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
       throw new Error("update requires at least one field in data");
     }
 
-    const parts = this.buildWhereIncludeReturning(nextPlaceholder, {
-      where: options.where,
+    const parts = this.buildWhereIncludeReturning(nextPlaceholder, scope, {
+      where: options.where as TableWhere<T, R>,
       select: options.select,
       include: options.include,
     });
 
-    let statement = `UPDATE ${quoteIdentifier(this.table.sqlName)} SET ${set.setClauses.join(", ")}`;
+    let statement = `UPDATE ${this.tableName} SET ${set.setClauses.join(", ")}`;
 
     if (parts.where.sql) {
       statement = `${statement} WHERE ${parts.where.sql}`;
@@ -219,18 +441,20 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
     };
   }
 
-  public buildDelete(options: DeleteOptions<T, R>): ReturningQuery {
+  public buildDelete(
+    options: DeleteOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
     validateFindUniqueWhere(this.table, options.where);
 
-    const placeholders = new PlaceholderGenerator(this.spec);
-    const nextPlaceholder = placeholders.asFn();
-    const parts = this.buildWhereIncludeReturning(nextPlaceholder, {
-      where: options.where,
+    const nextPlaceholder = this.placeholders();
+    const parts = this.buildWhereIncludeReturning(nextPlaceholder, scope, {
+      where: options.where as TableWhere<T, R>,
       select: options.select,
       include: options.include,
     });
 
-    let statement = `DELETE FROM ${quoteIdentifier(this.table.sqlName)}`;
+    let statement = `DELETE FROM ${this.tableName}`;
 
     if (parts.where.sql) {
       statement = `${statement} WHERE ${parts.where.sql}`;
@@ -246,8 +470,7 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
   }
 
   public buildCreateMany(options: CreateManyOptions<T>): ReturningQuery {
-    const placeholders = new PlaceholderGenerator(this.spec);
-    const nextPlaceholder = placeholders.asFn();
+    const nextPlaceholder = this.placeholders();
     const columnEntries = Object.entries(this.table.columns);
     const sqlNames = columnEntries.map(([, col]) => {
       return quoteIdentifier(col.sqlName);
@@ -268,15 +491,16 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
       rowPlaceholders.push(`(${placeholdersForRow.join(", ")})`);
     }
 
-    const returning = selectClauseBuilder.buildColumns(this.table, undefined);
-    const statement = `INSERT INTO ${quoteIdentifier(this.table.sqlName)} (${sqlNames.join(", ")}) VALUES ${rowPlaceholders.join(", ")} RETURNING ${returning}`;
+    const statement = `INSERT INTO ${this.tableName} (${sqlNames.join(", ")}) VALUES ${rowPlaceholders.join(", ")} RETURNING ${this.defaultColumns()}`;
 
     return { statement, params, includeDescriptors: [] };
   }
 
-  public buildUpdateMany(options: UpdateManyOptions<T, R>): ReturningQuery {
-    const placeholders = new PlaceholderGenerator(this.spec);
-    const nextPlaceholder = placeholders.asFn();
+  public buildUpdateMany(
+    options: UpdateManyOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
+    const nextPlaceholder = this.placeholders();
     const set = buildSetClauses({
       nextPlaceholder,
       table: this.table,
@@ -287,15 +511,9 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
       throw new Error("updateMany requires at least one field in data");
     }
 
-    const where = WhereBuilder.from({
-      nextPlaceholder,
-      table: this.table,
-      where: options.where,
-      relations: this.relations,
-      parentAlias: quoteIdentifier(this.table.sqlName),
-    });
+    const where = this.buildWhere(nextPlaceholder, options.where, scope);
 
-    let statement = `UPDATE ${quoteIdentifier(this.table.sqlName)} SET ${set.setClauses.join(", ")}`;
+    let statement = `UPDATE ${this.tableName} SET ${set.setClauses.join(", ")}`;
 
     if (where.sql) {
       statement = `${statement} WHERE ${where.sql}`;
@@ -303,31 +521,24 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
 
     set.params.push(...where.params);
 
-    const returning = selectClauseBuilder.buildColumns(this.table, undefined);
-    statement = `${statement} RETURNING ${returning}`;
+    statement = `${statement} RETURNING ${this.defaultColumns()}`;
 
     return { statement, params: set.params, includeDescriptors: [] };
   }
 
-  public buildDeleteMany(options: DeleteManyOptions<T, R>): ReturningQuery {
-    const placeholders = new PlaceholderGenerator(this.spec);
-    const nextPlaceholder = placeholders.asFn();
-    const where = WhereBuilder.from({
-      nextPlaceholder,
-      table: this.table,
-      where: options.where,
-      relations: this.relations,
-      parentAlias: quoteIdentifier(this.table.sqlName),
-    });
+  public buildDeleteMany(
+    options: DeleteManyOptions<T, R>,
+    scope?: QueryScope,
+  ): ReturningQuery {
+    const where = this.buildWhere(this.placeholders(), options.where, scope);
 
-    let statement = `DELETE FROM ${quoteIdentifier(this.table.sqlName)}`;
+    let statement = `DELETE FROM ${this.tableName}`;
 
     if (where.sql) {
       statement = `${statement} WHERE ${where.sql}`;
     }
 
-    const returning = selectClauseBuilder.buildColumns(this.table, undefined);
-    statement = `${statement} RETURNING ${returning}`;
+    statement = `${statement} RETURNING ${this.defaultColumns()}`;
 
     return {
       statement,
@@ -336,34 +547,211 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
     };
   }
 
+  private placeholders() {
+    return new PlaceholderGenerator(this.spec).asFn();
+  }
+
+  private defaultColumns() {
+    return this.columnsFor(undefined);
+  }
+
+  // Every query without select reads the same column list, so it is built once per qualifier.
+  private columnsFor(select: TableSelect<T> | undefined, qualifier?: string) {
+    const input = {
+      table: this.table,
+      select,
+      omitted: this.omitMap.get(this.table),
+      qualifier,
+      spec: this.spec,
+    };
+
+    if (select) {
+      if (Object.keys(select).length > 0) {
+        return selectClauseBuilder.buildColumns(input);
+      }
+    }
+
+    const cacheKey = qualifier ?? "";
+    const cached = this.defaultColumnsCache.get(cacheKey);
+
+    if (cached !== undefined) return cached;
+
+    const columns = selectClauseBuilder.buildColumns(input);
+
+    this.defaultColumnsCache.set(cacheKey, columns);
+
+    return columns;
+  }
+
+  private requireColumn(key: string, label: string) {
+    const column = this.table.columns[key];
+
+    if (!column) {
+      throw new Error(
+        `Unknown ${label} key "${key}" on table ${this.table.sqlName}`,
+      );
+    }
+
+    return column;
+  }
+
+  private columnSqlName(key: string, label: string) {
+    return quoteIdentifier(this.requireColumn(key, label).sqlName);
+  }
+
+  private aggregateFields(options: AggregateOptions<T, R>) {
+    const fields: AggregateField[] = [];
+
+    for (const operation of AGGREGATE_OPERATIONS) {
+      const selection = options[operation];
+
+      if (!selection) continue;
+
+      if (selection === true) {
+        fields.push({ operation, key: "*", alias: operation });
+        continue;
+      }
+
+      for (const [key, selected] of Object.entries(selection)) {
+        if (!selected) continue;
+
+        if (key === "_all") {
+          fields.push({ operation, key, alias: `${operation}___all` });
+          continue;
+        }
+
+        fields.push({
+          operation,
+          key,
+          alias: `${operation}__${key}`,
+          column: this.requireColumn(key, operation),
+        });
+      }
+    }
+
+    return fields;
+  }
+
+  private aggregateColumn(field: AggregateField) {
+    const sqlFunction = AGGREGATE_FUNCTIONS[field.operation];
+    const alias = quoteIdentifier(field.alias);
+
+    if (!field.column) {
+      return `${sqlFunction}(*) AS ${alias}`;
+    }
+
+    const aggregate = `${sqlFunction}(${quoteIdentifier(field.column.sqlName)})`;
+
+    if (COLUMN_VALUE_AGGREGATES.has(field.operation)) {
+      return `${this.spec.readColumn(aggregate, field.column)} AS ${alias}`;
+    }
+
+    return `${aggregate} AS ${alias}`;
+  }
+
+  private assertGroupByOrder(by: string[], orderBy?: Record<string, unknown>) {
+    for (const key of Object.keys(orderBy ?? {})) {
+      if (by.includes(key)) continue;
+
+      throw new Error(
+        `groupBy orderBy key "${key}" must be one of the by columns on table ${this.table.sqlName}`,
+      );
+    }
+  }
+
+  private buildInsertValues(
+    nextPlaceholder: NextPlaceholder,
+    data: Record<string, unknown>,
+  ) {
+    const provided = new Map<string, unknown>(Object.entries(data));
+    const sqlNames: string[] = [];
+    const values: string[] = [];
+    const params: unknown[] = [];
+
+    for (const [jsKey, column] of Object.entries(this.table.columns)) {
+      sqlNames.push(quoteIdentifier(column.sqlName));
+      values.push(
+        bindCreateValue(column, provided.get(jsKey), nextPlaceholder, params),
+      );
+    }
+
+    return { columns: sqlNames.join(", "), values: values.join(", "), params };
+  }
+
+  private buildReturning(
+    nextPlaceholder: NextPlaceholder,
+    scope: QueryScope | undefined,
+    options: Omit<QueryBuilderReturningInput<T, R>, "where">,
+  ) {
+    const columns = this.columnsFor(options.select);
+    const include = this.buildInclude(
+      nextPlaceholder,
+      scope,
+      options.include,
+      false,
+    );
+
+    return { sql: selectClauseBuilder.buildList(columns, include), include };
+  }
+
+  private buildWhere(
+    nextPlaceholder: NextPlaceholder,
+    where: TableWhere<T, R> | undefined,
+    scope: QueryScope | undefined,
+    columnQualifier?: string,
+  ) {
+    return WhereBuilder.from({
+      spec: this.spec,
+      nextPlaceholder,
+      table: this.table,
+      where: withScope(this.table, where, scope) as TableWhere<T, R>,
+      relations: this.relations,
+      tableRelationsMap: this.tableRelationsMap,
+      scope,
+      parentAlias: this.tableName,
+      columnQualifier,
+    });
+  }
+
   private buildInclude(
     nextPlaceholder: NextPlaceholder,
-    include?: TableInclude<R>,
-  ) {
+    scope: QueryScope | undefined,
+    include: TableInclude<R> | undefined,
+    allowJoins: boolean,
+  ): IncludeClause {
     return includeBuilder.build({
       spec: this.spec,
       nextPlaceholder,
       table: this.table,
-      parentAlias: quoteIdentifier(this.table.sqlName),
+      parentAlias: this.tableName,
       relations: this.relations,
       tableRelationsMap: this.tableRelationsMap,
+      omitMap: this.omitMap,
+      scope,
       include,
+      allowJoins,
     });
   }
 
   private buildSelectIncludeWhere(
     nextPlaceholder: NextPlaceholder,
+    scope: QueryScope | undefined,
     input: QueryBuilderSelectInput<T, R>,
   ) {
-    const include = this.buildInclude(nextPlaceholder, input.include);
-    const where = WhereBuilder.from({
+    const include = this.buildInclude(
       nextPlaceholder,
-      table: this.table,
-      where: input.where,
-      relations: this.relations,
-      parentAlias: quoteIdentifier(this.table.sqlName),
-    });
-    const columns = selectClauseBuilder.buildColumns(this.table, input.select);
+      scope,
+      input.include,
+      input.allowJoins,
+    );
+    const where = this.buildWhere(nextPlaceholder, input.where, scope);
+    let qualifier: string | undefined;
+
+    if (include.joins.length) {
+      qualifier = this.tableName;
+    }
+
+    const columns = this.columnsFor(input.select, qualifier);
     const selectColumns = selectClauseBuilder.buildList(columns, include);
 
     return { include, where, selectColumns };
@@ -371,17 +759,17 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
 
   private buildWhereIncludeReturning(
     nextPlaceholder: NextPlaceholder,
+    scope: QueryScope | undefined,
     input: QueryBuilderReturningInput<T, R>,
   ) {
-    const where = WhereBuilder.from({
+    const where = this.buildWhere(nextPlaceholder, input.where, scope);
+    const columns = this.columnsFor(input.select);
+    const include = this.buildInclude(
       nextPlaceholder,
-      table: this.table,
-      where: input.where,
-      relations: this.relations,
-      parentAlias: quoteIdentifier(this.table.sqlName),
-    });
-    const columns = selectClauseBuilder.buildColumns(this.table, input.select);
-    const include = this.buildInclude(nextPlaceholder, input.include);
+      scope,
+      input.include,
+      false,
+    );
     const returning = selectClauseBuilder.buildList(columns, include);
 
     return { where, include, returning };

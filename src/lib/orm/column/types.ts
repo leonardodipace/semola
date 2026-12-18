@@ -7,10 +7,21 @@ export type BaseColumn<
 > = {
   sqlName: string;
   _meta: ColumnTypeState<TNullable, TPrimaryKey, TUnique, THasDefault, TValue>;
-  sqlType?: "uuid";
+  sqlType?: ColumnSqlType;
+  precision?: number;
   references?: {
     tableColumn?: () => { sqlName: string };
   };
+};
+
+export type ColumnSqlType = "uuid" | "integer" | "bigint";
+
+export type DateColumnOptions = {
+  precision?: number;
+};
+
+export type EnumColumnOptions = {
+  pgType?: string;
 };
 
 type ColumnTypeState<
@@ -25,6 +36,7 @@ type ColumnTypeState<
   isUnique: TUnique;
   hasDefault: THasDefault;
   default?: () => TValue;
+  onUpdate?: () => TValue;
   dbDefault?: string;
 };
 
@@ -36,6 +48,20 @@ export type ColumnRuntimeValueMap = {
   enum: string;
   json: unknown;
   jsonb: unknown;
+  array: unknown[];
+};
+
+export type ArrayElementType = Exclude<
+  keyof ColumnRuntimeValueMap,
+  "json" | "jsonb" | "array"
+>;
+
+export type ArrayElement = {
+  type: ArrayElementType;
+  sqlType?: ColumnSqlType;
+  precision?: number;
+  enumValues?: readonly string[];
+  pgType?: string;
 };
 
 export type StringColumn<
@@ -83,6 +109,7 @@ export type EnumColumn<
 > = BaseColumn<TNullable, TPrimaryKey, TUnique, THasDefault, TValue> & {
   type: "enum";
   enumValues?: readonly TValue[];
+  pgType?: string;
 };
 
 export type JsonColumn<
@@ -105,6 +132,18 @@ export type JsonbColumn<
   type: "jsonb";
 };
 
+export type ArrayColumn<
+  TValue extends unknown[] = unknown[],
+  TNullable extends boolean = boolean,
+  TPrimaryKey extends boolean = boolean,
+  TUnique extends boolean = boolean,
+  THasDefault extends boolean = boolean,
+> = BaseColumn<TNullable, TPrimaryKey, TUnique, THasDefault, TValue> & {
+  type: "array";
+  // Set by array(); optional so builder states stay assignable to Column.
+  element?: ArrayElement;
+};
+
 export type Column =
   | StringColumn
   | NumberColumn
@@ -112,11 +151,12 @@ export type Column =
   | DateColumn
   | EnumColumn
   | JsonColumn
-  | JsonbColumn;
+  | JsonbColumn
+  | ArrayColumn;
 
 export type ColumnType = Column["type"];
 
-type ColumnBuilderState<
+export type ColumnBuilderState<
   TType extends ColumnType,
   TNullable extends boolean,
   TPrimaryKey extends boolean,
@@ -127,8 +167,11 @@ type ColumnBuilderState<
   sqlName: string;
   type: TType;
   _meta: ColumnTypeState<TNullable, TPrimaryKey, TUnique, THasDefault, TValue>;
-  sqlType?: "uuid";
+  sqlType?: ColumnSqlType;
+  precision?: number;
   enumValues?: readonly TValue[];
+  pgType?: string;
+  element?: ArrayElement;
   references?: {
     tableColumn?: () => { sqlName: string };
   };
@@ -210,6 +253,16 @@ export type ColumnBuilder<
   default: (
     value: () => TValue,
   ) => SetHasDefault<TType, TNullable, TPrimaryKey, TUnique, TValue>;
+  onUpdate: (
+    value: () => TValue,
+  ) => ColumnBuilder<
+    TType,
+    TNullable,
+    TPrimaryKey,
+    TUnique,
+    THasDefault,
+    TValue
+  >;
   dbDefault: {
     (
       value: TValue,
@@ -232,3 +285,8 @@ export type ColumnBuilder<
     tableColumn?: () => { sqlName: string };
   };
 };
+
+export type ArrayElementBuilder<
+  TType extends ArrayElementType,
+  TValue extends ColumnRuntimeValueMap[TType],
+> = ColumnBuilder<TType, boolean, boolean, boolean, boolean, TValue>;
