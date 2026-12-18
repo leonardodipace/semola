@@ -106,17 +106,24 @@ type RelationsForTableByType<
       : Record<never, never>
   : Record<never, never>;
 
-type OmittedKeysForTable<
+type OmitSettingsForTable<
   TTable extends Table,
   TAllTables extends Record<string, Table>,
   TOmit,
 > = TableKeyByType<TTable, TAllTables> extends infer K
   ? [K] extends [never]
-    ? never
+    ? Record<never, never>
     : K extends keyof TOmit
-      ? keyof NonNullable<TOmit[K]>
-      : never
-  : never;
+      ? NonNullable<TOmit[K]>
+      : Record<never, never>
+  : Record<never, never>;
+
+// A required `true` always hides the column; an optional one (a widened config) may not.
+type SurelyOmittedKeys<TSettings> = {
+  [K in keyof TSettings]-?: Record<never, never> extends Pick<TSettings, K>
+    ? never
+    : K;
+}[keyof TSettings];
 
 // Raw relations lookup for a table by its JS name key.
 export type TableRelationsFor<
@@ -243,6 +250,16 @@ type EqualityWhereOperators<T extends Column> = InWhereOperators<T> & {
   not?: ColumnValue<T> | EqualityWhereOperators<T>;
 };
 
+// An object value would read as nested operators, so object-shaped JSON negates via { not: { equals } }.
+type JsonWhereOperators<T extends Column> = InWhereOperators<T> & {
+  equals?: ColumnValue<T>;
+  not?:
+    | (ColumnRuntimeValue<T> extends object
+        ? Exclude<ColumnValue<T>, ColumnRuntimeValue<T>>
+        : ColumnValue<T>)
+    | JsonWhereOperators<T>;
+};
+
 type ArrayWhereOperators<T extends Column> = {
   equals?: ColumnValue<T>;
   not?: ColumnValue<T> | ArrayWhereOperators<T>;
@@ -258,8 +275,8 @@ type ColumnWhereOperatorsMap<T extends Column> = {
   boolean: EqualityWhereOperators<T>;
   date: RangeWhereOperators<T>;
   enum: EqualityWhereOperators<T>;
-  json: EqualityWhereOperators<T>;
-  jsonb: EqualityWhereOperators<T>;
+  json: JsonWhereOperators<T>;
+  jsonb: JsonWhereOperators<T>;
   array: ArrayWhereOperators<T>;
 };
 
@@ -515,9 +532,20 @@ type VisibleTableRow<
   TOmit,
 > = [keyof TOmit] extends [never]
   ? TableRow<T>
-  : [OmittedKeysForTable<T, TAllTables, TOmit>] extends [never]
-    ? TableRow<T>
-    : Omit<TableRow<T>, OmittedKeysForTable<T, TAllTables, TOmit>>;
+  : OmitSettingsForTable<T, TAllTables, TOmit> extends infer TSettings
+    ? [keyof TSettings] extends [never]
+      ? TableRow<T>
+      : Prettify<
+          Omit<TableRow<T>, keyof TSettings> &
+            Partial<
+              Pick<
+                TableRow<T>,
+                Exclude<keyof TSettings, SurelyOmittedKeys<TSettings>> &
+                  keyof TableRow<T>
+              >
+            >
+        >
+    : TableRow<T>;
 
 // After-hook results use a row superset so hooks stay assignable when queries select or include.
 export type TableHookResult<T extends Table> = Prettify<

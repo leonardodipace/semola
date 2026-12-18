@@ -86,6 +86,13 @@ export class ForeignKeyResolver {
 
   public resolveManyToMany(sourceTable: Table, relation: ManyToMany<Table>) {
     const through = relation._through;
+
+    if (relation._from === relation._to) {
+      throw new Error(
+        `Many-to-many on ${through.sqlName} needs different from and to columns`,
+      );
+    }
+
     const fromColumn = this.joinColumn(through, relation._from);
     const toColumn = this.joinColumn(through, relation._to);
     const link: ManyToManyLink = {

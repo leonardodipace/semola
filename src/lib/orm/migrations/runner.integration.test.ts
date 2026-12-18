@@ -1542,8 +1542,10 @@ if (SEMOLA_POSTGRES_URL) {
       const links = defineTable({
         sqlName: "links",
         columns: {
-          a: uuid("a").references(() => project.users.columns.id),
-          b: uuid("b"),
+          a: uuid("a")
+            .notNull()
+            .references(() => project.users.columns.id),
+          b: uuid("b").notNull(),
         },
         primaryKey: (columns) => [columns.a, columns.b],
       });

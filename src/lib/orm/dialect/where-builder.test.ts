@@ -168,6 +168,35 @@ describe("where-builder", () => {
     expect(nullWhere.params).toEqual([]);
   });
 
+  test("negates object-shaped json only through operators", () => {
+    const settings = defineTable({
+      sqlName: "settings",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        prefs: json<{ theme: string }>("prefs").notNull(),
+      },
+    });
+    const where = WhereBuilder.from({
+      spec: SQLITE_SPEC,
+      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+      table: settings,
+      where: { prefs: { not: { equals: { theme: "dark" } } } },
+    });
+
+    expect(where.sql).toBe('NOT ("prefs" = ?)');
+    expect(where.params).toEqual([JSON.stringify({ theme: "dark" })]);
+
+    expect(() =>
+      WhereBuilder.from({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: settings,
+        // @ts-expect-error an object value would read as nested operators
+        where: { prefs: { not: { theme: "dark" } } },
+      }),
+    ).toThrow("Unknown where operator");
+  });
+
   test("builds in and notIn for enum and json columns", () => {
     const payload = { type: "click" };
     const meta = { source: "web" };

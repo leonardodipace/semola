@@ -316,12 +316,12 @@ const snapshotTable = (table: Table, tables: Record<string, Table>) => {
 
 export const snapshotSchema = (tables: Record<string, Table>) => {
   const result: Record<string, TableSnapshot> = {};
-  const unmanaged: string[] = [];
+  const unmanaged: Record<string, TableSnapshot> = {};
 
   for (const table of Object.values(tables)) {
     // Tables owned by another migration tool stay queryable but never get DDL.
     if (table.managed === false) {
-      unmanaged.push(table.sqlName);
+      unmanaged[table.sqlName] = snapshotTable(table, tables);
       continue;
     }
 
@@ -335,9 +335,12 @@ export const snapshotSchema = (tables: Record<string, Table>) => {
 
   const snapshot: SchemaSnapshot = { tables: result };
 
-  if (unmanaged.length) {
-    snapshot.unmanaged = unmanaged.sort();
-  }
+  const unmanagedNames = Object.keys(unmanaged).sort();
+  const unmanagedEnums = [...enumTypesOf(unmanaged).keys()].sort();
+
+  if (unmanagedNames.length) snapshot.unmanaged = unmanagedNames;
+
+  if (unmanagedEnums.length) snapshot.unmanagedEnums = unmanagedEnums;
 
   return snapshot;
 };

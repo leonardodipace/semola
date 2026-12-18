@@ -2,7 +2,7 @@ import type { CheckSnapshot } from "../../checks/types.js";
 import type { SqlClient, SqlExecutor } from "../../client/types.js";
 import { MigrationError } from "../../errors.js";
 import type { IndexSnapshot } from "../../indexes/types.js";
-import { quoteIdentifier } from "../../utils.js";
+import { quoteIdentifier, quoteLiteral } from "../../utils.js";
 import type {
   ColumnSnapshot,
   MigrationDialectSpec,
@@ -12,8 +12,6 @@ import type {
 } from "../types.js";
 import { orderOps } from "./order.js";
 import { dataLossWarnings } from "./warnings.js";
-
-const quoteLiteral = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
 // Native enum types limit values themselves, so they need no CHECK.
 export const enumCheckSql = (column: ColumnSnapshot, nativeEnums: boolean) => {
@@ -379,8 +377,12 @@ export class MigrationDialect {
         return `CREATE TYPE ${quoteIdentifier(op.name)} AS ENUM (${op.values.map(quoteLiteral).join(", ")});`;
       case "addEnumValues":
         return op.values
-          .map((value) => {
-            return `ALTER TYPE ${quoteIdentifier(op.name)} ADD VALUE IF NOT EXISTS ${quoteLiteral(value)};`;
+          .map(({ value, before }) => {
+            const add = `ALTER TYPE ${quoteIdentifier(op.name)} ADD VALUE IF NOT EXISTS ${quoteLiteral(value)}`;
+
+            if (before === undefined) return `${add};`;
+
+            return `${add} BEFORE ${quoteLiteral(before)};`;
           })
           .join("\n");
       case "dropEnum":

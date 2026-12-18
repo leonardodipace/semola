@@ -179,7 +179,7 @@ Use `.dbDefault()` when adding a `NOT NULL` column. `{ as: "sql" }` is for SQL e
 
 ### Composite keys and unmanaged tables
 
-`primaryKey` declares a composite primary key. `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. The key's columns follow the order they are declared in `columns`.
+`primaryKey` declares a composite primary key. Key columns must be `.notNull()`. `findUnique`, `update`, `delete`, and `upsert` then accept a where with every key column. The key's columns follow the order they are declared in `columns`.
 
 ```typescript
 const roleToUser = defineTable({
@@ -540,7 +540,7 @@ On `pg` and `node:sqlite`, Semola issues `BEGIN`, `COMMIT`, and `SAVEPOINT` itse
 
 ## Hooks
 
-Before-hooks may return patched options. After-hooks and read hooks receive context only. Column-specific work belongs on `hooks.tables.<name>`. `upsert`, `count`, `aggregate`, and `groupBy` run no hooks.
+Before-hooks may return patched options. After-hooks and read hooks receive context only. Column-specific work belongs on `hooks.tables.<name>`. `upsert`, `count`, `aggregate`, and `groupBy` run no hooks. After-hook results are the returned rows, so a global omit removes those columns there too, even though bulk after-hooks are typed with full rows.
 
 ```typescript
 const db = createOrm({
@@ -635,7 +635,7 @@ migrations/
     schema.json
 ```
 
-Native enum types (`enumType(..., { pgType })`) get `CREATE TYPE` before the tables that use them, `ALTER TYPE ... ADD VALUE` when values are added, and `DROP TYPE` after the last column using them is gone. Postgres cannot remove a value from an enum type, so removed values stay in the database. A value added by a migration cannot be used in that same migration (for example as a column default); use it from a later migration. Tables defined with `managed: false` never appear in migrations.
+Native enum types (`enumType(..., { pgType })`) get `CREATE TYPE` before the tables that use them, `ALTER TYPE ... ADD VALUE` (in the declared position) when values are added, and `DROP TYPE` after the last column using them is gone. Postgres cannot remove a value from an enum type, so removed values stay in the database, and reordering existing values generates no SQL. A value added by a migration cannot be used in that same migration (for example as a column default); use it from a later migration. Tables defined with `managed: false` never appear in migrations, and migrations never create or drop an enum type they use.
 
 Migrations do not generate foreign-key `ON DELETE` / `ON UPDATE` actions, `CONCURRENTLY`, custom Postgres `USING` expressions, or expression indexes.
 

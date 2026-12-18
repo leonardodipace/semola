@@ -25,9 +25,20 @@ describe("defineTable", () => {
     expect(() =>
       defineTable({
         sqlName: "links",
-        columns: { a: uuid("a").primaryKey(), b: uuid("b") },
+        columns: {
+          a: uuid("a").primaryKey().notNull(),
+          b: uuid("b").notNull(),
+        },
         primaryKey: (columns) => [columns.a, columns.b],
       }),
     ).toThrow("Table links sets primaryKey and column a.primaryKey(); use one");
+    expect(() =>
+      defineTable({
+        sqlName: "links",
+        columns: { a: uuid("a").notNull(), b: uuid("b") },
+        // @ts-expect-error key columns must be .notNull()
+        primaryKey: (columns) => [columns.a, columns.b],
+      }),
+    ).toThrow("Table links primaryKey column b needs .notNull()");
   });
 });

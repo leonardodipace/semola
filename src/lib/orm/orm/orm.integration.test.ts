@@ -20,6 +20,7 @@ import {
 } from "../integration-helpers.js";
 import { defineTable } from "../table/index.js";
 import { createOrm, many, manyToMany, one } from "./index.js";
+import type { OmitConfig } from "./types.js";
 
 const usersTable = defineTable({
   sqlName: "users",
@@ -462,6 +463,45 @@ describe("sqlite orm integration", () => {
       "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL)",
     );
   };
+
+  test("groupBy keeps a column named like an aggregate apart from the aggregate", async () => {
+    const aggregateLike = "_count__id";
+    const scores = defineTable({
+      sqlName: "scores",
+      columns: {
+        id: string("id").primaryKey().notNull(),
+        // biome-ignore lint/style/useNamingConvention: the name mimics an aggregate alias on purpose
+        _count__id: integer("count_id").notNull(),
+      },
+    });
+    const orm = createOrm({
+      client: new Bun.SQL(":memory:"),
+      tables: { scores },
+    });
+
+    await orm.$raw.unsafe(
+      "CREATE TABLE scores (id TEXT PRIMARY KEY, count_id INTEGER NOT NULL)",
+    );
+    await orm.scores.createMany({
+      data: [
+        { id: "a", [aggregateLike]: 7 },
+        { id: "b", [aggregateLike]: 7 },
+      ],
+    });
+
+    const groups = await orm.scores.groupBy({
+      by: [aggregateLike],
+      _count: { id: true },
+    });
+    const [empty] = await mightThrow(orm.scores.aggregate({ _sum: {} }));
+
+    expect(groups).toEqual([{ [aggregateLike]: 7, _count: { id: 2 } }]);
+    expect(empty?.message).toBe(
+      "_sum needs at least one column on table scores",
+    );
+
+    await orm.$raw.close();
+  });
 
   test("$ping() resolves against sqlite", async () => {
     const orm = createOrm({
@@ -1687,7 +1727,11 @@ for (const live of integrationAdapters()) {
         })(),
       );
 
-      process.env.TZ = previous;
+      // Assigning undefined would store the string "undefined".
+      if (previous === undefined) delete process.env.TZ;
+
+      if (previous !== undefined) process.env.TZ = previous;
+
       await orm.$raw.close();
 
       if (error) throw error;
@@ -1838,6 +1882,21 @@ for (const live of integrationAdapters()) {
       if (user) {
         // @ts-expect-error password is omitted globally
         user.password;
+      }
+
+      const omit: OmitConfig<typeof appTables> = { users: { password: true } };
+      const widened = createOrm({
+        client: orm.$raw,
+        tables: appTables,
+        relations: appRelations,
+        omit,
+      });
+      const loose = await widened.users.findUnique({ where: { id: "u1" } });
+
+      expect(loose?.id).toBe("u1");
+
+      if (loose) {
+        expectTypeOf(loose.id).toEqualTypeOf<string | undefined>();
       }
 
       await orm.$raw.close();

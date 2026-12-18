@@ -17,10 +17,16 @@ export type ColumnKeys<TColumns extends Record<string, Column>> = {
   [K in keyof TColumns & string]: K;
 };
 
+// Key columns are NOT NULL in the database, so they must be declared .notNull().
+export type NotNullColumnKey<TColumns extends Record<string, Column>> = {
+  [K in keyof TColumns &
+    string]: TColumns[K]["_meta"]["isNullable"] extends true ? never : K;
+}[keyof TColumns & string];
+
 export type DefineTableConfig<
   TName extends string,
   TColumns extends Record<string, Column>,
-  TPrimaryKey extends readonly (keyof TColumns & string)[],
+  TPrimaryKey extends readonly NotNullColumnKey<TColumns>[],
 > = {
   sqlName: TName;
   columns: TColumns;

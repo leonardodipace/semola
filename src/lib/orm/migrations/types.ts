@@ -47,6 +47,8 @@ export type SchemaSnapshot = {
   tables: Record<string, TableSnapshot>;
   // Tables declared with managed: false; migrations never create, change, or drop them.
   unmanaged?: string[];
+  // Native enum types those tables use; migrations never create or drop them.
+  unmanagedEnums?: string[];
 };
 
 export type MigrationOp =
@@ -87,8 +89,10 @@ export type MigrationOp =
   | { kind: "createCheck"; check: CheckSnapshot }
   | { kind: "dropCheck"; check: CheckSnapshot }
   | { kind: "createEnum"; name: string; values: string[] }
-  | { kind: "addEnumValues"; name: string; values: string[] }
+  | { kind: "addEnumValues"; name: string; values: EnumValueAddition[] }
   | { kind: "dropEnum"; name: string };
+
+export type EnumValueAddition = { value: string; before?: string };
 
 export type RenameQuestion =
   | {

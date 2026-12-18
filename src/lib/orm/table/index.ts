@@ -2,7 +2,12 @@ import type { Check, CheckInput } from "../checks/types.js";
 import type { Column } from "../column/types.js";
 import { OrmError } from "../errors.js";
 import type { Index, IndexInput } from "../indexes/types.js";
-import type { ColumnKeys, DefinedTable, DefineTableConfig } from "./types.js";
+import type {
+  ColumnKeys,
+  DefinedTable,
+  DefineTableConfig,
+  NotNullColumnKey,
+} from "./types.js";
 
 const finalizeIndex = (value: IndexInput) => {
   const index: Index = {
@@ -51,6 +56,14 @@ const assertCompositePrimaryKey = (
     throw new OrmError(`Table ${sqlName} primaryKey needs at least one column`);
   }
 
+  for (const key of primaryKey) {
+    if (columns[key]?._meta.isNullable === false) continue;
+
+    throw new OrmError(
+      `Table ${sqlName} primaryKey column ${key} needs .notNull()`,
+    );
+  }
+
   for (const column of Object.values(columns)) {
     if (column._meta.isPrimaryKey) {
       throw new OrmError(
@@ -63,7 +76,7 @@ const assertCompositePrimaryKey = (
 export const defineTable = <
   const TName extends string,
   const TColumns extends Record<string, Column>,
-  const TPrimaryKey extends readonly (keyof TColumns & string)[] = [],
+  const TPrimaryKey extends readonly NotNullColumnKey<TColumns>[] = [],
 >(
   config: DefineTableConfig<TName, TColumns, TPrimaryKey>,
 ) => {

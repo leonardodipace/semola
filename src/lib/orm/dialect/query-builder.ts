@@ -276,11 +276,11 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
     const fields = this.aggregateFields(options);
     const groupColumns = by.map((key) => this.columnSqlName(key, "by"));
     const columns = [
-      ...by.map((key) => {
+      ...by.map((key, index) => {
         const column = this.requireColumn(key, "by");
         const columnSql = quoteIdentifier(column.sqlName);
 
-        return `${this.spec.readColumn(columnSql, column)} AS ${quoteIdentifier(key)}`;
+        return `${this.spec.readColumn(columnSql, column)} AS "by${index}"`;
       }),
       ...fields.map((field) => this.aggregateColumn(field)),
     ];
@@ -608,24 +608,35 @@ export class DialectQueryBuilder<T extends Table, R extends TableRelations> {
       if (!selection) continue;
 
       if (selection === true) {
-        fields.push({ operation, key: "*", alias: operation });
+        fields.push({ operation, key: "*", alias: `agg${fields.length}` });
         continue;
       }
+
+      const selectedBefore = fields.length;
 
       for (const [key, selected] of Object.entries(selection)) {
         if (!selected) continue;
 
+        // Positional aliases cannot collide with groupBy columns, whatever they are named.
+        const alias = `agg${fields.length}`;
+
         if (key === "_all") {
-          fields.push({ operation, key, alias: `${operation}___all` });
+          fields.push({ operation, key, alias });
           continue;
         }
 
         fields.push({
           operation,
           key,
-          alias: `${operation}__${key}`,
+          alias,
           column: this.requireColumn(key, operation),
         });
+      }
+
+      if (fields.length === selectedBefore) {
+        throw new Error(
+          `${operation} needs at least one column on table ${this.table.sqlName}`,
+        );
       }
     }
 

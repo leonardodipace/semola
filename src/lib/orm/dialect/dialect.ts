@@ -242,12 +242,12 @@ export class SqlDialect<T extends Table, R extends TableRelations> {
   private shapeGroup(row: Row, query: AggregateQuery) {
     const group: Row = {};
 
-    for (const key of query.by) {
+    for (const [index, key] of query.by.entries()) {
       const column = this.builder.table.columns[key];
 
       if (!column) continue;
 
-      group[key] = this.parser.coerceValue(column, row[key]);
+      group[key] = this.parser.coerceValue(column, row[`by${index}`]);
     }
 
     return { ...group, ...this.shapeAggregate(row, query.fields) };

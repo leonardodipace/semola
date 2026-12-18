@@ -5,7 +5,7 @@ import type {
   TableWhere,
 } from "../orm/types.js";
 import type { Table } from "../table/types.js";
-import { quoteIdentifier } from "../utils.js";
+import { quoteIdentifier, quoteLiteral } from "../utils.js";
 import { foreignKeyResolver } from "./foreign-key.js";
 import { selectClauseBuilder } from "./select-clause.js";
 import type {
@@ -355,11 +355,14 @@ export class IncludeBuilder {
         continue;
       }
 
-      pairs.push(`'${jsKey}'`, `${alias}.${quoteIdentifier(column.sqlName)}`);
+      pairs.push(
+        quoteLiteral(jsKey),
+        `${alias}.${quoteIdentifier(column.sqlName)}`,
+      );
     }
 
     for (const entry of nested) {
-      pairs.push(`'${entry.name}'`, entry.sql);
+      pairs.push(quoteLiteral(entry.name), entry.sql);
     }
 
     return `${input.functionName}(${pairs.join(", ")})`;

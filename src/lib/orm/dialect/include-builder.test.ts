@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { string, uuid } from "../column/index.js";
-import { many, one } from "../orm/index.js";
+import { many, manyToMany, one } from "../orm/index.js";
 import { defineTable } from "../table/index.js";
 import { includeBuilder } from "./include-builder.js";
 import { PlaceholderGenerator } from "./placeholder.js";
@@ -129,6 +129,56 @@ describe("include-builder", () => {
         include: { profile: true },
       }),
     ).toThrow("Column firstName on users is not a foreign key");
+  });
+
+  test("quotes JSON keys as SQL string literals", () => {
+    const notes = defineTable({
+      sqlName: "notes",
+      columns: {
+        id: uuid("id").primaryKey().notNull(),
+        "owner's note": string("owner_note"),
+        authorId: uuid("author_id").references(() => usersTable.columns.id),
+      },
+    });
+    const include = includeBuilder.build({
+      spec: SQLITE_SPEC,
+      nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+      table: usersTable,
+      parentAlias: '"users"',
+      relations: { notes: many(() => notes) },
+      tableRelationsMap: new Map(),
+      include: { notes: true },
+    });
+
+    expect(include.sql).toContain("'owner''s note', ");
+  });
+
+  test("throws for a many-to-many that uses one join column for both ends", () => {
+    const follows = defineTable({
+      sqlName: "follows",
+      columns: {
+        followerId: uuid("follower_id").references(() => usersTable.columns.id),
+        followeeId: uuid("followee_id").references(() => usersTable.columns.id),
+      },
+    });
+
+    expect(() =>
+      includeBuilder.build({
+        spec: SQLITE_SPEC,
+        nextPlaceholder: new PlaceholderGenerator(SQLITE_SPEC).asFn(),
+        table: usersTable,
+        parentAlias: '"users"',
+        relations: {
+          following: manyToMany(() => usersTable, {
+            through: () => follows,
+            from: "followerId",
+            to: "followerId",
+          }),
+        },
+        tableRelationsMap: new Map(),
+        include: { following: true },
+      }),
+    ).toThrow("Many-to-many on follows needs different from and to columns");
   });
 
   test("throws for unknown relation names", () => {

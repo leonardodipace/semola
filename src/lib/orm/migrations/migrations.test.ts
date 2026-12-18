@@ -1073,6 +1073,21 @@ describe("orm migrations snapshot/diff/sql", () => {
       tables: {},
     });
     expect(assertSchemaSnapshot(schema, "schema.json")).toEqual(schema);
+
+    const wrapped = {
+      tables: {
+        users: {
+          ...schema.tables.users,
+          columns: {
+            id: { ...schema.tables.users.columns.id, sqlType: ["uuid"] },
+          },
+        },
+      },
+    };
+
+    expect(() => assertSchemaSnapshot(wrapped, "schema.json")).toThrow(
+      "id has unknown sqlType",
+    );
   });
 
   test("assertSchemaSnapshot rejects dangling foreign-key targets", () => {
@@ -2862,6 +2877,28 @@ describe("orm migrations postgres types and unmanaged tables", () => {
     expect(sqlite).toContain("CHECK (\"plan\" IN ('basic', 'pro'))");
   });
 
+  test("adds a native enum value in its declared position", () => {
+    const usersFor = (values: string[]) => {
+      return defineTable({
+        sqlName: "users",
+        columns: {
+          id: uuid("id").primaryKey().notNull(),
+          level: enumType("level", values, { pgType: "level" }),
+        },
+      });
+    };
+    const sql = render(
+      "postgres",
+      snapshotSchema({ users: usersFor(["low", "high"]) }),
+      snapshotSchema({ users: usersFor(["low", "medium", "high", "max"]) }),
+    );
+
+    expect(sql).toContain(
+      `ALTER TYPE "level" ADD VALUE IF NOT EXISTS 'medium' BEFORE 'high';`,
+    );
+    expect(sql).toContain(`ALTER TYPE "level" ADD VALUE IF NOT EXISTS 'max';`);
+  });
+
   test("rejects one enum type declared with different values", () => {
     const users = defineTable({
       sqlName: "users",
@@ -2886,8 +2923,10 @@ describe("orm migrations postgres types and unmanaged tables", () => {
     const roleToUser = defineTable({
       sqlName: "_RoleToUser",
       columns: {
-        roleId: uuid("A").references(() => roles.columns.id),
-        userId: uuid("B"),
+        roleId: uuid("A")
+          .notNull()
+          .references(() => roles.columns.id),
+        userId: uuid("B").notNull(),
       },
       primaryKey: (columns) => [columns.roleId, columns.userId],
     });
@@ -2929,6 +2968,26 @@ describe("orm migrations postgres types and unmanaged tables", () => {
         snapshotSchema({ legacy: managed }),
       ),
     ).not.toContain("CREATE TABLE");
+  });
+
+  test("never creates or drops a native enum type an unmanaged table uses", () => {
+    const plan = () => enumType("plan", ["a", "b"], { pgType: "plan" });
+    const legacy = defineTable({
+      sqlName: "legacy",
+      columns: { id: uuid("id").primaryKey().notNull(), plan: plan() },
+      managed: false,
+    });
+    const accounts = defineTable({
+      sqlName: "accounts",
+      columns: { id: uuid("id").primaryKey().notNull(), plan: plan() },
+    });
+    const before = snapshotSchema({ legacy });
+    const after = snapshotSchema({ legacy, accounts });
+
+    expect(before.unmanagedEnums).toEqual(["plan"]);
+    expect(assertSchemaSnapshot(before, "schema.json")).toEqual(before);
+    expect(render("postgres", before, after)).not.toContain("CREATE TYPE");
+    expect(render("postgres", after, before)).not.toContain("DROP TYPE");
   });
 
   test("converts columns between native enum types through text", () => {

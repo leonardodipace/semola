@@ -19,9 +19,15 @@ const COLUMN_TYPES = new Set([
   "array",
 ]);
 
-const SQL_TYPES = new Set(["uuid", "integer", "bigint"]);
+const SQL_TYPES: ReadonlySet<unknown> = new Set(["uuid", "integer", "bigint"]);
 
-const ELEMENT_TYPES = new Set(["string", "enum", "number", "boolean", "date"]);
+const ELEMENT_TYPES: ReadonlySet<unknown> = new Set([
+  "string",
+  "enum",
+  "number",
+  "boolean",
+  "date",
+]);
 
 const isPlainObject = (value: unknown) => {
   if (typeof value !== "object") return false;
@@ -53,13 +59,33 @@ const requireBoolean = (value: unknown, label: string, detail: string) => {
   throw new MigrationError(`Invalid ${label}: ${detail}`);
 };
 
+const assertNameList = (value: unknown, label: string, key: string) => {
+  const list = value ?? [];
+
+  if (!Array.isArray(list)) {
+    throw new MigrationError(`Invalid ${label}: invalid ${key}`);
+  }
+
+  const names: string[] = [];
+
+  for (const entry of list) {
+    if (typeof entry !== "string") {
+      throw new MigrationError(`Invalid ${label}: invalid ${key}`);
+    }
+
+    names.push(entry);
+  }
+
+  return names;
+};
+
 const assertTypeFacts = (
   value: Record<string, unknown>,
   label: string,
   col: string,
 ) => {
   if (value.sqlType !== undefined) {
-    if (!SQL_TYPES.has(String(value.sqlType))) {
+    if (!SQL_TYPES.has(value.sqlType)) {
       throw new MigrationError(`Invalid ${label}: ${col} has unknown sqlType`);
     }
   }
@@ -132,7 +158,7 @@ const assertColumnSnapshot = (
 
     const element = asRecord(column.element);
 
-    if (!ELEMENT_TYPES.has(String(element.type))) {
+    if (!ELEMENT_TYPES.has(element.type)) {
       throw new MigrationError(`Invalid ${label}: ${col} has invalid element`);
     }
 
@@ -394,15 +420,12 @@ export const assertSchemaSnapshot = (value: unknown, label: string) => {
     tables[tableKey] = assertTableSnapshot(table, label, tableKey);
   }
 
-  const unmanaged = record.unmanaged ?? [];
-
-  if (!Array.isArray(unmanaged)) {
-    throw new MigrationError(`Invalid ${label}: invalid unmanaged tables`);
-  }
-
-  if (unmanaged.some((entry) => typeof entry !== "string")) {
-    throw new MigrationError(`Invalid ${label}: invalid unmanaged tables`);
-  }
+  const unmanaged = assertNameList(record.unmanaged, label, "unmanaged");
+  const unmanagedEnums = assertNameList(
+    record.unmanagedEnums,
+    label,
+    "unmanagedEnums",
+  );
 
   for (const table of Object.values(tables)) {
     for (const column of Object.values(table.columns)) {
@@ -448,9 +471,9 @@ export const assertSchemaSnapshot = (value: unknown, label: string) => {
 
   const schema: SchemaSnapshot = { tables };
 
-  if (unmanaged.length) {
-    schema.unmanaged = unmanaged as string[];
-  }
+  if (unmanaged.length) schema.unmanaged = unmanaged;
+
+  if (unmanagedEnums.length) schema.unmanagedEnums = unmanagedEnums;
 
   return schema;
 };

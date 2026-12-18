@@ -3,3 +3,7 @@ export const quoteIdentifier = (identifier: string) => {
 
   return `"${identifier}"`;
 };
+
+export const quoteLiteral = (value: string) => {
+  return `'${value.replaceAll("'", "''")}'`;
+};

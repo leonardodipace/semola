@@ -5,6 +5,7 @@ import type { MigrationDialect } from "./dialect/index.js";
 import { enumTypesOf, withoutUnmanaged } from "./snapshot.js";
 import type {
   ColumnSnapshot,
+  EnumValueAddition,
   MigrationOp,
   SchemaSnapshot,
   TableSnapshot,
@@ -297,7 +298,11 @@ const diffTable = (
 };
 
 // Postgres cannot drop a value from an enum type, so removed values stay in the database.
-const enumOps = (from: SchemaSnapshot, to: SchemaSnapshot) => {
+const enumOps = (
+  from: SchemaSnapshot,
+  to: SchemaSnapshot,
+  external: Set<string>,
+) => {
   const fromEnums = enumTypesOf(from.tables);
   const toEnums = enumTypesOf(to.tables);
   const ops: MigrationOp[] = [];
@@ -306,11 +311,24 @@ const enumOps = (from: SchemaSnapshot, to: SchemaSnapshot) => {
     const existing = fromEnums.get(name);
 
     if (!existing) {
+      if (external.has(name)) continue;
+
       ops.push({ kind: "createEnum", name, values });
       continue;
     }
 
-    const added = values.filter((value) => !existing.includes(value));
+    const added: EnumValueAddition[] = [];
+
+    for (const [index, value] of values.entries()) {
+      if (existing.includes(value)) continue;
+
+      // Inserting before the next existing value keeps the declared sort order.
+      const before = values
+        .slice(index + 1)
+        .find((next) => existing.includes(next));
+
+      added.push({ value, before });
+    }
 
     if (added.length > 0) {
       ops.push({ kind: "addEnumValues", name, values: added });
@@ -319,6 +337,8 @@ const enumOps = (from: SchemaSnapshot, to: SchemaSnapshot) => {
 
   for (const name of fromEnums.keys()) {
     if (toEnums.has(name)) continue;
+
+    if (external.has(name)) continue;
 
     ops.push({ kind: "dropEnum", name });
   }
@@ -354,5 +374,11 @@ export const diffSchemas = (
 
   if (!dialect.nativeEnums) return normalized;
 
-  return [...enumOps(from, to), ...normalized];
+  // An enum type an unmanaged table uses belongs to that table's owner.
+  const external = new Set([
+    ...(previous.unmanagedEnums ?? []),
+    ...(next.unmanagedEnums ?? []),
+  ]);
+
+  return [...enumOps(from, to, external), ...normalized];
 };
