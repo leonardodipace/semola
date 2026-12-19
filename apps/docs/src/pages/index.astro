@@ -7,9 +7,10 @@ import InstallCommand from "../components/InstallCommand.astro";
 import ModuleGrid from "../components/ModuleGrid.astro";
 import RuntimeMatrix from "../components/RuntimeMatrix.astro";
 import Toolkit from "../components/Toolkit.astro";
-import live from "../data/live.json";
+import { live } from "../lib/live";
 import Base from "../layouts/Base.astro";
-import { formatDate, MODULE_COUNT_TITLE, SITE } from "../lib/site";
+import { formatDate, MODULE_COUNT_TITLE, recorded, SITE } from "../lib/site";
+import bundles from "../data/bundles.json";
 import footprint from "../data/footprint.json";
 
 const releasedOn = formatDate(live.npm.publishedAt);
@@ -127,6 +128,7 @@ const jsonLd = [
         </p>
       </div>
       <div data-reveal><ModuleGrid /></div>
+      <p class="recorded modules-recorded">Sizes are minified and gzipped. {recorded(bundles)}</p>
     </div>
   </section>
 
@@ -158,6 +160,10 @@ const jsonLd = [
 </Base>
 
 <style>
+  .modules-recorded {
+    margin-top: var(--space-6);
+  }
+
   .hero {
     position: relative;
     padding-block: clamp(var(--space-12), 8vw, 7.5rem) var(--space-8);

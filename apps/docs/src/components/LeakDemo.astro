@@ -2,6 +2,7 @@
 import artifacts from "../data/artifacts.json";
 import { highlight } from "../lib/highlight";
 import { sample } from "../lib/samples";
+import { formatDate } from "../lib/site";
 import Icon from "./Icon.astro";
 
 const code = sample("hero/leak.ts", "leak", { stripExpectError: true });
@@ -32,7 +33,7 @@ const [, ...why] = artifacts.leak.message;
         <div class="ts-error-head">
           <span class="ts-error-dot" aria-hidden="true"></span>
           <span>ts({artifacts.leak.code})</span>
-          <span class="ts-error-version">tsc {artifacts.typescript}</span>
+          <span class="ts-error-version">tsc {artifacts.typescript} · semola {artifacts.semola} · {formatDate(artifacts.recordedAt)}</span>
         </div>
         <p class="ts-error-main">{artifacts.leak.message[0]}</p>
         {why.map((text) => <p class="ts-error-why" style={`--depth: ${text.match(/^ */)![0].length / 2}`}>{text.trim()}</p>)}

@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2026-12-16",
-  "version": "0.6.11",
+  "recordedAt": "2026-12-19",
+  "semola": "0.6.11",
   "bun": "1.4.5",
   "method": "Each entry point is bundled alone with Bun.build (import * as m, minify, target bun), then gzipped at level 9. Importing the whole namespace is the worst case; named imports tree-shake further.",
   "modules": [

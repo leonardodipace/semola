@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import live from "../data/live.json";
+import { live } from "../lib/live";
 import { entryHtml, groupEntries } from "../lib/changelog";
 import { SITE } from "../lib/site";
 

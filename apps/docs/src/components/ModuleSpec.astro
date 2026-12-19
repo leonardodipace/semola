@@ -1,6 +1,7 @@
 ---
 import { importLine, pageOf } from "../lib/modules";
-import { bundleOf, kb, MODULES } from "../lib/site";
+import bundles from "../data/bundles.json";
+import { bundleOf, formatDate, kb, MODULES } from "../lib/site";
 import Icon from "./Icon.astro";
 import ModuleGlyph from "./ModuleGlyph.astro";
 
@@ -44,7 +45,7 @@ const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.
     </div>
     <div class="chip quiet">
       <dt>Size</dt>
-      <dd class="mono tnum">{size}<span class="unit"> gzip</span></dd>
+      <dd class="mono tnum">{size}<span class="unit"> gzip · semola {bundles.semola} · {formatDate(bundles.recordedAt)}</span></dd>
     </div>
   </dl>
 </aside>

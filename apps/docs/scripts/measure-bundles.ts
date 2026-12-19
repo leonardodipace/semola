@@ -2,6 +2,7 @@
 // target) and records raw and gzip bytes. Output: src/data/bundles.json
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { recorded } from "./lib/recorded.ts";
 import { gzipSync } from "node:zlib";
 
 const pkg = await Bun.file(new URL("../node_modules/semola/package.json", import.meta.url)).json();
@@ -33,8 +34,7 @@ try {
 modules.sort((a, b) => a.gzipBytes - b.gzipBytes);
 
 const out = {
-  measuredAt: new Date().toISOString().slice(0, 10),
-  version: pkg.version,
+  ...recorded(),
   bun: Bun.version,
   method:
     "Each entry point is bundled alone with Bun.build (import * as m, minify, target bun), then gzipped at level 9. Importing the whole namespace is the worst case; named imports tree-shake further.",

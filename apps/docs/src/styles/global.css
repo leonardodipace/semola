@@ -277,6 +277,12 @@ a.eyebrow:focus-visible .go {
   color: var(--text-3);
 }
 
+/* The date and semola version of a recorded fact, under the fact. */
+.recorded {
+  font-size: var(--text-xs);
+  color: var(--text-3);
+}
+
 .mono {
   font-family: var(--font-mono);
   font-feature-settings: "calt" 0, "liga" 0;

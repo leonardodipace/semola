@@ -4,9 +4,9 @@ import Icon from "../components/Icon.astro";
 import InstallCommand from "../components/InstallCommand.astro";
 import bundles from "../data/bundles.json";
 import footprint from "../data/footprint.json";
-import live from "../data/live.json";
+import { live } from "../lib/live";
 import Base from "../layouts/Base.astro";
-import { kb, MODULES, SITE } from "../lib/site";
+import { kb, MODULES, recorded, SITE } from "../lib/site";
 
 const queueSize = bundles.modules.find((module) => module.name === "semola/queue")!.gzipBytes;
 const sizes = [...bundles.modules].sort((a, b) => b.gzipBytes - a.gzipBytes);
@@ -109,7 +109,7 @@ const lean = footprint.stacks.find((stack) => stack.id === "assembled-no-workflo
           </tbody>
         </table>
       </div>
-      <p class="note">Each module bundled alone with every export imported, then minified and gzipped. Named imports tree-shake further.</p>
+      <p class="note">Each module bundled alone with every export imported, then minified and gzipped. Named imports tree-shake further. {recorded(bundles)}</p>
     </section>
 
     <section class="section defer short" id="adopt" aria-labelledby="adopt-title">

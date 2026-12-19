@@ -4,6 +4,7 @@ import transcripts from "../data/transcripts.json";
 import { highlight } from "../lib/highlight";
 import { sample } from "../lib/samples";
 import Icon from "./Icon.astro";
+import { recorded } from "../lib/site";
 import Terminal from "./Terminal.astro";
 
 const route = sample("hero/api.ts", "route");
@@ -65,11 +66,12 @@ const tabs = [
 
     <div class="panel" role="tabpanel" id="hero-panel-openapi" aria-labelledby="hero-tab-openapi" hidden>
       <div class="code bare scroll" set:html={openapiHtml} />
+      <p class="recorded panel-foot">{recorded(artifacts)}</p>
     </div>
 
     <div class="panel" role="tabpanel" id="hero-panel-test" aria-labelledby="hero-tab-test" hidden>
       <div class="code bare" set:html={testHtml} />
-      <Terminal lines={transcripts.heroTest} class="inset" label="bun test output" />
+      <Terminal lines={transcripts.heroTest} class="inset" label="bun test output" recorded={recorded(transcripts)} />
     </div>
   </div>
 </div>
@@ -254,6 +256,10 @@ const tabs = [
   .scroll {
     max-height: 26rem;
     overflow-y: auto;
+  }
+
+  .panel-foot {
+    padding-inline: var(--space-4);
   }
 
   .panel :global(.terminal.inset) {

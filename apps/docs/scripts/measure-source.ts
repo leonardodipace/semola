@@ -1,9 +1,10 @@
 // Counts the TypeScript source behind each module in this repository (tests
 // and fixtures excluded), so the site can say how much code there is to read.
-// npm ships only built files, so this reads src/lib on the checked-out branch:
-// on the daily build that is main, which can be ahead of the pinned release.
+// npm ships only built files, so this reads src/lib in this checkout, which can
+// be ahead of the pinned release.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { recorded } from "./lib/recorded.ts";
 
 const root = join(import.meta.dir, "..");
 const lib = join(root, "..", "..", "src", "lib");
@@ -39,7 +40,7 @@ if (modules.length < 10) throw new Error(`measure-source: expected the semola mo
 
 const total = modules.reduce((sum, module) => sum + module.code, 0);
 const data = {
-  measuredAt: new Date().toISOString().slice(0, 10),
+  ...recorded(),
   method: "Non-blank, non-comment lines in src/lib/<module> for each module the package exports, excluding tests and fixtures.",
   total,
   modules,

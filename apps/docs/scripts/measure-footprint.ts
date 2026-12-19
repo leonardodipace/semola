@@ -4,6 +4,7 @@
 import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { recorded } from "./lib/recorded.ts";
 
 const STACKS = [
   { id: "semola", label: "semola", packages: ["semola"] },
@@ -38,7 +39,8 @@ const install = async (packages: string[]) => {
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "m", private: true }));
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   const run = Bun.spawnSync(
-    [npm, "install", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts", ...packages],
+    // semola is installed at the version the site pins, the one the rest of the site describes.
+    [npm, "install", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts", ...packages.map((name) => (name === "semola" ? `semola@${recorded().semola}` : name))],
     { cwd: dir, stdout: "ignore", stderr: "pipe" },
   );
   if (run.exitCode !== 0) throw new Error(`npm install failed: ${run.stderr.toString()}`);
@@ -66,7 +68,7 @@ for (const stack of STACKS) {
 }
 
 const out = {
-  measuredAt: new Date().toISOString().slice(0, 10),
+  ...recorded(),
   method:
     "npm install --omit=dev --ignore-scripts into an empty folder, then count every entry under node_modules in package-lock.json and sum file sizes on disk. Each package is also installed alone for the breakdown.",
   npm: Bun.spawnSync([process.platform === "win32" ? "npm.cmd" : "npm", "--version"]).stdout.toString().trim(),

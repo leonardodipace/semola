@@ -1,6 +1,7 @@
 {
-  "typescript": "5.9.3",
+  "recordedAt": "2026-12-19",
   "semola": "0.6.11",
+  "typescript": "5.9.3",
   "leak": {
     "code": 2345,
     "line": 22,

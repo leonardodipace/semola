@@ -27,6 +27,10 @@ jobs:
       - name: Run lint
         run: bun run check
 
+      - name: Type-check the website
+        working-directory: apps/docs
+        run: bun install --frozen-lockfile && bun run check
+
   test:
     runs-on: ubuntu-latest
     services:

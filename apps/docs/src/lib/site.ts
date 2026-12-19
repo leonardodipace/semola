@@ -1,5 +1,5 @@
 import bundles from "../data/bundles.json";
-import live from "../data/live.json";
+import { live } from "./live";
 
 export const SITE = {
   name: "Semola",
@@ -95,3 +95,6 @@ export const formatDate = (iso: string) =>
 
 export const MODULE_COUNT_WORD = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"][MODULES.length]!;
 export const MODULE_COUNT_TITLE = MODULE_COUNT_WORD[0]!.toUpperCase() + MODULE_COUNT_WORD.slice(1);
+
+/** Recorded facts carry the day they were recorded and the semola release they were recorded against. */
+export const recorded = (data: { recordedAt: string; semola: string }) => `Recorded ${formatDate(data.recordedAt)} with semola ${data.semola}.`;

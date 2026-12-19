@@ -1,7 +1,7 @@
 ---
 import FilterMenu from "../components/FilterMenu.astro";
 import Icon from "../components/Icon.astro";
-import live from "../data/live.json";
+import { live } from "../lib/live";
 import Base from "../layouts/Base.astro";
 import { ENTRY_TYPES, entryHtml, groupEntries } from "../lib/changelog";
 import { formatDate, SITE } from "../lib/site";

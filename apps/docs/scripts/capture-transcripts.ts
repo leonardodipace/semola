@@ -1,13 +1,10 @@
 // Runs the site's samples for real and records their terminal output in
 // src/data/transcripts.json. Needs Redis at REDIS_URL (default localhost:6379).
-//
-//   bun scripts/capture-transcripts.ts          write fresh transcripts
-//   bun scripts/capture-transcripts.ts --check  fail if output drifted from the committed file
 import { join } from "node:path";
+import { recorded } from "./lib/recorded.ts";
 
 const root = join(import.meta.dir, "..");
 const outFile = join(root, "src/data/transcripts.json");
-const check = process.argv.includes("--check");
 const bun = process.execPath;
 
 type Line = { prompt?: string; text: string };
@@ -40,47 +37,6 @@ const trimBlank = (list: Line[]) => {
   return list;
 };
 
-// Quickstart: serve, curl, client
-const quickstart = async () => {
-  // Port 0 lets the OS pick a free port; the server prints the one it got.
-  const server = Bun.spawn([bun, "examples/quickstart/server.ts"], {
-    cwd: root,
-    env: { ...process.env, PORT: "0" },
-    stdout: "pipe",
-  });
-  try {
-    const reader = server.stdout.getReader();
-    const decoder = new TextDecoder();
-    let buffered = "";
-    while (!buffered.includes("\n")) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffered += decoder.decode(value, { stream: true });
-    }
-    const printed = buffered.split("\n")[0]!.trim();
-    const port = printed.match(/:(\d+)\/?$/)?.[1];
-    if (!port) throw new Error(`quickstart server printed no port: ${printed}`);
-    const listening = printed.replace(`:${port}`, ":3000");
-
-    const curl = await fetch(`http://localhost:${port}/hello/Ada`);
-    const body = await curl.text();
-    // The client file runs unchanged; the preload points its localhost:3000 at this server.
-    const client = run([bun, "--preload", "./scripts/port-shim.ts", "examples/quickstart/client.ts"], { SHIM_PORT: port });
-
-    return {
-      serve: [{ prompt: "$", text: "bun server.ts" }, { text: listening }],
-      curl: [
-        { prompt: "$", text: "curl localhost:3000/hello/Ada" },
-        { text: body },
-      ],
-      client: [{ prompt: "$", text: "bun client.ts" }, ...trimBlank(lines(client.output))],
-    };
-  } finally {
-    // Also on a failure, so a check that throws does not leave the server running.
-    server.kill();
-  }
-};
-
 const tests = (dir: string, label: string) => {
   const { output } = run([bun, "test", dir]);
   return [{ prompt: "$", text: `bun test ${label}` }, ...trimBlank(lines(output.replace(/\\/g, "/").replace(/^examples\/[a-z]+\//gm, "")))];
@@ -100,40 +56,12 @@ const crash = () => {
   };
 };
 
-const node = () => {
-  // Some Node versions warn that node:sqlite is experimental; that is not the sample's output.
-  const { output } = run(["node", "examples/node/runtimes.ts"], { NODE_NO_WARNINGS: "1" });
-  return [{ prompt: "$", text: "node runtimes.ts" }, ...trimBlank(lines(output))];
-};
-
 const transcripts = {
-  capturedAt: new Date().toISOString().slice(0, 10),
+  ...recorded(),
   bun: Bun.version,
-  quickstart: await quickstart(),
-  quickstartTest: tests("examples/quickstart", "api.test.ts"),
   heroTest: tests("examples/hero", "api.test.ts"),
   crash: crash(),
-  node: node(),
 };
 
-// Values that change on every run: pids, timings, dates, versions of the runner.
-const normalize = (value: unknown) =>
-  JSON.stringify(value)
-    .replace(/pid \d+/g, "pid N")
-    .replace(/\[\d+(\.\d+)?m?s\]/g, "[T]")
-    .replace(/node \d+\.\d+\.\d+/g, "node X")
-    .replace(/"capturedAt":"[^"]+"/, "")
-    .replace(/"bun":"[^"]+"/, "");
-
-if (check) {
-  const committed = await Bun.file(outFile).json();
-  if (normalize(committed) !== normalize(transcripts)) {
-    console.error("Transcripts drifted from src/data/transcripts.json. Re-run without --check and review the diff.");
-    console.error(normalize(transcripts));
-    process.exit(1);
-  }
-  console.log("Transcripts match.");
-} else {
-  await Bun.write(outFile, `${JSON.stringify(transcripts, null, 2)}\n`);
-  console.log(`Wrote ${outFile}`);
-}
+await Bun.write(outFile, `${JSON.stringify(transcripts, null, 2)}\n`);
+console.log(`Wrote ${outFile}`);

@@ -1,65 +1,7 @@
 {
-  "capturedAt": "2026-12-14",
+  "recordedAt": "2026-12-19",
+  "semola": "0.6.11",
   "bun": "1.4.5",
-  "quickstart": {
-    "serve": [
-      {
-        "prompt": "$",
-        "text": "bun server.ts"
-      },
-      {
-        "text": "Listening on http://localhost:3000/"
-      }
-    ],
-    "curl": [
-      {
-        "prompt": "$",
-        "text": "curl localhost:3000/hello/Ada"
-      },
-      {
-        "text": "{\"message\":\"Hello, Ada\"}"
-      }
-    ],
-    "client": [
-      {
-        "prompt": "$",
-        "text": "bun client.ts"
-      },
-      {
-        "text": "Hello, Ada"
-      }
-    ]
-  },
-  "quickstartTest": [
-    {
-      "prompt": "$",
-      "text": "bun test api.test.ts"
-    },
-    {
-      "text": "api.test.ts:"
-    },
-    {
-      "text": "(pass) GET /hello/:name greets by name [1.40ms]"
-    },
-    {
-      "text": "(pass) the OpenAPI document lists the route [0.96ms]"
-    },
-    {
-      "text": ""
-    },
-    {
-      "text": " 2 pass"
-    },
-    {
-      "text": " 0 fail"
-    },
-    {
-      "text": " 3 expect() calls"
-    },
-    {
-      "text": "Ran 2 tests across 1 file. [21.00ms]"
-    }
-  ],
   "heroTest": [
     {
       "prompt": "$",
@@ -69,10 +11,10 @@
       "text": "api.test.ts:"
     },
     {
-      "text": "(pass) GET /users/:id answers 404 for an unknown id [2.51ms]"
+      "text": "(pass) GET /users/:id answers 404 for an unknown id [2.45ms]"
     },
     {
-      "text": "(pass) POST /users then GET /users/:id round-trips through the typed client [101.93ms]"
+      "text": "(pass) POST /users then GET /users/:id round-trips through the typed client [96.18ms]"
     },
     {
       "text": ""
@@ -87,7 +29,7 @@
       "text": " 3 expect() calls"
     },
     {
-      "text": "Ran 2 tests across 1 file. [148.00ms]"
+      "text": "Ran 2 tests across 1 file. [156.00ms]"
     }
   ],
   "crash": {
@@ -97,13 +39,13 @@
         "text": "CRASH=1 bun fulfil.ts"
       },
       {
-        "text": "[pid 11604] reserve-stock"
+        "text": "[pid 7096] reserve-stock"
       },
       {
-        "text": "[pid 11604] charge-card"
+        "text": "[pid 7096] charge-card"
       },
       {
-        "text": "[pid 11604] print-label"
+        "text": "[pid 7096] print-label"
       },
       {
         "text": "exit code 1"
@@ -115,47 +57,14 @@
         "text": "bun fulfil.ts"
       },
       {
-        "text": "[pid 23480] print-label"
+        "text": "[pid 4292] print-label"
       },
       {
-        "text": "[pid 23480] notify-customer"
+        "text": "[pid 4292] notify-customer"
       },
       {
-        "text": "[pid 23480] completed"
+        "text": "[pid 4292] completed"
       }
     ]
-  },
-  "node": [
-    {
-      "prompt": "$",
-      "text": "node runtimes.ts"
-    },
-    {
-      "text": "node 26.14.0  semola/api       200 {\"pong\":\"node\"}"
-    },
-    {
-      "text": "node 26.14.0  semola/orm       1 row via node:sqlite"
-    },
-    {
-      "text": "node 26.14.0  semola/orm       1 row via pg (Postgres)"
-    },
-    {
-      "text": "node 26.14.0  semola/queue     job handled via ioredis"
-    },
-    {
-      "text": "node 26.14.0  semola/workflow  completed {\"b\":41}"
-    },
-    {
-      "text": "node 26.14.0  semola/cache     {\"plan\":\"pro\"} via ioredis"
-    },
-    {
-      "text": "node 26.14.0  semola/pubsub    received 7 via ioredis"
-    },
-    {
-      "text": "node 26.14.0  semola/cron      next run at 3:00 local"
-    },
-    {
-      "text": "node 26.14.0  schema, errors, policy, i18n  ok true Hi Node"
-    }
-  ]
+  }
 }

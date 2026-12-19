@@ -1,10 +1,11 @@
 // Asks the TypeScript language service about the hero samples and writes what
 // it answers to src/data/artifacts.json: the compile error for leaking a
 // column, the completions after `client.users.`, the hover type of `user`,
-// and the OpenAPI document generated from the hero route. Fails the build if
+// and the OpenAPI document generated from the hero route. Fails if
 // any of them stops being true.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { recorded } from "./lib/recorded.ts";
 import ts from "typescript";
 
 const root = join(import.meta.dir, "..");
@@ -102,8 +103,8 @@ const operation = spec.paths?.["/users/{id}"]?.get;
 if (!operation) fail("OpenAPI document has no GET /users/{id}");
 
 const artifacts = {
+  ...recorded(),
   typescript: ts.version,
-  semola: JSON.parse(readFileSync(join(root, "node_modules/semola/package.json"), "utf8")).version,
   leak,
   completions: completionDetails,
   fields,
