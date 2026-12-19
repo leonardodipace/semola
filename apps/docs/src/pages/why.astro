@@ -5,12 +5,11 @@ import InstallCommand from "../components/InstallCommand.astro";
 import bundles from "../data/bundles.json";
 import { npm } from "../lib/npm";
 import Base from "../layouts/Base.astro";
-import { bundleOf, kb, MODULES, SITE, STACKS } from "../lib/site";
+import { bundleOf, kb, SITE, STACKS } from "../lib/site";
 
 const queueSize = bundleOf("queue").gzipBytes;
 const sizes = [...bundles.modules].sort((a, b) => b.gzipBytes - a.gzipBytes);
 const largest = sizes[0]!.gzipBytes;
-const pageOf = (name: string) => MODULES.find((module) => `semola/${module.name}` === name)!.page;
 
 const oneDefinition = [
   { thing: "Request validation", assembled: "Zod schema in the route", semola: "Route schema" },
@@ -99,7 +98,7 @@ const { assembled, lean } = STACKS;
           <tbody>
             {sizes.map((module) => (
               <tr>
-                <th scope="row"><a class="mono" href={pageOf(module.name)}>{module.name}</a></th>
+                <th scope="row"><a class="mono" href={module.name.replace("semola/", "/modules/")}>{module.name}</a></th>
                 <td class="tnum mono num min right">{kb(module.bytes)}</td>
                 <td class="gz"><div class="size-cell"><span class="bar" style={`--w: ${Math.max(1.5, (module.gzipBytes / largest) * 100)}%`} /><span class="tnum mono num">{kb(module.gzipBytes)}</span></div></td>
               </tr>
@@ -230,17 +229,6 @@ const { assembled, lean } = STACKS;
     text-align: right;
   }
 
-  /* Bar in its own track, value in a fixed right-aligned column, so the KB figures line up. */
-  .size-cell {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 4.5rem;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  .size-cell .num {
-    text-align: right;
-  }
 
   .sizes .gz {
     width: 55%;
@@ -252,14 +240,6 @@ const { assembled, lean } = STACKS;
     text-underline-offset: 0.22em;
   }
 
-  .bar {
-    display: block;
-    min-width: 4px;
-    width: var(--w);
-    height: 6px;
-    border-radius: 3px;
-    background: var(--accent-strong);
-  }
 
   .adopt {
     list-style: none;

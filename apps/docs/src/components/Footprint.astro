@@ -231,29 +231,8 @@ const rows = [
     }
   }
 
-  /* Bar in its own track, value in a fixed right-aligned column, so the MB figures line up. */
-  .size-cell {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 4.5rem;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
-  .size-cell .nowrap {
-    text-align: right;
-  }
-
   .nowrap {
     white-space: nowrap;
-  }
-
-  .bar {
-    display: inline-block;
-    min-width: 4px;
-    height: 6px;
-    width: var(--w);
-    border-radius: 3px;
-    background: var(--accent-strong);
   }
 
   .method {

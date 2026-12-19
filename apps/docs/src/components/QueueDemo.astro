@@ -152,7 +152,7 @@ const icons = {
 const summary =
   "A producer enqueues three jobs and workers A and B claim them. Job 2 throws on worker B, waits out its backoff in the retry set, then succeeds on retry 1. Worker A dies while running job 4. When its claim expires, worker B puts job 4 back on the list, claims it and finishes it. All four jobs end up done.";
 ---
-<DemoFrame name="welcome-emails" meta="retries: 3" summary={summary} loop={LOOP} icon="M3 4.5h10M3 8h10M3 11.5h6" class="queue-demo">
+<DemoFrame name="welcome-emails" meta="retries: 3" summary={summary} loop={LOOP} icon="M3 4.5h10M3 8h10M3 11.5h6">
   <Fragment slot="status">
     {status.map((line) => (
       <span {...at(line.bad ? "bad" : "", line.at, line.until)}><span class="dot" />{line.text}</span>

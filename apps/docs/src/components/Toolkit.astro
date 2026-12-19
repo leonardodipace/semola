@@ -2,7 +2,7 @@
 import { highlight } from "../lib/highlight";
 import { sample } from "../lib/samples";
 import { countWord, MODULES } from "../lib/site";
-import Icon from "./Icon.astro";
+import CodeBlock from "./CodeBlock.astro";
 
 const code = sample("home/toolkit.ts", "toolkit");
 const lines = code.split("\n");
@@ -56,17 +56,7 @@ const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () =>
 });
 ---
 <div class="toolkit">
-  <figure class="code" aria-label="orders.ts">
-    <figcaption class="code-head">
-      <span class="file"><Icon name="file" size={13} />orders.ts</span>
-      <span class="spacer" />
-      <button type="button" class="copy-btn" data-copy={code} aria-label="Copy orders.ts">
-        <span class="idle"><Icon name="copy" size={13} /></span>
-        <span class="done"><Icon name="check" size={13} /></span>
-      </button>
-    </figcaption>
-    <Fragment set:html={html} />
-  </figure>
+  <CodeBlock code={code} file="orders.ts" html={html} />
 
   <div class="side">
     <ol class="used">
@@ -96,21 +86,21 @@ const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () =>
     align-items: start;
   }
 
-  .code :global(.line) {
+  .toolkit :global(.line) {
     transition: opacity var(--duration-2) var(--ease-out), background-color var(--duration-2) var(--ease-out);
   }
 
   /* Hovering or focusing a module in the list dims every line that is not its own. */
-  .toolkit:has([data-mod]:is(:hover, :focus-visible)) .code :global(.line) {
+  .toolkit:has([data-mod]:is(:hover, :focus-visible)) :global(.line) {
     opacity: 0.28;
   }
 
-  .toolkit:has([data-mod="api"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="api"]),
-  .toolkit:has([data-mod="schema"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="schema"]),
-  .toolkit:has([data-mod="orm"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="orm"]),
-  .toolkit:has([data-mod="workflow"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="workflow"]),
-  .toolkit:has([data-mod="queue"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="queue"]),
-  .toolkit:has([data-mod="pubsub"]:is(:hover, :focus-visible)) .code :global(.line[data-m~="pubsub"]) {
+  .toolkit:has([data-mod="api"]:is(:hover, :focus-visible)) :global(.line[data-m~="api"]),
+  .toolkit:has([data-mod="schema"]:is(:hover, :focus-visible)) :global(.line[data-m~="schema"]),
+  .toolkit:has([data-mod="orm"]:is(:hover, :focus-visible)) :global(.line[data-m~="orm"]),
+  .toolkit:has([data-mod="workflow"]:is(:hover, :focus-visible)) :global(.line[data-m~="workflow"]),
+  .toolkit:has([data-mod="queue"]:is(:hover, :focus-visible)) :global(.line[data-m~="queue"]),
+  .toolkit:has([data-mod="pubsub"]:is(:hover, :focus-visible)) :global(.line[data-m~="pubsub"]) {
     opacity: 1;
     background: var(--code-line-highlight);
   }

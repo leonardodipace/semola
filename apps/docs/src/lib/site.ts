@@ -5,7 +5,6 @@ import { npm } from "./npm";
 const REPO = "https://github.com/leonardodipace/semola";
 
 export const SITE = {
-  name: "Semola",
   url: "https://semo.la",
   description:
     "A TypeScript backend toolkit with zero runtime dependencies: typed routes with OpenAPI, Redis queues, durable workflows and a SQL ORM in one package.",

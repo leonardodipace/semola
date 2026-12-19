@@ -1,6 +1,12 @@
 ---
 type Line = { prompt?: string; text: string };
-type Props = { lines: Line[]; title?: string; class?: string; label?: string };
+type Props = {
+  lines: Line[];
+  title?: string;
+  /** What the output is, for screen readers. */
+  label: string;
+  class?: string;
+};
 
 const { lines, title, class: className, label } = Astro.props;
 
@@ -11,7 +17,7 @@ const classify = (text: string) => {
   return "";
 };
 ---
-<figure class:list={["terminal", className]} aria-label={label ?? title ?? "Terminal output"}>
+<figure class:list={["terminal", className]} aria-label={label}>
   {title && <figcaption class="terminal-head">{title}</figcaption>}
   <pre tabindex="0"><code>{lines.map((line) => (
     line.prompt

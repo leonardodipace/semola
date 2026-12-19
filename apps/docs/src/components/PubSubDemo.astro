@@ -79,7 +79,7 @@ const runs = (shown: Shown[], key: "orderId" | "status") =>
 const summary =
   'A publisher calls publish() on the orders channel with an OrderEvent: order o_42, status "paid". The one message fans out to three subscribed processes, mailer, search and dashboard, and all three handlers receive it at the same moment. Two more messages, o_42 "shipped" and o_43 "paid", reach all three the same way.';
 ---
-<DemoFrame name="orders" meta="PubSub<OrderEvent>" summary={summary} loop={LOOP} icon="M8 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0M4.5 4.5a5 5 0 0 0 0 7M11.5 4.5a5 5 0 0 1 0 7M2.5 2.5a8 8 0 0 0 0 11M13.5 2.5a8 8 0 0 1 0 11" class="pubsub-demo">
+<DemoFrame name="orders" meta="PubSub<OrderEvent>" summary={summary} loop={LOOP} icon="M8 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0M4.5 4.5a5 5 0 0 0 0 7M11.5 4.5a5 5 0 0 1 0 7M2.5 2.5a8 8 0 0 0 0 11M13.5 2.5a8 8 0 0 1 0 11">
   <Fragment slot="status">
     {status.map((line) => (
       <span {...at("", line.at, line.until)}><span class="dot" />{line.text}</span>

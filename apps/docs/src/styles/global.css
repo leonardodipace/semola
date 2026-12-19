@@ -287,6 +287,28 @@ a.eyebrow:focus-visible .go {
   color: inherit;
 }
 
+/* Size bars in tables: the bar in its own track and the value in a fixed,
+   right-aligned column, so the figures line up. */
+.size-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.size-cell > :last-child {
+  text-align: right;
+}
+
+.size-cell .bar {
+  display: block;
+  min-width: 4px;
+  width: var(--w);
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent-strong);
+}
+
 /* Text links: bare links in running text, everything in prose, and .link anywhere. */
 :where(p, dd, figcaption, td) a:not([class]),
 .prose a,
@@ -523,22 +545,22 @@ kbd {
 /* Long sections below the fold skip layout and paint until they come near the
    viewport, which keeps mobile TBT low on pages with a lot of highlighted code.
    Until a section renders, the browser uses the estimate below for its content
-   height (padding not included): the measured mean for each kind of section.
-   One guess for all made the scrollbar jump by up to 3,000 px. */
+   height (padding not included): the measured mean for each kind of section,
+   set per kind below. */
 .defer {
   content-visibility: auto;
-  contain-intrinsic-size: auto var(--ci-l, 900px);
+  contain-intrinsic-size: auto var(--ci-l);
 }
 
 @media (max-width: 1024px) {
   .defer {
-    contain-intrinsic-size: auto var(--ci-m, var(--ci-l, 900px));
+    contain-intrinsic-size: auto var(--ci-m);
   }
 }
 
 @media (max-width: 640px) {
   .defer {
-    contain-intrinsic-size: auto var(--ci-s, var(--ci-m, var(--ci-l, 900px)));
+    contain-intrinsic-size: auto var(--ci-s);
   }
 }
 

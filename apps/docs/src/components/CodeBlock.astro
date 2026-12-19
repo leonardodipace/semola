@@ -8,10 +8,12 @@ type Props = {
   file?: string;
   /** Show the first lines only, with a button that expands the rest. */
   capped?: boolean;
+  /** Already highlighted HTML, for a caller that marks up the lines itself. */
+  html?: string;
 };
 
 const { code, lang = "ts", file, capped = false } = Astro.props;
-const html = await highlight(code, lang);
+const html = Astro.props.html ?? (await highlight(code, lang));
 ---
 <figure class:list={["code", { capped }]} aria-label={file}>
   <figcaption class="code-head">

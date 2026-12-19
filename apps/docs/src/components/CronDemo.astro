@@ -71,7 +71,7 @@ const icons = {
 
 const summary = `Two replicas run CronDistributed for daily-report, scheduled @daily. At each of four midnights both replicas fire and race to set that tick's Redis lock. Replica A wins on December 15, replica B on the 16th and 17th, and replica A on the 18th. The winner runs the handler and the other skips, so each tick runs exactly once.`;
 ---
-<DemoFrame name="daily-report" meta={`@daily = ${EXPRESSION}`} summary={summary} loop={LOOP} icon="M8 8m-5.5 0a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M8 5v3l2 1.5" class="cron-demo">
+<DemoFrame name="daily-report" meta={`@daily = ${EXPRESSION}`} summary={summary} loop={LOOP} icon="M8 8m-5.5 0a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M8 5v3l2 1.5">
   <Fragment slot="status">
     {status.map((line) => (
       <span {...at("", line.at, line.until)}><span class="dot" />{line.text}</span>
