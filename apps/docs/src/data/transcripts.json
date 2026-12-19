@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-14",
+  "capturedAt": "2026-12-19",
   "bun": "1.4.5",
   "quickstart": {
     "serve": [
@@ -39,10 +39,10 @@
       "text": "api.test.ts:"
     },
     {
-      "text": "(pass) GET /hello/:name greets by name [1.40ms]"
+      "text": "(pass) GET /hello/:name greets by name [1.42ms]"
     },
     {
-      "text": "(pass) the OpenAPI document lists the route [0.96ms]"
+      "text": "(pass) the OpenAPI document lists the route [0.93ms]"
     },
     {
       "text": ""
@@ -57,7 +57,7 @@
       "text": " 3 expect() calls"
     },
     {
-      "text": "Ran 2 tests across 1 file. [21.00ms]"
+      "text": "Ran 2 tests across 1 file. [34.00ms]"
     }
   ],
   "heroTest": [
@@ -69,10 +69,10 @@
       "text": "api.test.ts:"
     },
     {
-      "text": "(pass) GET /users/:id answers 404 for an unknown id [2.51ms]"
+      "text": "(pass) GET /users/:id answers 404 for an unknown id [3.25ms]"
     },
     {
-      "text": "(pass) POST /users then GET /users/:id round-trips through the typed client [101.93ms]"
+      "text": "(pass) POST /users then GET /users/:id round-trips through the typed client [111.62ms]"
     },
     {
       "text": ""
@@ -87,41 +87,54 @@
       "text": " 3 expect() calls"
     },
     {
-      "text": "Ran 2 tests across 1 file. [148.00ms]"
+      "text": "Ran 2 tests across 1 file. [175.00ms]"
     }
   ],
   "crash": {
     "first": [
       {
         "prompt": "$",
-        "text": "CRASH=1 bun fulfil.ts"
+        "text": "CRASH=1 bun fulfil.ts",
+        "at": 0.3
       },
       {
-        "text": "[pid 11604] reserve-stock"
+        "text": "[pid 14076] reserve-stock",
+        "at": 155.5
       },
       {
-        "text": "[pid 11604] charge-card"
+        "text": "[pid 14076] charge-card",
+        "at": 158.5
       },
       {
-        "text": "[pid 11604] print-label"
+        "text": "[pid 14076] print-label",
+        "at": 161.2
       },
       {
-        "text": "exit code 1"
+        "text": "exit code 1",
+        "at": 174
       }
     ],
     "second": [
       {
         "prompt": "$",
-        "text": "bun fulfil.ts"
+        "text": "bun fulfil.ts",
+        "at": 174
       },
       {
-        "text": "[pid 23480] print-label"
+        "text": "[pid 14132] print-label",
+        "at": 2231.4
       },
       {
-        "text": "[pid 23480] notify-customer"
+        "text": "[pid 14132] notify-customer",
+        "at": 2235.7
       },
       {
-        "text": "[pid 23480] completed"
+        "text": "[pid 14132] completed",
+        "at": 2319
+      },
+      {
+        "text": "exit code 0",
+        "at": 2326.8
       }
     ]
   },
