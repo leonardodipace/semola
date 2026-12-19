@@ -5,8 +5,10 @@
 /install /docs/getting-started#install 301
 /github https://github.com/leonardodipace/semola 302
 /npm https://www.npmjs.com/package/semola 302
-/rss.xml /changelog.xml 301
-/releases /changelog 301
+/rss.xml https://github.com/leonardodipace/semola/releases.atom 302
+/changelog https://github.com/leonardodipace/semola/releases 302
+/changelog.xml https://github.com/leonardodipace/semola/releases.atom 302
+/releases https://github.com/leonardodipace/semola/releases 302
 /sitemap.xml /sitemap-index.xml 301
 /llms.mdx/docs/getting-started/content.md /docs/getting-started 301
 /llms.mdx/docs/getting-started /docs/getting-started 301

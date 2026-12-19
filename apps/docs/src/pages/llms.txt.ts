@@ -53,7 +53,7 @@ ${reference}
 ## Optional
 
 - [Why Semola](${SITE.url}/why): install footprint, where each type comes from and bundle size per module.
-- [Changelog](${SITE.url}/changelog): new features, improvements and fixes in each release.
+- [Releases](${SITE.releases}): new features, improvements and fixes in each release.
 - [Source](${SITE.repo}): the repository on GitHub.
 `;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });

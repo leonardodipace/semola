@@ -9,7 +9,6 @@ const columns = [
       { href: "/modules", label: "Modules" },
       { href: "/why", label: "Why Semola" },
       { href: "/manifesto", label: "Manifesto" },
-      { href: "/changelog", label: "Changelog" },
     ],
   },
   {
@@ -56,7 +55,7 @@ const columns = [
   </div>
   <div class="container footer-base">
     <span>Semola is open source under the MIT license.</span>
-    <a href="/changelog">Latest release: {SITE.version}</a>
+    <a href={SITE.releaseNotes}>Latest release: {SITE.version}</a>
   </div>
 </footer>
 

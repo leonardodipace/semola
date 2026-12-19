@@ -8,7 +8,7 @@ Bun is the only runtime the site needs. Redis and Postgres are needed only for t
 
 ```sh
 bun install
-bun run build      # fetch the changelog, build, hash inline scripts into the CSP
+bun run build      # read the latest version from npm, build, hash inline scripts into the CSP
 bun run preview    # serve dist/ on http://localhost:4321 (without the _headers rules)
 bun run dev        # Astro dev server
 bun run check      # type-check samples, scripts and pages (no network)
@@ -17,9 +17,9 @@ bun run test       # run every sample's tests
 
 ## What the build reads
 
-The build is a fetch plus `astro build`. It reads, and never rewrites, the recorded files in `src/data`.
+The build is one npm fetch plus `astro build`. It reads, and never rewrites, the recorded files in `src/data`.
 
-- `src/lib/live.ts` fetches stars and the changelog from GitHub and the latest version from npm. A failed request fails the build. Set `GITHUB_TOKEN` to avoid GitHub's anonymous rate limit.
+- `src/lib/npm.ts` reads the latest version, its publish date and provenance from the npm registry. A failed request fails the build. Release notes are not copied: the site links to GitHub Releases.
 - `src/lib/site.ts` reads `node_modules/semola/package.json` and fails if the module list on the site no longer matches the package's `exports`, if `dependencies` is not empty, or if the license is no longer MIT.
 - TypeScript is pinned to 5.9.3 here, while the library builds with TypeScript 7. Twoslash hovers and `build-artifacts.ts` are built on the TypeScript 5 compiler API, so samples are checked and hovers rendered with 5.9.3.
 
@@ -75,4 +75,4 @@ Cloudflare Workers Builds deploys the `semola` Worker (semo.la) on every push to
 | Build command | `bun run build` |
 | Deploy command | `npx wrangler deploy` |
 | Preview command | `npx wrangler preview` |
-| Build variables | `BUN_VERSION=1.4.5`; `GITHUB_TOKEN`, a read-only token for the changelog fetch |
+| Build variable | `BUN_VERSION=1.4.5`, matching CI |

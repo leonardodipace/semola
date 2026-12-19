@@ -61,7 +61,6 @@ const pages: Entry[] = [
   { t: "One type system across modules", u: "/why#types", s: "Why Semola", x: "Where each type comes from: the route schema types validation, handlers, OpenAPI and the client." },
   { t: "Adopt one module at a time", u: "/why#adopt", s: "Why Semola", x: "Start with one module next to your current stack and keep the clients you already run." },
   { t: "Manifesto", u: "/manifesto", s: "Semola", x: "Manifesto. Why Semola is one package: no dependencies, fewer places that describe your data, source small enough to read." },
-  { t: "Changelog", u: "/changelog", s: "Semola", x: "Releases, versions, new features, improvements and fixes, RSS." },
 ];
 
 export const GET: APIRoute = async () => {

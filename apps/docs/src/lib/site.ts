@@ -1,19 +1,22 @@
 import bundles from "../data/bundles.json";
 import footprint from "../data/footprint.json";
-import { live } from "./live";
+import { npm } from "./npm";
+
+const REPO = "https://github.com/leonardodipace/semola";
 
 export const SITE = {
   name: "Semola",
   url: "https://semo.la",
   description:
     "A TypeScript backend toolkit with zero runtime dependencies: typed routes with OpenAPI, Redis queues, durable workflows and a SQL ORM in one package.",
-  repo: live.repo.url,
+  repo: REPO,
   npm: "https://www.npmjs.com/package/semola",
-  releases: `${live.repo.url}/releases`,
+  releases: `${REPO}/releases`,
   // The repository has no LICENSE file; package.json declares MIT, so link that.
-  license: `${live.repo.url}/blob/main/package.json`,
-  version: live.npm.latest,
-  stars: live.repo.stars,
+  license: `${REPO}/blob/main/package.json`,
+  version: npm.latest,
+  /** The GitHub release notes for the latest version. */
+  releaseNotes: `${REPO}/releases/tag/v${npm.latest}`,
   plausibleDomain: "semo.la",
 };
 
@@ -21,7 +24,6 @@ export const NAV = [
   { href: "/modules", label: "Modules" },
   { href: "/why", label: "Why Semola" },
   { href: "/docs", label: "Docs" },
-  { href: "/changelog", label: "Changelog" },
 ];
 
 export type ModuleInfo = {

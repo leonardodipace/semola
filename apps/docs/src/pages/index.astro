@@ -7,12 +7,12 @@ import InstallCommand from "../components/InstallCommand.astro";
 import ModuleGrid from "../components/ModuleGrid.astro";
 import RuntimeMatrix from "../components/RuntimeMatrix.astro";
 import Toolkit from "../components/Toolkit.astro";
-import { live } from "../lib/live";
+import { npm } from "../lib/npm";
 import Base from "../layouts/Base.astro";
 import { formatDate, MODULE_COUNT_TITLE, recorded, SITE, STACKS } from "../lib/site";
 import bundles from "../data/bundles.json";
 
-const releasedOn = formatDate(live.npm.publishedAt);
+const releasedOn = formatDate(npm.publishedAt);
 const { assembled, lean } = STACKS;
 
 const jsonLd = [
@@ -45,7 +45,7 @@ const jsonLd = [
 >
   <section class="hero">
     <div class="container hero-inner">
-      <a class="release enter" href="/changelog">
+      <a class="release enter" href={SITE.releaseNotes}>
         <span class="tag mono">v{SITE.version}</span>
         <span>Released {releasedOn}</span>
         <Icon name="arrow" size={12} />

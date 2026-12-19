@@ -3,7 +3,7 @@ import Footprint from "../components/Footprint.astro";
 import Icon from "../components/Icon.astro";
 import InstallCommand from "../components/InstallCommand.astro";
 import bundles from "../data/bundles.json";
-import { live } from "../lib/live";
+import { npm } from "../lib/npm";
 import Base from "../layouts/Base.astro";
 import { kb, MODULES, recorded, SITE, STACKS } from "../lib/site";
 
@@ -59,7 +59,7 @@ const { assembled, lean } = STACKS;
         <p class="lead">Every package you install runs with full access to your server. Semola's <code>package.json</code> lists no dependencies, so installing it adds one package.</p>
       </div>
       <Footprint detailed />
-      {live.npm.provenance && <p class="note">The latest release on npm carries <a href="https://docs.npmjs.com/generating-provenance-statements">provenance</a> from the repository's publish workflow. <code>npm audit signatures</code> verifies it.</p>}
+      {npm.provenance && <p class="note">The latest release on npm carries <a href="https://docs.npmjs.com/generating-provenance-statements">provenance</a> from the repository's publish workflow. <code>npm audit signatures</code> verifies it.</p>}
     </section>
 
     <section class="section defer short" id="types" aria-labelledby="types-title">
