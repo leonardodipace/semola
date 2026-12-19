@@ -23,7 +23,7 @@ const columns = [
   {
     title: "Source",
     links: [
-      { href: SITE.repo, label: "GitHub", event: "GitHub Clicked" },
+      { href: SITE.repo, label: "GitHub" },
       { href: SITE.npm, label: "npm" },
       { href: SITE.releases, label: "Releases" },
       { href: SITE.license, label: "MIT license" },
@@ -46,7 +46,7 @@ const columns = [
         <ul>
           {column.links.map((link) => (
             <li>
-              <a href={link.href} data-event={link.event} data-event-props={link.event ? '{"placement":"footer"}' : undefined}>{link.label}</a>
+              <a href={link.href}>{link.label}</a>
             </li>
           ))}
         </ul>

@@ -17,7 +17,6 @@ export const SITE = {
   version: npm.latest,
   /** The GitHub release notes for the latest version. */
   releaseNotes: `${REPO}/releases/tag/v${npm.latest}`,
-  plausibleDomain: "semo.la",
 };
 
 export const NAV = [

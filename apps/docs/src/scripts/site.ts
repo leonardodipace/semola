@@ -1,39 +1,7 @@
 // All of the site's interactivity, in one small module. No framework.
 
-type PlausibleFn = ((event: string, options?: { props?: Record<string, string> }) => void) & { q?: unknown[] };
-declare global {
-  interface Window {
-    plausible?: PlausibleFn;
-  }
-}
-
 const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<T & Element>(selector) as T | null;
 const $$ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => [...root.querySelectorAll(selector)] as T[];
-
-/* Analytics: Plausible-compatible, cookie-free. The script itself only loads on the production host. */
-window.plausible =
-  window.plausible ??
-  Object.assign((...args: unknown[]) => {
-    (window.plausible!.q = window.plausible!.q ?? []).push(args);
-  }, {});
-
-const track = (event: string, props?: Record<string, string>) => {
-  window.plausible?.(event, props ? { props } : undefined);
-};
-
-document.addEventListener("click", (event) => {
-  const target = (event.target as Element).closest<HTMLElement>("[data-event]");
-  if (!target?.dataset.event) return;
-  const props = target.dataset.eventProps ? JSON.parse(target.dataset.eventProps) : undefined;
-  track(target.dataset.event, props);
-});
-
-const pageEvent = document.body.dataset.pageEvent;
-if (pageEvent === "404") {
-  track("404", { path: location.pathname, referrer: document.referrer || "direct" });
-} else if (pageEvent) {
-  track(pageEvent);
-}
 
 // Storage access can throw (blocked storage, sandboxed iframes, some private
 // modes). Reads then return null and writes are skipped.
@@ -50,13 +18,6 @@ const writeStorage = (storage: Storage, key: string, value: string) => {
     storage.setItem(key, value);
   } catch {}
 };
-
-if (location.pathname.startsWith("/docs") && !location.pathname.startsWith("/docs/getting-started")) {
-  if (!readStorage(sessionStorage, "docs-entered")) {
-    writeStorage(sessionStorage, "docs-entered", "1");
-    track("Docs Entered", { page: location.pathname });
-  }
-}
 
 /* Toast */
 let toastTimer: number | undefined;
@@ -239,8 +200,6 @@ const empty = $("[data-search-empty]");
 const count = $("[data-search-count]");
 let index: Entry[] | undefined;
 let selected = 0;
-let lastQuery = "";
-let noResultTimer: number | undefined;
 
 // A malformed escape such as %E0%A4%A makes decodeURIComponent throw; keep the raw text.
 const safeDecode = (text: string) => {
@@ -359,11 +318,6 @@ const render = () => {
   search?.toggleAttribute("data-no-results", matches.length === 0);
   if (count) count.textContent = terms.length ? `${matches.length} result${matches.length === 1 ? "" : "s"}` : "";
 
-  window.clearTimeout(noResultTimer);
-  if (terms.length && matches.length === 0 && query !== lastQuery) {
-    noResultTimer = window.setTimeout(() => track("Search No Results"), 800);
-  }
-  lastQuery = query;
 };
 
 const move = (delta: number, scroll = true) => {
@@ -392,7 +346,6 @@ const openSearch = async () => {
   search.showModal();
   input?.focus();
   input?.select();
-  track("Search Opened");
   if (!index) {
     try {
       const response = await fetch("/search.json");

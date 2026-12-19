@@ -17,11 +17,10 @@ type Props = {
   ogTitle?: string;
   breadcrumbs?: Crumb[];
   noindex?: boolean;
-  pageEvent?: string;
   jsonLd?: Record<string, unknown>[];
 };
 
-const { title, description, ogTitle, breadcrumbs = [], noindex = false, pageEvent, jsonLd = [] } = Astro.props;
+const { title, description, ogTitle, breadcrumbs = [], noindex = false, jsonLd = [] } = Astro.props;
 
 const path = Astro.url.pathname.replace(/\.html$/, "").replace(/\/index$/, "").replace(/\/$/, "") || "/";
 const canonical = new URL(path, SITE.url).href.replace(/\/$/, path === "/" ? "/" : "");
@@ -102,18 +101,9 @@ const structured: Record<string, unknown>[] = [
 
     <script type="application/ld+json" set:html={JSON.stringify(structured).replace(/</g, "\\u003c")} />
 
-    <script is:inline define:vars={{ domain: SITE.plausibleDomain }}>
-      if (location.hostname === domain) {
-        var s = document.createElement("script");
-        s.defer = true;
-        s.src = "https://plausible.io/js/script.js";
-        s.dataset.domain = domain;
-        document.head.appendChild(s);
-      }
-    </script>
     <slot name="head" />
   </head>
-  <body data-page-event={pageEvent}>
+  <body>
     <a href="#main" class="skip-link">Skip to content</a>
     <Nav />
     <main id="main" tabindex="-1">

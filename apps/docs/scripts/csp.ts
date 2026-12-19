@@ -1,7 +1,7 @@
 // Runs after `astro build`: replaces 'unsafe-inline' in the script-src of
 // dist/_headers with the hash of every inline script the build produced (the
-// theme bootstrap, the analytics loader and the small scripts Astro inlines),
-// so no other inline script runs.
+// theme bootstrap and the small scripts Astro inlines), so no other inline
+// script runs.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

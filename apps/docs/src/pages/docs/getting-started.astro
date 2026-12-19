@@ -23,12 +23,11 @@ const headings = [
   description="Install Semola, import the modules you need and run your first route, job, workflow or query."
   slug="getting-started"
   headings={headings}
-  pageEvent="Quickstart Reached"
   eyebrow="Quickstart"
 >
   <h2 id="install">Install</h2>
   <p>Semola is one package with no runtime dependencies. Add it to a new or existing project.</p>
-  <div class="install-row"><InstallCommand placement="quickstart" managers /></div>
+  <div class="install-row"><InstallCommand managers /></div>
 
   <h2 id="import">Import what you need</h2>
   <p>
@@ -90,7 +89,7 @@ const headings = [
   <h2 id="next">Next steps</h2>
   <ul class="next">
     <li>
-      <a class="next-card primary" href="/docs" data-event="Next From Quickstart" data-event-props={JSON.stringify({ target: "/docs" })}>
+      <a class="next-card primary" href="/docs">
         <span class="next-title">Read the docs<Icon name="arrow" size={13} /></span>
         <span class="next-text">Guides and the full reference for all {MODULES.length} modules.</span>
       </a>
@@ -104,7 +103,7 @@ const headings = [
         <ul class="chips">
           {MODULES.filter((module) => module.group === group).map((module) => (
             <li>
-              <a class="chip" href={module.page} data-event="Next From Quickstart" data-event-props={JSON.stringify({ target: module.page })}>
+              <a class="chip" href={module.page}>
                 semola/{module.name}
               </a>
             </li>
@@ -114,7 +113,7 @@ const headings = [
     ))}
   </div>
   <p>
-    If Semola is useful to you, <a href={SITE.repo} data-event="GitHub Clicked" data-event-props='{"placement":"quickstart"}'>star it on GitHub</a>
+    If Semola is useful to you, <a href={SITE.repo}>star it on GitHub</a>
     or watch releases there. Questions and bugs go to <a href={`${SITE.repo}/issues`}>GitHub issues</a>.
   </p>
 </Docs>

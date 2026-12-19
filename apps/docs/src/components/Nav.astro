@@ -25,7 +25,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
         <Icon name="search" size={15} />
         <span class="sr-only">Search</span>
       </button>
-      <a class="gh" href={SITE.repo} data-event="GitHub Clicked" data-event-props='{"placement":"nav"}' aria-label="Semola on GitHub">
+      <a class="gh" href={SITE.repo} aria-label="Semola on GitHub">
         <Icon name="github" size={16} />
       </a>
       <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Switch to light theme">
@@ -35,7 +35,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
       <button type="button" class="icon-btn menu-btn" data-menu-open aria-label="Open menu" aria-haspopup="dialog">
         <Icon name="menu" />
       </button>
-      <a class="btn btn-secondary btn-sm start" href="/docs/getting-started" data-event="Get Started Clicked" data-event-props='{"placement":"nav"}'>Get started</a>
+      <a class="btn btn-secondary btn-sm start" href="/docs/getting-started">Get started</a>
     </div>
   </div>
 </header>
@@ -49,9 +49,9 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
     {NAV.map((item) => (
       <a href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>{item.label}<Icon name="arrow" size={14} /></a>
     ))}
-    <a href={SITE.repo} data-event="GitHub Clicked" data-event-props='{"placement":"menu"}'>GitHub<Icon name="external" size={13} class="faint" /></a>
+    <a href={SITE.repo}>GitHub<Icon name="external" size={13} class="faint" /></a>
   </nav>
-  <a class="btn btn-primary sheet-cta" href="/docs/getting-started" data-event="Get Started Clicked" data-event-props='{"placement":"menu"}'>Get started</a>
+  <a class="btn btn-primary sheet-cta" href="/docs/getting-started">Get started</a>
   <div class="sheet-foot">
     <button type="button" class="btn btn-secondary btn-sm" data-theme-toggle-label data-theme-toggle>Switch theme</button>
     <span class="faint mono">v{SITE.version}</span>

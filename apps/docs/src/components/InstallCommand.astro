@@ -2,11 +2,10 @@
 import Icon from "./Icon.astro";
 
 type Props = {
-  placement: string;
   /** Show tabs for bun, npm, pnpm and yarn. Off by default: one `bun add semola` with a copy button. */
   managers?: boolean;
 };
-const { placement, managers: showManagers = false } = Astro.props;
+const { managers: showManagers = false } = Astro.props;
 
 const managers = [
   { id: "bun", command: "bun add semola" },
@@ -29,8 +28,8 @@ const command = managers[0]!.command;
     type="button"
     class="copy"
     data-copy={command}
-    data-event="Install Copied"
-    data-event-props={JSON.stringify({ placement })}
+   
+   
     aria-label="Copy install command" title="Copy"
   >
     <span class="idle"><Icon name="copy" size={14} /></span>
