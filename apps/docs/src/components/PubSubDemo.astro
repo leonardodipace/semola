@@ -157,40 +157,6 @@ const summary =
     margin: var(--space-3) var(--space-5);
   }
 
-  .wires {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-
-  .wires.narrow {
-    display: none;
-  }
-
-  .wire {
-    fill: none;
-    stroke: var(--line-strong);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .node {
-    position: absolute;
-    left: var(--x);
-    top: var(--y);
-    width: var(--w);
-    translate: -50% -50%;
-    display: grid;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3) var(--space-3);
-    background: var(--demo-bg);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-  }
-
   .publisher {
     --x: 12%;
     --y: 50%;
@@ -226,40 +192,11 @@ const summary =
     --w: 13rem;
   }
 
-  .ring {
-    position: absolute;
-    inset: -1px;
-    border: 1px solid var(--text);
-    border-radius: inherit;
-    box-shadow: 0 0 18px var(--glow);
-  }
-
   .burst {
     position: absolute;
     inset: -1px;
     border: 1px solid var(--text);
     border-radius: inherit;
-  }
-
-  .label {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2);
-    font-size: var(--text-xs);
-    color: var(--text-2);
-    white-space: nowrap;
-  }
-
-  .who {
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--text);
-  }
-
-  .states {
-    display: grid;
-    justify-items: end;
   }
 
   .states .got {
@@ -269,11 +206,6 @@ const summary =
   .key {
     font-size: var(--text-sm);
     color: var(--text);
-  }
-
-  .type {
-    font-size: var(--text-2xs);
-    color: var(--text-3);
   }
 
   /* Code: the call on the publisher, the handler's argument on each subscriber. */
@@ -301,8 +233,7 @@ const summary =
     display: inline-grid;
   }
 
-  .swap > *,
-  .states > * {
+  .swap > * {
     --lag: 0.2s;
     grid-area: 1 / 1;
   }
@@ -360,20 +291,11 @@ const summary =
     height: 7px;
   }
 
-  /* Narrow: top to bottom, the three subscribers side by side. */
   /* Stacked: top to bottom, the three subscribers side by side. */
   @container demo (max-width: 56rem) {
     .stage {
       height: 24rem;
       margin-inline: var(--space-3);
-    }
-
-    .wires.wide {
-      display: none;
-    }
-
-    .wires.narrow {
-      display: block;
     }
 
     .publisher {
@@ -421,10 +343,6 @@ const summary =
 
     .subscriber .states {
       justify-items: start;
-    }
-
-    .who {
-      font-size: var(--text-xs);
     }
 
     .packet {

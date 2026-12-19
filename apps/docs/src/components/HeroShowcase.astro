@@ -251,8 +251,11 @@ const tabs = [
     background: transparent;
   }
 
+  /* The spec is the longest output. Beside the editor it fills the pane without growing it,
+     so both columns end together; stacked, it gets a height of its own. */
   .scroll {
-    max-height: 26rem;
+    flex: 1;
+    contain: size;
     overflow-y: auto;
   }
 
@@ -281,6 +284,12 @@ const tabs = [
 
     .tabs button {
       white-space: nowrap;
+    }
+
+    .scroll {
+      flex: none;
+      contain: none;
+      max-height: 26rem;
     }
   }
 

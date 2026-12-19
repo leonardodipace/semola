@@ -1,5 +1,6 @@
 ---
 import transcripts from "../data/transcripts.json";
+import DemoFrame from "./DemoFrame.astro";
 import Terminal from "./Terminal.astro";
 
 type Props = {
@@ -47,25 +48,25 @@ const chips = [
 const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is killed during ${steps[crash]}. Process B claims the run, replays ${steps.slice(0, crash).join(" and ")} from history and runs ${steps.slice(crash).join(" and ")}.`;
 ---
 <div class="crash-demo">
-  <figure class="wf" data-wf data-status="done" data-crash={crash} data-steps={steps.length} style={`--steps: ${steps.length}`}>
-    <figcaption class="sr-only">{summary}</figcaption>
+  <DemoFrame
+    name="fulfil-order"
+    meta="order-1"
+    summary={summary}
+    icon="M2.5 4.5h4m3 0h4M2.5 11.5h4m3 0h4M6.5 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0M6.5 11.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"
+    class="wf"
+    data-wf
+    data-status="done"
+    data-crash={crash}
+    data-steps={steps.length}
+  >
+    <Fragment slot="status">
+      <span data-s="a"><span class="dot" />Running</span>
+      <span data-s="lost" class="bad"><span class="dot" />Process A killed</span>
+      <span data-s="b"><span class="dot" />Resumed on process B</span>
+      <span data-s="done"><span class="dot" />Completed</span>
+    </Fragment>
 
-    <div class="wf-head" aria-hidden="true">
-      <span class="wf-title">
-        <svg class="wf-icon" viewBox="0 0 16 16" width="14" height="14"><path d="M2.5 4.5h4m3 0h4M2.5 11.5h4m3 0h4" /><circle cx="8" cy="4.5" r="1.5" /><circle cx="8" cy="11.5" r="1.5" /></svg>
-        <span class="mono">fulfil-order</span>
-        <span class="mono faint">order-1</span>
-      </span>
-      <span class="wf-status">
-        <span class="dot"></span>
-        <span data-s="a">Running</span>
-        <span data-s="lost">Process A killed</span>
-        <span data-s="b">Resumed on process B</span>
-        <span data-s="done">Completed</span>
-      </span>
-    </div>
-
-    <div class="wf-body" aria-hidden="true">
+    <div class="board" style={`--steps: ${steps.length}`}>
       <div class="steps">
         {steps.map((step, index) => <span class="step"><span class="n tnum">{index + 1}</span><span class="mono">{step}</span></span>)}
       </div>
@@ -100,12 +101,12 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
       ))}
     </div>
 
-    <div class="wf-legend" aria-hidden="true">
-      <span><span class="node" data-state="done"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-ok" pathLength="1" d="M4.5 8.25l2.25 2.25 4.75-5" /></svg></span>Ran</span>
-      <span><span class="node" data-state="replay"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-re" d="M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8" /></svg></span>Replayed from history</span>
-      <span><span class="node" data-state="dead"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-x" pathLength="1" d="M5.5 5.5l5 5m0-5l-5 5" /></svg></span>Killed mid-step</span>
-    </div>
-  </figure>
+    <Fragment slot="legend">
+      <span><span class="node sample" data-state="done"><svg viewBox="0 0 16 16" width="12" height="12"><path class="g-ok" pathLength="1" d="M4.5 8.25l2.25 2.25 4.75-5" /></svg></span>Ran</span>
+      <span><span class="node sample" data-state="replay"><svg viewBox="0 0 16 16" width="12" height="12"><path class="g-re" d="M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8" /></svg></span>Replayed from history</span>
+      <span><span class="node sample" data-state="dead"><svg viewBox="0 0 16 16" width="12" height="12"><path class="g-x" pathLength="1" d="M5.5 5.5l5 5m0-5l-5 5" /></svg></span>Killed mid-step</span>
+    </Fragment>
+  </DemoFrame>
 
   {transcript && (
     <div class="terminals">
@@ -238,103 +239,34 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     container-type: inline-size;
   }
 
-  .wf {
-    --wf-bg: var(--surface-1);
-    --row: 3.75rem;
-    container-type: inline-size;
-    margin: 0;
-    background: var(--wf-bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--highlight-top), var(--shadow-md);
-    overflow: hidden;
+  /* The script fades the whole card out at the end of a pass and resets it. */
+  :global(.wf) {
     transition: opacity 400ms var(--ease-out);
   }
 
-  .wf:global(.is-fading) {
+  :global(.wf.is-fading) {
     opacity: 0.35;
   }
 
-  /* Header: the run and its status. */
-  .wf-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    height: 2.75rem;
-    padding-inline: var(--space-4);
-    border-bottom: 1px solid var(--line);
-    font-size: var(--text-xs);
+  /* One status line at a time, picked by the script through data-status. */
+  [data-s] {
+    visibility: hidden;
   }
 
-  .wf-title {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text);
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
+  :global(.wf[data-status="a"]) [data-s="a"],
+  :global(.wf[data-status="lost"]) [data-s="lost"],
+  :global(.wf[data-status="b"]) [data-s="b"],
+  :global(.wf[data-status="done"]) [data-s="done"] {
+    visibility: visible;
   }
 
-  .wf-icon {
-    flex: none;
-  }
-
-  .wf-icon {
-    fill: none;
-    stroke: var(--text-3);
-    stroke-width: 1.3;
-    stroke-linecap: round;
-  }
-
-  .wf-status {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-2);
-    white-space: nowrap;
-  }
-
-  .wf-status [data-s] {
-    display: none;
-  }
-
-  .wf[data-status="a"] [data-s="a"],
-  .wf[data-status="lost"] [data-s="lost"],
-  .wf[data-status="b"] [data-s="b"],
-  .wf[data-status="done"] [data-s="done"] {
-    display: inline;
-  }
-
-  .wf[data-status="lost"] .wf-status {
-    color: var(--danger);
-  }
-
-  .wf-status .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--text);
-  }
-
-  .wf[data-status="a"] .dot,
-  .wf[data-status="b"] .dot {
-    animation: beat 1.2s var(--ease-in-out) infinite;
-  }
-
-  .wf[data-status="lost"] .dot {
-    background: var(--danger);
-  }
-
-  @keyframes beat {
-    50% {
-      opacity: 0.3;
-    }
+  :global(.wf:is([data-status="a"], [data-status="b"])) .dot {
+    animation: demo-beat 1.2s var(--ease-in-out) infinite;
   }
 
   /* Body: step names across the top, one lane per process. */
-  .wf-body {
+  .board {
+    --row: 3.75rem;
     display: grid;
     grid-template-columns: 9.5rem minmax(0, 1fr);
     grid-template-rows: auto var(--row) var(--row);
@@ -549,7 +481,7 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     height: 20px;
     border-radius: 50%;
     border: 1.5px solid var(--line-strong);
-    background: var(--wf-bg);
+    background: var(--demo-bg);
     transition:
       background-color var(--duration-2) var(--ease-out),
       border-color var(--duration-2) var(--ease-out),
@@ -616,7 +548,7 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
 
   .node[data-state="done"] .g-ok {
     opacity: 1;
-    stroke: var(--wf-bg);
+    stroke: var(--demo-bg);
     stroke-dashoffset: 0;
   }
 
@@ -678,31 +610,10 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     opacity: 0.5;
   }
 
-  .wf-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-6);
-    padding: var(--space-3) var(--space-5);
-    border-top: 1px solid var(--line);
-    font-size: var(--text-xs);
-    color: var(--text-3);
-  }
-
-  .wf-legend > span {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .wf-legend .node {
+  .sample {
     width: 14px;
     height: 14px;
     border-width: 1px;
-  }
-
-  .wf-legend svg {
-    width: 12px;
-    height: 12px;
   }
 
   .terminals {
@@ -719,7 +630,7 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
   }
 
   @container (max-width: 760px) {
-    .wf-body {
+    .board {
       grid-template-columns: 7.5rem minmax(0, 1fr);
       padding-inline: var(--space-4);
     }
@@ -731,15 +642,19 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
 
   /* Narrow: steps run down the left, one column per process. */
   @container (max-width: 34rem) {
-    .wf {
+    /* The status lines are short enough to stay beside the name. */
+    :global(.demo.wf .demo-head) {
+      flex-direction: row;
+      align-items: center;
+    }
+
+    :global(.demo.wf .demo-status) {
+      justify-items: end;
+    }
+
+    .board {
       --row: 3rem;
-    }
 
-    .wf-title .faint {
-      display: none;
-    }
-
-    .wf-body {
       grid-template-columns: minmax(0, 1fr) 5.25rem 5.25rem;
       grid-template-rows: auto auto;
       column-gap: var(--space-2);
@@ -841,11 +756,6 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     .head {
       left: 50%;
       top: calc(var(--p, 0) * 100%);
-    }
-
-    .wf-legend {
-      padding-inline: var(--space-4);
-      gap: var(--space-2) var(--space-4);
     }
   }
 

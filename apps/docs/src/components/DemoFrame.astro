@@ -1,30 +1,33 @@
 ---
 /*
-  The card around the queue, pub/sub and cron diagrams, in CrashDemo's style:
-  a header with the name and a live status line, the drawing, and a legend.
+  The card around every animated diagram: a header with the name and a live
+  status line, the drawing, and a legend.
 
   Motion is CSS only. Each moving part carries its times in seconds as
   custom properties (see lib in demo.ts), and the keyframes below play them
   once. The script restarts the pass every `loop` seconds while the figure is
   on screen. Without it, offscreen and with reduced motion, the base styles
-  show the last frame of the story.
+  show the last frame of the story. Without `loop` the frame stays still and
+  the diagram runs its own story, as CrashDemo does.
 */
-type Props = {
+import type { HTMLAttributes } from "astro/types";
+
+type Props = Omit<HTMLAttributes<"figure">, "class" | "style"> & {
   /** Mono name in the header: the queue, channel or job. */
   name: string;
   meta?: string;
   /** What the drawing shows, for screen readers. The drawing is hidden from them. */
   summary: string;
   /** Seconds in one pass of the story. */
-  loop: number;
+  loop?: number;
   /** A 16x16 stroke icon path for the header. */
   icon: string;
   class?: string;
 };
 
-const { name, meta, summary, loop, icon, class: className } = Astro.props;
+const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.props;
 ---
-<figure class:list={["demo", className]} data-demo data-loop={loop} style={`--loop: ${loop}s`}>
+<figure class:list={["demo", className]} data-demo={loop ? "" : undefined} data-loop={loop} style={loop ? `--loop: ${loop}s` : undefined} {...rest}>
   <figcaption class="sr-only">{summary}</figcaption>
 
   <div class="demo-head" aria-hidden="true">
@@ -224,6 +227,87 @@ const { name, meta, summary, loop, icon, class: className } = Astro.props;
       padding-inline: var(--space-4);
       gap: var(--space-2) var(--space-4);
     }
+  }
+
+  /*
+    Wired diagrams (queue, pub/sub): boxes on a stage, joined by hairlines.
+    :where leaves these selectors one class heavy, so each diagram's own rules
+    place and adjust its boxes.
+  */
+  :global(:where(.demo .stage) .wires) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  :global(:where(.demo .stage) .wires.narrow) {
+    display: none;
+  }
+
+  /* Hairlines stay one pixel wide however the box stretches. */
+  :global(:where(.demo .stage) .wire) {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* Boxes sit centered on their wires' end points. */
+  :global(:where(.demo .stage) .node) {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--w);
+    translate: -50% -50%;
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    background: var(--demo-bg);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+  }
+
+  :global(:where(.demo .stage) .ring) {
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--text);
+    border-radius: inherit;
+    box-shadow: 0 0 18px var(--glow);
+  }
+
+  :global(:where(.demo .stage) .label) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  :global(:where(.demo .stage) .who) {
+    font-size: var(--text-sm);
+    font-weight: 550;
+    color: var(--text);
+  }
+
+  :global(:where(.demo .stage) .type) {
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+  }
+
+  /* A box's state lines share one cell and replace each other in place. */
+  :global(:where(.demo .stage) .states) {
+    display: grid;
+    justify-items: end;
+  }
+
+  :global(:where(.demo .stage) .states > *) {
+    --lag: 0.2s;
+    grid-area: 1 / 1;
   }
 
   /*
@@ -464,6 +548,20 @@ const { name, meta, summary, loop, icon, class: className } = Astro.props;
       --y1: var(--ny1);
       --ex: var(--nex);
       --ey: var(--ney);
+    }
+
+    :global(:where(.demo .stage) .wires.wide) {
+      display: none;
+    }
+
+    :global(:where(.demo .stage) .wires.narrow) {
+      display: block;
+    }
+  }
+
+  @container demo (max-width: 34rem) {
+    :global(:where(.demo .stage) .who) {
+      font-size: var(--text-xs);
     }
   }
 </style>
