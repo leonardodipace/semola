@@ -6,6 +6,7 @@ import {
   DuplicateWorkflowError,
   defineWorkflow,
   getWorkflow,
+  getWorkflowHistory,
   type HistoryEvent,
   listWorkflows,
   NonRetryableStepError,
@@ -704,10 +705,12 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await waitStatus(wf, executionId, "failed");
     await wf.stop();
 
-    const rows = await new WorkflowStore(redis, name).loadHistory(executionId);
-    const history = rows.map((raw) => JSON.parse(raw));
+    const history = await wf.history(executionId);
 
     expect(seen).toEqual(history);
+    expect(await getWorkflowHistory(redis, { name, executionId })).toEqual(
+      history,
+    );
     expect(seen.map((event) => event.type)).toEqual([
       "WorkflowStarted",
       "StepStarted",
@@ -730,9 +733,9 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     const failedAttempts = willRetries.filter((value) => value !== undefined);
 
     expect(failedAttempts).toEqual([true, false]);
-    expect([...startedAts]).toEqual([history[0].timestamp]);
+    const at = (index: number) => history[index]?.timestamp;
 
-    const at = (index: number) => history[index].timestamp;
+    expect<(number | undefined)[]>([...startedAts]).toEqual([at(0)]);
 
     expect(stepStartedAts).toEqual([
       undefined,
@@ -1598,7 +1601,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await next.stop();
   });
 
-  test("cancel and resume return not found on unknown execution", async () => {
+  test("cancel, resume and history return not found on unknown execution", async () => {
     const redis = createRedis();
 
     const wf = defineWorkflow({
@@ -1618,8 +1621,31 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await expect(wf.resume("nonexistent")).rejects.toBeInstanceOf(
       NotFoundError,
     );
+    await expect(wf.history("nonexistent")).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
 
     await wf.stop();
+  });
+
+  test("history returns not found once the stored events are gone", async () => {
+    const redis = createRedis();
+    const name = `history-gone-${crypto.randomUUID()}`;
+
+    const wf = defineWorkflow({
+      name,
+      redis,
+      ...fast,
+      handler: async () => "ok",
+    });
+
+    const { executionId } = await wf.start({});
+    await waitStatus(wf, executionId, "completed");
+    await wf.stop();
+
+    await redis.del(`workflow:${name}:history:${executionId}`);
+
+    await expect(wf.history(executionId)).rejects.toBeInstanceOf(NotFoundError);
   });
 
   describe("api edges", () => {
@@ -2464,6 +2490,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       ).toBeNull();
       expect(failed.map((item) => item.id)).toEqual(["e1"]);
       expect(failHooks).toBe(0);
+      await expect(wf.history("e1")).rejects.toBeInstanceOf(SerializationError);
     });
 
     test("unreadable compensating execution keeps its forward failure", async () => {
@@ -2604,9 +2631,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       await waitStatus(wf, "psk-2", "completed");
 
       expect(maxConcurrent).toBe(1);
-      expect(
-        (await new WorkflowStore(redis, name).getMeta("psk-1"))?.partitionKey,
-      ).toBe("a");
+      expect((await wf.get("psk-1")).partitionKey).toBe("a");
 
       await other.stop();
       await wf.stop();
@@ -3013,6 +3038,8 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       });
 
       expect(single.map((item) => item.id)).toEqual(["arr-b-1"]);
+      expect(single[0]?.cancelRequestedAt).toBeNull();
+      expect(single[0]?.partitionKey).toBeNull();
     });
 
     test("skips incomplete meta rows", async () => {
@@ -3121,6 +3148,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
 
       expect(viaHelper).toEqual(viaInstance);
       expect(viaHelper.result).toBe(42);
+      expect(viaHelper.partitionKey).toBeNull();
 
       await wf.stop();
     });
@@ -3139,17 +3167,15 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       await wf.stop();
 
       const { executionId } = await wf.start(undefined);
+      const before = await wf.get(executionId);
       const requested = await cancelWorkflow(redis, { name, executionId });
-      const cancelRequestedAt = await redis.hget(
-        `workflow:${name}:meta:${executionId}`,
-        "cancelRequestedAt",
-      );
+      const after = await wf.get(executionId);
 
       expect(requested.executionId).toBe(executionId);
       expect(requested.status).toBe("pending");
       expect(requested.cancelledAt).toBeNull();
-      expect(cancelRequestedAt).not.toBe("");
-      expect(cancelRequestedAt).not.toBeNull();
+      expect(before.cancelRequestedAt).toBeNull();
+      expect(after.cancelRequestedAt).toBeGreaterThanOrEqual(after.createdAt);
     });
   });
 

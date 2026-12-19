@@ -17,6 +17,7 @@ import {
   cancelWorkflow,
   defineWorkflow,
   getWorkflow,
+  getWorkflowHistory,
   listWorkflows,
   NotFoundError,
   type WorkflowExecution,
@@ -110,8 +111,9 @@ while (
 console.log(execution.status, execution.result, execution.error);
 // error: failure message; errorName: its `name` (both null until a failure is recorded)
 // compensationError / compensationErrorName: why the unwind failed (null unless it did)
+// cancelRequestedAt / partitionKey: null when no cancel was requested / no key is stored
 console.log(execution.steps);
-// steps: { name, completedAt }[] - return values stay in history, not on get()
+// steps: { name, completedAt }[] - return values are in history(), not on get()
 ```
 
 ### Wait for a child workflow
@@ -202,7 +204,7 @@ for (const item of failed) {
 }
 ```
 
-Results are lightweight `WorkflowListItem` snapshots. Use `getWorkflow()` (or instance `get()`) for input, result, error, and step details. Filter `name` with a string or string array; resume through the matching workflow instance.
+Results are lightweight `WorkflowListItem` snapshots (status, timestamps, `cancelRequestedAt`, `partitionKey`). Use `getWorkflow()` (or instance `get()`) for input, result, error, and step details. Filter `name` with a string or string array; resume through the matching workflow instance.
 
 ### Get or cancel by name
 
@@ -227,6 +229,19 @@ console.log(requested.status);
 ```
 
 `cancelWorkflow()` only records the cancel request. A process running `defineWorkflow` for that name picks it up and moves the execution to `cancelled` (after unwinding `compensate` steps); until then status stays as it was. Terminal (`completed`, `failed`, `cancelled`) and `compensating` executions record no request and stay unchanged; the returned `status` shows where they are.
+
+### Read history
+
+`history(executionId)` and `getWorkflowHistory()` return the stored events in order, in the same shape `onEvent` delivers.
+
+```typescript
+const events = await onboard.history(executionId);
+
+const sameEvents = await getWorkflowHistory(redisClient, {
+  name: "onboard-user",
+  executionId,
+});
+```
 
 ### Compensate steps
 
@@ -565,7 +580,7 @@ Terminal `meta` and `history` keys receive `PEXPIRE` from `retentionTTL` in the 
 - Keep `step` / `sleep` call order and names stable across deploys; replay matches history by call sequence (`a0`, `a1`, …), and a renamed step at the same position is nondeterminism.
 - Duplicate `defineWorkflow({ name })` in the same process throws `DuplicateWorkflowError`.
 - Workers run embedded in your Bun process against Redis, not as a separate matching service.
-- `get().steps` is `{ name, completedAt }[]` from completed history events (not a separate meta cache). Step return values are not exposed on `get()`.
+- `get().steps` is `{ name, completedAt }[]` from completed history events (not a separate meta cache). Step return values are not exposed on `get()`; use `history()`.
 - Successful step results are written to history even if cancel arrives mid-handler; the next advance then honors cancel.
 - `compensate` runs for every started step (completed or not), newest first. Undos are at-least-once and must be idempotent and tolerate partial or no effects. `resume()` after compensation throws.
 
