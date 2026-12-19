@@ -1,0 +1,365 @@
+---
+import Footprint from "../components/Footprint.astro";
+import Icon from "../components/Icon.astro";
+import InstallCommand from "../components/InstallCommand.astro";
+import bundles from "../data/bundles.json";
+import { npm } from "../lib/npm";
+import Base from "../layouts/Base.astro";
+import { bundleOf, kb, SITE, STACKS } from "../lib/site";
+
+const queueSize = bundleOf("queue").gzipBytes;
+const sizes = [...bundles.modules].sort((a, b) => b.gzipBytes - a.gzipBytes);
+const largest = sizes[0]!.gzipBytes;
+
+const oneDefinition = [
+  { thing: "Request validation", assembled: "Zod schema in the route", semola: "Route schema" },
+  { thing: "Handler types", assembled: "Inferred by @hono/zod-openapi", semola: "Route schema" },
+  { thing: "OpenAPI document", assembled: "createRoute() beside the handler", semola: "Route schema" },
+  { thing: "Typed client", assembled: "hono/client, from a type-only import of the app", semola: "Route handles, a runtime import of the server module" },
+  { thing: "Job payload type", assembled: "BullMQ generic, kept in sync by hand", semola: "<code>Queue</code> type parameter" },
+  { thing: "Table and row types", assembled: "Drizzle table definitions", semola: "<code>defineTable()</code>" },
+  { thing: "Workflow input and result", assembled: "Inngest event schemas", semola: "<code>defineWorkflow</code> type parameters" },
+];
+
+const adopt = [
+  {
+    title: "Start with one module",
+    text: "Run the queue next to the ORM you already have, or the ORM behind your current router. Add the rest when it fits.",
+  },
+  {
+    title: "Keep your validator",
+    text: "Routes and CLI commands accept <code>semola/schema</code> or any Standard Schema library, such as Zod, Valibot or ArkType.",
+  },
+  {
+    title: "Use the clients you run",
+    text: "On Bun, the Redis client and SQL driver are built in. Elsewhere, pass ioredis, node-redis or Valkey GLIDE for Redis, and <code>pg</code>, postgres.js or <code>node:sqlite</code> for the ORM.",
+  },
+];
+
+const { assembled, lean } = STACKS;
+---
+<Base
+  title="Why one package instead of a dependency tree"
+  description="What installing semola adds compared with Hono, Zod, BullMQ, Drizzle and Inngest, how one type system replaces several schemas and what each module adds to your bundle."
+  ogTitle="One package with no dependencies, compared with the stack it replaces"
+  breadcrumbs={[{ name: "Why Semola", path: "/why" }]}
+>
+  <header class="page-hero container">
+    <span class="eyebrow">Why Semola</span>
+    <h1 class="h-display">One package with no dependencies, compared with the stack it replaces.</h1>
+    <p class="lead">A typical TypeScript backend installs {lean.packageCount} to {assembled.packageCount} packages, depending on the workflow engine. Semola does the same jobs in one package, with one set of types.</p>
+  </header>
+
+  <div class="container">
+    <section class="section" id="footprint" aria-labelledby="footprint-title">
+      <div class="head section-head">
+        <span class="eyebrow"><span class="idx">01</span>Install</span>
+        <h2 class="h-section" id="footprint-title">One package in <code>node_modules</code>.</h2>
+        <p class="lead">Every package you install runs with full access to your server. Semola's <code>package.json</code> lists no dependencies, so installing it adds one package.</p>
+      </div>
+      <Footprint detailed />
+      {npm.provenance && <p class="note">The latest release on npm carries <a href="https://docs.npmjs.com/generating-provenance-statements">provenance</a> from the repository's publish workflow. <code>npm audit signatures</code> verifies it.</p>}
+    </section>
+
+    <section class="section defer short" id="types" aria-labelledby="types-title">
+      <div class="head section-head">
+        <span class="eyebrow"><span class="idx">02</span>Types</span>
+        <h2 class="h-section" id="types-title">One type system across modules.</h2>
+        <p class="lead">An assembled stack often describes the same user four or five times. In Semola, the route schema covers four rows and the compiler checks the rest.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="types">
+          <caption class="sr-only">Source of each type in an assembled stack and in Semola</caption>
+          <thead>
+            <tr><th scope="col">Type</th><th scope="col">Assembled stack</th><th scope="col">Semola</th></tr>
+          </thead>
+          <tbody>
+            {oneDefinition.map((row) => (
+              <tr><th scope="row">{row.thing}</th><td data-label="Assembled stack">{row.assembled}</td><td class="semola" data-label="Semola" set:html={row.semola} /></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="note">See it work on the <a href="/modules/api">semola/api page</a>: a compile error for a field the response does not declare, and a typed client with no generator.</p>
+    </section>
+
+    <section class="section defer short" id="bundles" aria-labelledby="bundles-title">
+      <div class="head section-head">
+        <span class="eyebrow"><span class="idx">03</span>Imports</span>
+        <h2 class="h-section" id="bundles-title">One import path per module.</h2>
+        <p class="lead">Each module is its own entry point. Import only <code>semola/queue</code> and your bundle carries {kb(queueSize)} of Semola, gzipped. None of the ORM, none of the router.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="sizes">
+          <caption class="sr-only">Minified and gzipped size of each module bundled alone</caption>
+          <thead>
+            <tr><th scope="col">Module</th><th scope="col" class="min right">Minified</th><th scope="col" class="right">Gzipped</th></tr>
+          </thead>
+          <tbody>
+            {sizes.map((module) => (
+              <tr>
+                <th scope="row"><a class="mono" href={module.name.replace("semola/", "/modules/")}>{module.name}</a></th>
+                <td class="tnum mono num min right">{kb(module.bytes)}</td>
+                <td class="gz"><div class="size-cell"><span class="bar" style={`--w: ${Math.max(1.5, (module.gzipBytes / largest) * 100)}%`} /><span class="tnum mono num">{kb(module.gzipBytes)}</span></div></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Each module bundled alone with every export imported, then minified and gzipped. Named imports tree-shake further.</p>
+    </section>
+
+    <section class="section defer short" id="adopt" aria-labelledby="adopt-title">
+      <div class="head section-head">
+        <span class="eyebrow"><span class="idx">04</span>Adoption</span>
+        <h2 class="h-section" id="adopt-title">Adopt it one module at a time.</h2>
+        <p class="lead">Semola is a set of libraries, not a framework. It fits into the service you already run.</p>
+      </div>
+      <ul class="adopt">
+        {adopt.map((item) => (
+          <li>
+            <h3>{item.title}</h3>
+            <p set:html={item.text} />
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="cta" aria-labelledby="cta-title">
+      <h2 class="h-section" id="cta-title">Start with one module.</h2>
+      <p>Pick a route, a job, a workflow or a table. Each quickstart is one file you can run.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/docs/getting-started">Get started</a>
+        <InstallCommand />
+        <a class="btn btn-secondary" href={SITE.repo}><Icon name="github" size={14} /> Source on GitHub</a>
+      </div>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .page-hero {
+    display: grid;
+    gap: var(--space-5);
+    padding-block: clamp(var(--space-12), 7vw, var(--space-20)) var(--space-8);
+  }
+
+  .page-hero h1 {
+    max-width: 22ch;
+  }
+
+  .page-hero .lead {
+    max-width: 44rem;
+  }
+
+  .section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    padding-block: clamp(var(--space-12), 6vw, var(--space-20));
+    border-top: 1px solid var(--line);
+  }
+
+  .head {
+    margin-bottom: 0;
+  }
+
+  .head p {
+    color: var(--text-2);
+    line-height: 1.65;
+  }
+
+  .note {
+    max-width: 52rem;
+    font-size: var(--text-sm);
+    color: var(--text-3);
+    line-height: 1.6;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  th,
+  td {
+    padding: var(--space-3) var(--space-5);
+    text-align: left;
+    border-bottom: 1px solid var(--line);
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  thead th {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-3);
+    background: var(--surface-1);
+  }
+
+  tbody th {
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  td {
+    color: var(--text-2);
+  }
+
+  .semola {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .num {
+    white-space: nowrap;
+  }
+
+  .right {
+    text-align: right;
+  }
+
+
+  .sizes .gz {
+    width: 55%;
+  }
+
+  .sizes a:hover {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
+    text-underline-offset: 0.22em;
+  }
+
+
+  .adopt {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .adopt li {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    padding: var(--space-6);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    box-shadow: var(--highlight-top), var(--shadow-sm);
+  }
+
+  .adopt h3 {
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+
+  .adopt p {
+    font-size: var(--text-sm);
+    color: var(--text-2);
+    line-height: 1.65;
+  }
+
+  .cta {
+    display: grid;
+    gap: var(--space-5);
+    justify-items: start;
+    padding-block: var(--space-20) var(--space-24);
+    border-top: 1px solid var(--line);
+  }
+
+  .cta p {
+    max-width: 44rem;
+    color: var(--text-2);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  @media (max-width: 860px) {
+    .adopt {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Phones: the actions stack full width, as on the home page. */
+  @media (max-width: 520px) {
+    .actions {
+      flex-direction: column;
+      align-items: stretch;
+      width: 100%;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .sizes .min {
+      display: none;
+    }
+
+    th,
+    td {
+      padding-inline: var(--space-4);
+    }
+
+    /* The types table becomes one block per type, Semola first. */
+    .types thead {
+      display: none;
+    }
+
+    .types,
+    .types tbody,
+    .types tr,
+    .types th,
+    .types td {
+      display: block;
+    }
+
+    .types tr {
+      display: grid;
+      gap: var(--space-1);
+      padding: var(--space-4);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .types tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    .types th,
+    .types td {
+      padding: 0;
+      border: 0;
+      white-space: normal;
+    }
+
+    .types td::before {
+      content: attr(data-label) ": ";
+      font-family: var(--font-sans);
+      font-size: var(--text-xs);
+      color: var(--text-3);
+    }
+
+    .types td.semola {
+      order: 1;
+    }
+
+    .types td:not(.semola) {
+      order: 2;
+    }
+  }
+</style>

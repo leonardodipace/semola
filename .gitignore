@@ -6,13 +6,6 @@ out
 dist
 *.tgz
 
-# docs site
-apps/docs/.next
-apps/docs/.open-next
-apps/docs/.source
-apps/docs/.wrangler
-apps/docs/.review
-
 # code coverage
 coverage
 *.lcov
@@ -40,4 +33,3 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Finder (MacOS) folder config
 .DS_Store
 
-apps/docs/.dev.vars

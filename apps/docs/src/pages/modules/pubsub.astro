@@ -1,0 +1,30 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import PubSubDemo from "../../components/PubSubDemo.astro";
+import Module from "../../layouts/Module.astro";
+import { examplesOf } from "../../lib/modules";
+
+const [fanOut, memory] = examplesOf("pubsub");
+---
+<Module module="pubsub">
+  <Feature title={fanOut!.title} id="example" stack>
+    <p set:html={fanOut!.text} />
+    <div slot="demo" class="stack">
+      <PubSubDemo />
+      <CodeBlock code={fanOut!.code} file={fanOut!.name} />
+    </div>
+  </Feature>
+
+  <Feature title={memory!.title} id="example-2">
+    <p set:html={memory!.text} />
+    <CodeBlock slot="demo" code={memory!.code} file={memory!.name} />
+  </Feature>
+</Module>
+
+<style>
+  .stack {
+    display: grid;
+    gap: var(--space-8);
+  }
+</style>

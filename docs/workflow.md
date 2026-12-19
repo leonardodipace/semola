@@ -8,7 +8,7 @@ Workflows run multi-step processes that survive restarts. Each named `step` cach
 
 Needs a Redis client: `Bun.RedisClient` as-is, or ioredis, node-redis, or Valkey GLIDE through a [`semola/redis`](/docs/redis) adapter.
 
-Workflow names must be unique in the process. Execution IDs must be unique per workflow name (Redis keys are `workflow:{name}:…`).
+Workflow names must be unique in the process. Execution IDs must be unique per workflow name (Redis keys are `workflow:<name>:…`).
 
 ## Import
 
@@ -71,7 +71,7 @@ Steps are **at-least-once**. `step` bodies must be idempotent; a crash mid-step 
 
 ## Multi-replica and automatic recovery
 
-N Bun processes may register the same workflow `name` against the same Redis. Work is distributed via one sorted set of executions scored by when each next needs advancing, plus per-execution leases (`lockTTL`). A worker claims a due execution by taking its lease and pushing its score `lockTTL` ahead; the heartbeat keeps pushing it while the run is alive. When the run stops it leaves the score at the next thing it waits for: a `sleep`'s fire time or a retry's backoff. Sleeping executions cost nothing until they are due.
+Any number of Bun processes may register the same workflow `name` against the same Redis. Work is distributed via one sorted set of executions scored by when each next needs advancing, plus per-execution leases (`lockTTL`). A worker claims a due execution by taking its lease and pushing its score `lockTTL` ahead; the heartbeat keeps pushing it while the run is alive. When the run stops it leaves the score at the next thing it waits for: a `sleep`'s fire time or a retry's backoff. Sleeping executions cost nothing until they are due.
 
 If a replica dies mid-run, its execution simply comes due again once `lockTTL` passes, and any replica (or the same process after restart) picks it up. If a run hits an internal error instead (for example a Redis failure), the replica hands the execution back to be retried after `retryBackoff.baseDelay` (at least `pollInterval`). There is no orphan scan, and you do not need to call `resume()` for crash recovery.
 
@@ -551,12 +551,12 @@ Prefix: `workflow:`
 
 | Key                                     | Purpose                                                                                                                                                        |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflow:{name}:history:{executionId}` | append-only event list, written by `start`, `resume`, and the lease holder                                                                                     |
-| `workflow:{name}:meta:{executionId}`    | status, result/error, timestamps, and `cancelRequestedAt` (set by `cancel` or `cancelWorkflow`, cleared by `resume`)                                           |
-| `workflow:{name}:lease:{executionId}`   | owner token + TTL                                                                                                                                              |
-| `workflow:{name}:due`                   | sorted set of non-terminal execution ids, scored by when each next needs advancing (ms epoch)                                                                  |
-| `workflow:{name}:terminal`              | zset of terminal execution ids when `retentionMax` is set                                                                                                      |
-| `workflow:{name}:capacity:{key}`        | sorted set of execution ids holding a capacity slot, scored by slot expiry (ms epoch). Key `*` is the unpartitioned pool; `partitionBy` keys are per-key pools |
+| `workflow:<name>:history:<executionId>` | append-only event list, written by `start`, `resume`, and the lease holder                                                                                     |
+| `workflow:<name>:meta:<executionId>`    | status, result/error, timestamps, and `cancelRequestedAt` (set by `cancel` or `cancelWorkflow`, cleared by `resume`)                                           |
+| `workflow:<name>:lease:<executionId>`   | owner token + TTL                                                                                                                                              |
+| `workflow:<name>:due`                   | sorted set of non-terminal execution ids, scored by when each next needs advancing (ms epoch)                                                                  |
+| `workflow:<name>:terminal`              | zset of terminal execution ids when `retentionMax` is set                                                                                                      |
+| `workflow:<name>:capacity:<key>`        | sorted set of execution ids holding a capacity slot, scored by slot expiry (ms epoch). Key `*` is the unpartitioned pool; `partitionBy` keys are per-key pools |
 
 Terminal `meta` and `history` keys receive `PEXPIRE` from `retentionTTL` in the same script that records the terminal status (or are `UNLINK`ed there when `retentionTTL` is `0`). `retentionMax` trimming runs right after that terminal write. Leases and capacity slots keep using `lockTTL`. `listWorkflows` skips empty SCAN hits (expired tombstones).
 

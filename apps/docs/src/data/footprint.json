@@ -1,0 +1,96 @@
+{
+  "recordedAt": "2026-12-19",
+  "semola": "0.6.11",
+  "method": "npm install --omit=dev --ignore-scripts into an empty folder, then count every entry under node_modules in package-lock.json and sum file sizes on disk. Each package is also installed alone for the breakdown.",
+  "npm": "11.21.3",
+  "stacks": [
+    {
+      "id": "semola",
+      "label": "semola",
+      "packages": [
+        "semola"
+      ],
+      "packageCount": 1,
+      "bytes": 580367,
+      "breakdown": []
+    },
+    {
+      "id": "semola-node",
+      "label": "semola on Node",
+      "packages": [
+        "semola",
+        "ioredis",
+        "pg"
+      ],
+      "packageCount": 22,
+      "bytes": 2740204,
+      "breakdown": []
+    },
+    {
+      "id": "assembled",
+      "label": "Hono stack",
+      "packages": [
+        "hono",
+        "@hono/zod-openapi",
+        "zod",
+        "bullmq",
+        "drizzle-orm",
+        "inngest"
+      ],
+      "packageCount": 289,
+      "bytes": 137951851,
+      "breakdown": [
+        {
+          "name": "hono",
+          "version": "5.0.3",
+          "packageCount": 1,
+          "bytes": 717011
+        },
+        {
+          "name": "@hono/zod-openapi",
+          "version": "1.6.4",
+          "packageCount": 7,
+          "bytes": 8195812
+        },
+        {
+          "name": "zod",
+          "version": "4.6.7",
+          "packageCount": 1,
+          "bytes": 6149378
+        },
+        {
+          "name": "bullmq",
+          "version": "6.8.0",
+          "packageCount": 16,
+          "bytes": 11553392
+        },
+        {
+          "name": "drizzle-orm",
+          "version": "0.45.4",
+          "packageCount": 1,
+          "bytes": 10521375
+        },
+        {
+          "name": "inngest",
+          "version": "4.28.1",
+          "packageCount": 267,
+          "bytes": 108462115
+        }
+      ]
+    },
+    {
+      "id": "assembled-no-workflow",
+      "label": "Hono stack without a workflow engine",
+      "packages": [
+        "hono",
+        "@hono/zod-openapi",
+        "zod",
+        "bullmq",
+        "drizzle-orm"
+      ],
+      "packageCount": 24,
+      "bytes": 30270375,
+      "breakdown": []
+    }
+  ]
+}

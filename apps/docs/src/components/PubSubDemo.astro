@@ -1,0 +1,354 @@
+---
+/*
+  semola/pubsub, animated: one publish() reaches three subscribed processes at
+  the same moment, for three messages in a row. The message is the OrderEvent
+  from the sample next to it. On Redis each process has its own subscriber connection, so PUBLISH hands
+  the same JSON to all three at once and each handler gets it parsed and typed.
+*/
+import DemoFrame from "./DemoFrame.astro";
+import { at, lines, ride } from "./demo";
+
+const LOOP = 10;
+
+const paths: Record<"wide" | "narrow", Record<string, string>> = {
+  wide: {
+    pc: "M12 50 L47 50",
+    s1: "M47 50 C65.5 50 65.5 17 84 17",
+    s2: "M47 50 L84 50",
+    s3: "M47 50 C65.5 50 65.5 83 84 83",
+  },
+  narrow: {
+    pc: "M50 13 L50 42",
+    s1: "M50 42 C50 61 17 61 17 80",
+    s2: "M50 42 L50 80",
+    s3: "M50 42 C50 61 83 61 83 80",
+  },
+};
+
+// Packets leave from the publisher's edge, not its center, so none shows half hidden.
+const LEAVE = { wide: "M21 50 L47 50", narrow: "M50 25 L50 42" };
+
+const TO_CHANNEL = 0.6;
+const TO_SUBSCRIBERS = 0.7;
+
+// Each message: the time publish() is called, and its payload.
+const messages = [
+  { at: 0.5, orderId: "o_42", status: "paid" },
+  { at: 3.5, orderId: "o_42", status: "shipped" },
+  { at: 6.5, orderId: "o_43", status: "paid" },
+].map((message) => {
+  const atChannel = message.at + TO_CHANNEL;
+  const leaves = atChannel + 0.05;
+
+  return { ...message, atChannel, leaves, delivered: leaves + TO_SUBSCRIBERS };
+});
+
+const [first] = messages;
+const last = messages.at(-1)!;
+
+const subscribers = [
+  { key: "s1", name: "mailer" },
+  { key: "s2", name: "search" },
+  { key: "s3", name: "dashboard" },
+];
+
+const status = lines([
+  { at: 0, text: "3 processes subscribed to orders" },
+  ...messages.flatMap((message, index) => [
+    { at: message.at, text: `Publishing message ${index + 1} to orders` },
+    { at: message.delivered, text: "All 3 subscribers got it at once" },
+  ]),
+  { at: last.delivered + 0.8, text: "3 messages, each to all 3 subscribers" },
+]);
+
+// The payload in the publish() call changes just before each publish.
+const sent = messages.map((message, index) => ({ ...message, from: index === 0 ? 0 : message.at - 0.4, to: messages[index + 1] && messages[index + 1]!.at - 0.4 }));
+
+const received = messages.map((message, index) => ({ ...message, from: message.delivered, to: messages[index + 1]?.delivered }));
+
+// One span per run of equal values, so a field that does not change does not blink.
+type Shown = { orderId: string; status: string; from: number; to?: number };
+const runs = (shown: Shown[], key: "orderId" | "status") =>
+  shown.reduce<{ value: string; from: number; to?: number }[]>((merged, item) => {
+    const previous = merged.at(-1);
+    if (previous?.value === item[key]) previous.to = item.to;
+    else merged.push({ value: item[key], from: item.from, to: item.to });
+    return merged;
+  }, []);
+
+const summary =
+  'A publisher calls publish() on the orders channel with an OrderEvent: order o_42, status "paid". The one message fans out to three subscribed processes, mailer, search and dashboard, and all three handlers receive it at the same moment. Two more messages, o_42 "shipped" and o_43 "paid", reach all three the same way.';
+---
+<DemoFrame name="orders" meta="PubSub<OrderEvent>" summary={summary} loop={LOOP} icon="M8 8m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0M4.5 4.5a5 5 0 0 0 0 7M11.5 4.5a5 5 0 0 1 0 7M2.5 2.5a8 8 0 0 0 0 11M13.5 2.5a8 8 0 0 1 0 11">
+  <Fragment slot="status">
+    {status.map((line) => (
+      <span {...at("", line.at, line.until)}><span class="dot" />{line.text}</span>
+    ))}
+  </Fragment>
+
+  <div class="stage">
+    {(["wide", "narrow"] as const).map((layout) => (
+      <svg class:list={["wires", layout]} viewBox="0 0 100 100" preserveAspectRatio="none">
+        {Object.values(paths[layout]).map((wire) => <path class="wire" d={wire} />)}
+        {messages.flatMap((message) => [
+          <path class="lit flash" style={`--in: ${message.at}s`} d={paths[layout].pc} />,
+          ...subscribers.map((subscriber) => <path class="lit flash" style={`--in: ${message.leaves}s`} d={paths[layout][subscriber.key]} />),
+        ])}
+      </svg>
+    ))}
+
+    {messages.flatMap((message) => [
+      <span class="rider" style={ride(message.at, LEAVE.wide, LEAVE.narrow, TO_CHANNEL)}>
+        <span><span class="packet"><span class="bead" />OrderEvent</span></span>
+      </span>,
+      ...subscribers.map((subscriber) => (
+        <span class="rider" style={ride(message.leaves, paths.wide[subscriber.key]!, paths.narrow[subscriber.key]!, TO_SUBSCRIBERS)}>
+          <span><span class="packet"><span class="bead" />OrderEvent</span></span>
+        </span>
+      )),
+    ])}
+
+    <div class="node publisher">
+      {messages.map((message) => <span class="ring flash" style={`--in: ${message.at}s`} />)}
+      <span class="label">Publisher</span>
+      <code class="call">
+        <span class="line">orders.<span class="fn">publish</span>{"({"}</span>
+        <span class="line indent wide-only">orderId: <span class="swap">{runs(sent, "orderId").map((run) => <span {...at("", run.from, run.to)}><span class="str">"{run.value}"</span>,</span>)}</span></span>
+        <span class="line indent">status: <span class="swap">{runs(sent, "status").map((run) => <span {...at("", run.from, run.to)}><span class="str">"{run.value}"</span>,</span>)}</span></span>
+        <span class="line">{"})"}</span>
+      </code>
+    </div>
+
+    <div class="node channel">
+      {messages.map((message) => <span class="ring flash" style={`--in: ${message.atChannel}s`} />)}
+      {messages.map((message) => <span class="burst" style={`--in: ${message.atChannel}s; --burst: 1.5`} />)}
+      <span class="mono key">orders</span>
+      <span class="type">channel</span>
+    </div>
+
+    {subscribers.map((subscriber) => (
+      <div class:list={["node", "subscriber", subscriber.key]}>
+        {messages.map((message) => <span class="ring flash" style={`--in: ${message.delivered}s`} />)}
+        <span class="label">
+          <span class="who">{subscriber.name}</span>
+          <span class="states">
+            <span {...at("", 0, first!.delivered)}>Listening</span>
+            <span {...at("got", first!.delivered)}>Received</span>
+          </span>
+        </span>
+        <code class="event">
+          <span class="line wide-only">orderId: <span class="swap">{runs(received, "orderId").map((run) => <span {...at("str", run.from, run.to)}>"{run.value}"</span>)}</span></span>
+          <span class="line"><span class="wide-only">status: </span><span class="swap">{runs(received, "status").map((run) => <span {...at("str", run.from, run.to)}>"{run.value}"</span>)}</span></span>
+        </code>
+      </div>
+    ))}
+  </div>
+
+  <Fragment slot="legend">
+    <span><span class="bead sample" />One publish(), sent as JSON</span>
+    <span>Each handler receives it parsed, as an OrderEvent</span>
+  </Fragment>
+</DemoFrame>
+
+<style>
+  .stage {
+    position: relative;
+    height: 18rem;
+    margin: var(--space-3) var(--space-5);
+  }
+
+  .publisher {
+    --x: 12%;
+    --y: 50%;
+    --w: 12rem;
+  }
+
+  .channel {
+    --x: 47%;
+    --y: 50%;
+    --w: auto;
+    justify-items: center;
+    gap: 0;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-full);
+  }
+
+  .s1 {
+    --x: 84%;
+    --y: 17%;
+  }
+
+  .s2 {
+    --x: 84%;
+    --y: 50%;
+  }
+
+  .s3 {
+    --x: 84%;
+    --y: 83%;
+  }
+
+  .subscriber {
+    --w: 13rem;
+  }
+
+  .burst {
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--text);
+    border-radius: inherit;
+  }
+
+  .states .got {
+    color: var(--text);
+  }
+
+  .key {
+    font-size: var(--text-sm);
+    color: var(--text);
+  }
+
+  /* Code: the call on the publisher, the handler's argument on each subscriber. */
+  code {
+    display: grid;
+    padding: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    line-height: 1.6;
+    color: var(--code-fg);
+    background: none;
+    border: 0;
+    white-space: pre;
+  }
+
+  .fn {
+    color: var(--shiki-token-function);
+  }
+
+  .str {
+    color: var(--shiki-token-string);
+  }
+
+  .swap {
+    display: inline-grid;
+  }
+
+  .swap > * {
+    --lag: 0.2s;
+    grid-area: 1 / 1;
+  }
+
+  .event {
+    color: var(--text-3);
+  }
+
+  .indent {
+    padding-left: 2ch;
+  }
+
+  /* The message in flight. */
+  .packet {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 2px 6px;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--text);
+    white-space: nowrap;
+    background: var(--surface-2);
+    border: 1px solid color-mix(in oklch, var(--text) 45%, transparent);
+    border-radius: var(--radius-full);
+    box-shadow: 0 0 16px var(--glow);
+  }
+
+  /* Packets fade in clear of the node they leave, so three leaving together part first. */
+  :global(.demo[data-play] .rider) .packet {
+    animation-name: pubsub-carry;
+  }
+
+  @keyframes pubsub-carry {
+    0%,
+    18% {
+      opacity: 0;
+    }
+    34%,
+    84% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  .packet .bead {
+    width: 6px;
+    height: 6px;
+  }
+
+  .sample {
+    width: 7px;
+    height: 7px;
+  }
+
+  /* Stacked: top to bottom, the three subscribers side by side. */
+  @container demo (max-width: 56rem) {
+    .stage {
+      height: 24rem;
+      margin-inline: var(--space-3);
+    }
+
+    .publisher {
+      --x: 50%;
+      --y: 13%;
+    }
+
+    .channel {
+      --x: 50%;
+      --y: 42%;
+    }
+
+    .subscriber {
+      --w: min(13rem, 31%);
+      --y: 80%;
+    }
+
+    .s1 {
+      --x: 17%;
+    }
+
+    .s2 {
+      --x: 50%;
+    }
+
+    .s3 {
+      --x: 83%;
+    }
+  }
+
+  /* Phones: names and values only. */
+  @container demo (max-width: 34rem) {
+    .wide-only {
+      display: none;
+    }
+
+    .subscriber {
+      padding-inline: var(--space-2);
+    }
+
+    .subscriber .label {
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .subscriber .states {
+      justify-items: start;
+    }
+
+    .packet {
+      padding-right: 6px;
+      font-size: 0;
+      gap: 0;
+    }
+  }
+</style>

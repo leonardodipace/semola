@@ -1,0 +1,315 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Icon from "../../components/Icon.astro";
+import InstallCommand from "../../components/InstallCommand.astro";
+import ModuleGlyph from "../../components/ModuleGlyph.astro";
+import Docs from "../../layouts/Docs.astro";
+import { sample } from "../../lib/samples";
+import { STARTERS as starters } from "../../lib/starters";
+import { GROUPS, MODULES, SITE } from "../../lib/site";
+
+const headings = [
+  { depth: 2, slug: "install", text: "Install" },
+  { depth: 2, slug: "import", text: "Import what you need" },
+  { depth: 2, slug: "start", text: "Pick a starting point" },
+  { depth: 2, slug: "together", text: "Put them together" },
+  { depth: 2, slug: "on-node", text: "On Node" },
+  { depth: 2, slug: "next", text: "Next steps" },
+];
+
+---
+<Docs
+  title="Get started"
+  description="Install Semola, import the modules you need and run your first route, job, workflow or query."
+  slug="getting-started"
+  headings={headings}
+  eyebrow="Quickstart"
+>
+  <h2 id="install">Install</h2>
+  <p>Semola is one package with no runtime dependencies. Add it to a new or existing project.</p>
+  <div class="install-row"><InstallCommand managers /></div>
+
+  <h2 id="import">Import what you need</h2>
+  <p>
+    Each module has its own subpath, such as <code>semola/api</code> or <code>semola/queue</code>. Import the ones you
+    use and the rest never loads.
+  </p>
+
+  <h2 id="start">Pick a starting point</h2>
+  <p>Each quickstart is one file that runs on its own. Copy it, run it, then change it.</p>
+
+  <div class="starters">
+    <div class="picker" role="tablist" aria-label="Starting points">
+      {starters.map((starter, index) => (
+        <button
+          type="button"
+          role="tab"
+          class="glyph-host"
+          id={`start-tab-${starter.id}`}
+          aria-controls={`start-panel-${starter.id}`}
+          aria-selected={index === 0 ? "true" : "false"}
+          tabindex={index === 0 ? 0 : -1}
+        >
+          <ModuleGlyph name={starter.id} size="sm" />
+          <span class="pick-text">
+            <span class="pick-label">{starter.label}</span>
+            <span class="pick-modules">{starter.modules}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+
+    {starters.map((starter, index) => (
+      <div class="panel" role="tabpanel" id={`start-panel-${starter.id}`} aria-labelledby={`start-tab-${starter.id}`} hidden={index !== 0}>
+        <p set:html={starter.lead} />
+        <CodeBlock code={sample(`start/${starter.file}`, starter.region)} file={starter.file} />
+        <p class="run">
+          <span class="run-cmd"><span class="dollar" aria-hidden="true">$</span><code>bun {starter.file}</code></span>
+          <span set:html={starter.run} />
+        </p>
+        <p class="more"><a href={starter.docs.href}>{starter.docs.text}<Icon name="arrow" size={12} /></a></p>
+      </div>
+    ))}
+  </div>
+
+  <h2 id="together">Put them together</h2>
+  <p>
+    One service can use all of them. The home page follows one order through a typed route, a durable workflow, a
+    queue and a pub/sub channel in a single file.
+  </p>
+  <p><a class="together" href="/#toolkit">See the toolkit example<Icon name="arrow" size={13} /></a></p>
+
+  <h2 id="on-node">On Node</h2>
+  <p>Semola is optimized for Bun, and most modules also run on Node.</p>
+  <p>
+    On Node, wrap an ioredis or node-redis client with <a href="/docs/redis"><code>semola/redis</code></a> and give the
+    ORM <code>node:sqlite</code> or <code>pg</code> in place of Bun's built-in clients.
+  </p>
+
+  <h2 id="next">Next steps</h2>
+  <ul class="next">
+    <li>
+      <a class="next-card primary" href="/docs">
+        <span class="next-title">Read the docs<Icon name="arrow" size={13} /></span>
+        <span class="next-text">Guides and the full reference for all {MODULES.length} modules.</span>
+      </a>
+    </li>
+  </ul>
+  <p>Or open a module page for its examples and what it needs to run.</p>
+  <div class="module-groups">
+    {GROUPS.map((group) => (
+      <div class="module-group">
+        <p class="group-title">{group}</p>
+        <ul class="chips">
+          {MODULES.filter((module) => module.group === group).map((module) => (
+            <li>
+              <a class="chip" href={module.page}>
+                semola/{module.name}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </div>
+  <p>
+    If Semola is useful to you, <a href={SITE.repo}>star it on GitHub</a>
+    or watch releases there. Questions and bugs go to <a href={`${SITE.repo}/issues`}>GitHub issues</a>.
+  </p>
+</Docs>
+
+<style>
+  .install-row {
+    display: flex;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* Quickstart picker: WAI-ARIA tabs, wired by scripts/site.ts. */
+  .picker {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .picker button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    text-align: left;
+    transition: border-color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  }
+
+  .picker button:hover {
+    border-color: var(--line-strong);
+  }
+
+  .picker button[aria-selected="true"] {
+    border-color: color-mix(in oklch, var(--text) 40%, transparent);
+    background: var(--surface-2);
+  }
+
+  .picker button[aria-selected="true"] :global(.glyph) {
+    color: var(--text);
+  }
+
+  .pick-text {
+    display: grid;
+    min-width: 0;
+  }
+
+  .pick-label {
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .pick-modules {
+    overflow: hidden;
+    color: var(--text-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .panel {
+    margin-top: var(--space-5);
+  }
+
+  .panel > :global(* + *) {
+    margin-top: var(--space-4);
+  }
+
+  .run {
+    font-size: var(--text-sm);
+  }
+
+  .run-cmd {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-right: var(--space-2);
+    padding: 0.125rem var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--surface-1);
+    white-space: nowrap;
+  }
+
+  .run-cmd code {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+  }
+
+  .dollar {
+    color: var(--text-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+
+  .more a,
+  .together {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .next {
+    list-style: none;
+    padding: 0;
+  }
+
+  .next-card {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid color-mix(in oklch, var(--accent) 45%, transparent);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    text-decoration: none !important;
+    transition: border-color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  }
+
+  .next-card:hover {
+    border-color: var(--accent);
+    background: var(--surface-2);
+  }
+
+  .next-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .next-text {
+    font-size: var(--text-sm);
+    color: var(--text-2);
+    line-height: 1.55;
+  }
+
+  .module-groups {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .group-title {
+    margin-bottom: var(--space-2);
+    color: var(--text-3);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  .chips li + li {
+    margin-top: 0;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 2rem;
+    padding-inline: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    background: var(--surface-1);
+    color: var(--text-2) !important;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    text-decoration: none !important;
+    transition: border-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  }
+
+  .chip:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+    color: var(--text) !important;
+  }
+
+  @media (max-width: 720px) {
+    .picker {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

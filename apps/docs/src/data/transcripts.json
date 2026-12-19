@@ -1,0 +1,70 @@
+{
+  "recordedAt": "2026-12-19",
+  "semola": "0.6.11",
+  "bun": "1.4.5",
+  "heroTest": [
+    {
+      "prompt": "$",
+      "text": "bun test api.test.ts"
+    },
+    {
+      "text": "api.test.ts:"
+    },
+    {
+      "text": "(pass) GET /users/:id answers 404 for an unknown id [2.45ms]"
+    },
+    {
+      "text": "(pass) POST /users then GET /users/:id round-trips through the typed client [96.18ms]"
+    },
+    {
+      "text": ""
+    },
+    {
+      "text": " 2 pass"
+    },
+    {
+      "text": " 0 fail"
+    },
+    {
+      "text": " 3 expect() calls"
+    },
+    {
+      "text": "Ran 2 tests across 1 file. [156.00ms]"
+    }
+  ],
+  "crash": {
+    "first": [
+      {
+        "prompt": "$",
+        "text": "CRASH=1 bun fulfil.ts"
+      },
+      {
+        "text": "[pid 7096] reserve-stock"
+      },
+      {
+        "text": "[pid 7096] charge-card"
+      },
+      {
+        "text": "[pid 7096] print-label"
+      },
+      {
+        "text": "exit code 1"
+      }
+    ],
+    "second": [
+      {
+        "prompt": "$",
+        "text": "bun fulfil.ts"
+      },
+      {
+        "text": "[pid 4292] print-label"
+      },
+      {
+        "text": "[pid 4292] notify-customer"
+      },
+      {
+        "text": "[pid 4292] completed"
+      }
+    ]
+  }
+}

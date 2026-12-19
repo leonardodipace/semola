@@ -1,23 +1,18 @@
 ---
 title: Getting Started
-description: Install Semola with bun add or npm, then ship a typed REST API with OpenAPI in a few lines
+description: Install Semola, then pick a module to start with
 ---
 
 ## Install
 
-```npm
-npm install semola
+```sh
+bun add semola
 ```
 
-`bun add semola` works the same. npm, pnpm, and yarn too.
+npm, pnpm and yarn work too. Import only the modules you use, such as `semola/api` or `semola/queue`.
 
-Some modules use runtime-native clients (HTTP, Redis, SQL, cron). Each module page calls that out when it matters. You can start with `semola/api` and add the rest later.
+## Next steps
 
-## Where to go next
+The website's [Get started](https://semo.la/docs/getting-started) page has four runnable starting points: an HTTP route, a background job, a durable workflow and a database query. Their code is in [`apps/docs/examples/start`](../apps/docs/examples/start) and is tested on every change.
 
-- [API](/docs/api) - middleware, groups, OpenAPI
-- [Schema](/docs/schema) - Standard Schema validation
-- [Errors](/docs/errors) - result tuples and `mightThrow`
-- [Queue](/docs/queue) - Redis-backed background jobs
-- [ORM](/docs/orm) - typed tables and queries
-
+Then read the page for each module you use, starting from the [introduction](./index.md).

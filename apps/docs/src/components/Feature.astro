@@ -1,0 +1,97 @@
+---
+type Props = { title: string; id: string; stack?: boolean };
+const { title, id, stack = false } = Astro.props;
+---
+<section class:list={["feature", "defer", { stack }]} id={id} aria-labelledby={`${id}-title`}>
+  <div class="text" data-reveal>
+    <h2 class="h-sub" id={`${id}-title`} set:html={title} />
+    <div class="body"><slot /></div>
+  </div>
+  <div class="demo" data-reveal style="--reveal-index: 1"><slot name="demo" /></div>
+</section>
+
+<style>
+  .feature {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: clamp(var(--space-8), 5vw, var(--space-16));
+    align-items: start;
+    padding-block: clamp(var(--space-12), 6vw, var(--space-20));
+    border-top: 1px solid var(--line);
+  }
+
+  .feature.stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .feature.stack .text {
+    position: static;
+    max-width: 44rem;
+  }
+
+  /* Module-page section heads sit between the 64px H1 and the 14px card titles. */
+  @media (min-width: 1024px) {
+    .feature h2 {
+      font-size: 2rem;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    /* The wide moment: heading left, text right, the demo across the container. */
+    .feature.stack .text {
+      max-width: none;
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      column-gap: var(--space-16);
+      align-items: start;
+    }
+  }
+
+  .text {
+    display: grid;
+    gap: var(--space-4);
+    position: sticky;
+    top: calc(var(--nav-height) + var(--space-8));
+  }
+
+  .body {
+    display: grid;
+    gap: var(--space-4);
+    color: var(--text-2);
+    line-height: 1.65;
+  }
+
+  .body :global(ul) {
+    padding-left: var(--space-5);
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .body :global(li::marker) {
+    color: var(--text-3);
+  }
+
+  .body :global(strong) {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .demo {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .demo:empty {
+    display: none;
+  }
+
+  @media (max-width: 960px) {
+    .feature {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .text {
+      position: static;
+    }
+  }
+</style>

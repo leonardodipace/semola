@@ -1,0 +1,219 @@
+---
+import Grains from "./Grains.astro";
+import Icon from "./Icon.astro";
+---
+<dialog class="search" data-search aria-label="Search">
+  <div class="search-box">
+    <Icon name="search" size={16} />
+    <input
+      type="search"
+      data-search-input
+      placeholder="Search modules and docs"
+      aria-label="Search"
+      aria-controls="search-results"
+      aria-autocomplete="list"
+      role="combobox"
+      aria-expanded="false"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <kbd class="key-hint">Esc</kbd>
+  </div>
+  <ul id="search-results" class="search-results" role="listbox" aria-label="Results" data-search-results></ul>
+  <p class="search-empty" data-search-empty hidden><Grains /><span>No matches. Try a module name such as <button type="button" class="fill" data-search-fill="queue">queue</button>, or an API such as <button type="button" class="fill" data-search-fill="defineRoute">defineRoute</button>.</span></p>
+  <div class="search-foot">
+    <span class="hint"><kbd>↑</kbd><kbd>↓</kbd> to move</span>
+    <span class="hint"><kbd>↵</kbd> to open</span>
+    <span class="search-count" data-search-count aria-live="polite"></span>
+  </div>
+</dialog>
+
+<style>
+  .search[data-no-results] .hint {
+    display: none;
+  }
+
+  .search {
+    width: min(40rem, calc(100vw - 2rem));
+    max-height: min(32rem, calc(100dvh - 6rem));
+    margin: 12vh auto auto;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    color: var(--text);
+    box-shadow: var(--shadow-pop);
+    overflow: hidden;
+    flex-direction: column;
+  }
+
+  .search[open] {
+    display: flex;
+    animation: search-in var(--duration-2) var(--ease-out);
+  }
+
+  .search::backdrop {
+    background: oklch(0.1 0 0 / 0.5);
+    backdrop-filter: blur(2px);
+  }
+
+  @keyframes search-in {
+    from {
+      opacity: 0;
+      transform: scale(0.98) translateY(-4px);
+    }
+  }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--line);
+    color: var(--text-3);
+  }
+
+  .search-box input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: none;
+    font-size: var(--text-md);
+    color: var(--text);
+    outline: none;
+  }
+
+  .search-box input::placeholder {
+    color: var(--text-3);
+  }
+
+  .search-box input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  .search-results {
+    list-style: none;
+    padding: var(--space-2);
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .search-results:empty {
+    display: none;
+  }
+
+  .search-results :global(.group) {
+    padding: var(--space-3) var(--space-3) var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-3);
+  }
+
+  .search-results :global(.group:first-child) {
+    padding-top: var(--space-1);
+  }
+
+  .search-results :global(a) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: 2.5rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-md);
+    color: var(--text-2);
+    font-size: var(--text-sm);
+  }
+
+  .search-results :global(.kind) {
+    flex: none;
+    color: var(--text-3);
+  }
+
+  .search-results :global(a .title) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-2);
+  }
+
+  .search-results :global(a .where) {
+    margin-left: auto;
+    flex: none;
+    color: var(--text-3);
+    font-size: var(--text-xs);
+  }
+
+  .search-results :global(a mark) {
+    background: none;
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .search-results :global([aria-selected="true"] a) {
+    background: var(--surface-active);
+  }
+
+  .search-results :global(.parent) {
+    color: var(--text-3);
+  }
+
+  .search-results :global([aria-selected="true"] a .title),
+  .search-results :global([aria-selected="true"] .kind) {
+    color: var(--text);
+  }
+
+  .search-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    text-align: center;
+    padding: var(--space-8) var(--space-4);
+    color: var(--text-3);
+    font-size: var(--text-sm);
+  }
+
+  /* The suggestions fill the query: a dead end becomes a next step. */
+  .fill {
+    padding: 1px var(--space-1);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background-color var(--duration-1) var(--ease-out), border-color var(--duration-1) var(--ease-out);
+  }
+
+  .fill:hover {
+    background: color-mix(in oklch, var(--surface-2), var(--text) 7%);
+    border-color: var(--line-strong);
+  }
+
+  .search-foot {
+    display: flex;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+    border-top: 1px solid var(--line);
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .search-foot kbd {
+    margin-right: 2px;
+  }
+
+  .search-count {
+    margin-left: auto;
+  }
+
+  /* Touch screens have no arrow keys or Esc to hint at. */
+  @media (hover: none) {
+    .search-foot .hint,
+    .key-hint {
+      display: none;
+    }
+  }
+</style>

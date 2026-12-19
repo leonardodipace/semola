@@ -1,0 +1,34 @@
+---
+import { highlight } from "../lib/highlight";
+import Icon from "./Icon.astro";
+
+type Props = {
+  code: string;
+  lang?: string;
+  file?: string;
+  /** Show the first lines only, with a button that expands the rest. */
+  capped?: boolean;
+  /** Already highlighted HTML, for a caller that marks up the lines itself. */
+  html?: string;
+};
+
+const { code, lang = "ts", file, capped = false } = Astro.props;
+const html = Astro.props.html ?? (await highlight(code, lang));
+---
+<figure class:list={["code", { capped }]} aria-label={file}>
+  <figcaption class="code-head">
+    {file && <span class="file"><Icon name="file" size={13} /><span class="name">{file}</span></span>}
+    <span class="spacer" />
+    <button type="button" class="copy-btn" data-copy={code} aria-label={`Copy ${file ?? "code"}`}>
+      <span class="idle"><Icon name="copy" size={13} /></span>
+      <span class="done"><Icon name="check" size={13} /></span>
+    </button>
+  </figcaption>
+  <Fragment set:html={html} />
+  {capped && <button type="button" class="expand-btn" data-expand aria-expanded="false">Expand</button>}
+</figure>
+
+<script>
+  // Type hovers for samples that import semola (see lib/highlight.ts).
+  import "../scripts/twoslash.ts";
+</script>

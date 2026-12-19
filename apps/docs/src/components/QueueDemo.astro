@@ -1,0 +1,652 @@
+---
+/*
+  semola/queue, animated: three jobs go to two workers. Job 2 throws, waits out
+  its backoff in the retry set and succeeds on retry 1. Worker A dies holding
+  job 4, and once the claim expires worker B puts it back on the list and runs it.
+  Every move matches src/lib/queue/store.ts: a claim pops from the right of jobs into inflight,
+  a failure goes to retry scored by its backoff, a due retry is claimed before
+  new jobs, and a worker's poll moves an expired claim back onto jobs.
+*/
+import DemoFrame from "./DemoFrame.astro";
+import { at, bar, lines, ride } from "./demo";
+
+const LOOP = 20;
+
+// Center to center, in a 100x100 box stretched over the stage. Wide flows left to right, narrow top to bottom.
+const paths: Record<"wide" | "narrow", Record<string, string>> = {
+  wide: {
+    pj: "M8 32 L30 32",
+    ja: "M30 32 C45 32 45 26 60 26",
+    jb: "M30 32 C45 32 45 74 60 74",
+    br: "M60 74 C45 74 45 80 30 80",
+    rb: "M30 80 C45 80 45 74 60 74",
+    ad: "M60 26 C74 26 74 50 88 50",
+    bd: "M60 74 C74 74 74 50 88 50",
+    aj: "M60 26 C45 26 45 32 30 32",
+  },
+  narrow: {
+    pj: "M50 8 C50 20 25 19 25 31",
+    ja: "M25 31 L25 61",
+    jb: "M25 31 C25 46 75 46 75 61",
+    br: "M75 61 L75 31",
+    rb: "M75 31 L75 61",
+    ad: "M25 61 C25 76 50 76 50 91",
+    bd: "M75 61 C75 76 50 76 50 91",
+    aj: "M25 61 L25 31",
+  },
+};
+// The light and two fainter copies just behind it.
+const TRAIL = [0, 0.05, 0.1];
+
+const wires = ["pj", "ja", "jb", "br", "ad", "bd"];
+
+const sparks: { path: string; at: number }[] = [
+  { path: "pj", at: 0.3 },
+  { path: "pj", at: 0.6 },
+  { path: "pj", at: 0.9 },
+  { path: "ja", at: 2 },
+  { path: "jb", at: 2.15 },
+  { path: "br", at: 3.95 },
+  { path: "ad", at: 4.35 },
+  { path: "ja", at: 4.7 },
+  { path: "rb", at: 6.35 },
+  { path: "ad", at: 7.05 },
+  { path: "bd", at: 8.4 },
+  { path: "pj", at: 9 },
+  { path: "ja", at: 9.9 },
+  { path: "aj", at: 13.45 },
+  { path: "jb", at: 14.3 },
+  { path: "bd", at: 16.45 },
+];
+
+const status = lines([
+  { at: 0, text: "Enqueuing 3 jobs" },
+  { at: 2, text: "Workers A and B claim #1 and #2" },
+  { at: 3.45, text: "#2 threw. Retry 1 of 3 after backoff", bad: true },
+  { at: 6.35, text: "Backoff over. Worker B claims #2 again" },
+  { at: 7.95, text: "#2 succeeded on retry 1" },
+  { at: 9, text: "#4 enqueued. Worker A claims it" },
+  { at: 11.4, text: "Worker A died holding #4", bad: true },
+  { at: 12.4, text: "#4 stays claimed until its deadline", bad: true },
+  { at: 13.45, text: "Deadline passed. Worker B reclaims #4" },
+  { at: 16.9, text: "4 of 4 jobs done" },
+]);
+
+// The jobs list: new jobs push on the left, claims pop from the right.
+const waiting = [
+  { job: 3, slot: 1, from: 1.32, to: 4.7 },
+  { job: 2, slot: 2, from: 1.02, to: 2.15 },
+  { job: 1, slot: 3, from: 0.72, to: 2 },
+  { job: 4, slot: 3, from: 9.42, to: 9.9 },
+  { job: 4, slot: 3, from: 13.88, to: 14.3 },
+];
+
+type Run = { job: number; from: number; until: number; to: number; end: "ok" | "fail" | "dead"; scale?: number };
+
+const workers: { key: string; name: string; states: { at: number; text: string; bad?: boolean }[]; runs: Run[] }[] = [
+  {
+    key: "a",
+    name: "Worker A",
+    states: [
+      { at: 0, text: "Idle" },
+      { at: 2.42, text: "Running" },
+      { at: 4.35, text: "Idle" },
+      { at: 5.12, text: "Running" },
+      { at: 7.05, text: "Idle" },
+      { at: 10.34, text: "Running" },
+      { at: 11.4, text: "Exited", bad: true },
+    ],
+    runs: [
+      { job: 1, from: 2.42, until: 3.9, to: 4.35, end: "ok" },
+      { job: 3, from: 5.12, until: 6.6, to: 7.05, end: "ok" },
+      { job: 4, from: 10.34, until: 11.4, to: 13.45, end: "dead", scale: 0.52 },
+    ],
+  },
+  {
+    key: "b",
+    name: "Worker B",
+    states: [
+      { at: 0, text: "Idle" },
+      { at: 2.57, text: "Running" },
+      { at: 3.45, text: "Failed", bad: true },
+      { at: 3.95, text: "Idle" },
+      { at: 6.77, text: "Retry 1" },
+      { at: 8.4, text: "Idle" },
+      { at: 13.45, text: "Reclaiming" },
+      { at: 14.72, text: "Running" },
+      { at: 16.45, text: "Idle" },
+    ],
+    runs: [
+      { job: 2, from: 2.57, until: 3.45, to: 3.95, end: "fail", scale: 0.6 },
+      { job: 2, from: 6.77, until: 7.95, to: 8.4, end: "ok" },
+      { job: 4, from: 14.72, until: 16, to: 16.45, end: "ok" },
+    ],
+  },
+];
+
+const done = [
+  { job: 1, from: 4.77 },
+  { job: 3, from: 7.47 },
+  { job: 2, from: 8.82, badge: "retry" },
+  { job: 4, from: 16.87, badge: "reclaim" },
+];
+
+// A node lights up as a job reaches it; the producer as it sends one.
+const ARRIVAL = 0.4;
+const reaches: Record<string, string> = { ja: "a", aj: "jobs", jb: "b", rb: "b", br: "retry", ad: "done", bd: "done" };
+const flashes = (node: string) => {
+  if (node === "producer") return sparks.filter((spark) => spark.path === "pj").map((spark) => spark.at);
+  return sparks.filter((spark) => (reaches[spark.path] ?? "jobs") === node).map((spark) => spark.at + ARRIVAL);
+};
+
+const DIED = 11.4;
+const RECLAIMED = 13.45;
+const BACKOFF = { from: 4.37, until: 6.35 };
+
+const icons = {
+  check: "M4.5 8.25l2.25 2.25 4.75-5",
+  retry: "M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8",
+  reclaim: "M6.5 4L4 6.5 6.5 9M4.5 6.5h5a2.75 2.75 0 0 1 0 5.5H8",
+};
+
+const summary =
+  "A producer enqueues three jobs and workers A and B claim them. Job 2 throws on worker B, waits out its backoff in the retry set, then succeeds on retry 1. Worker A dies while running job 4. When its claim expires, worker B puts job 4 back on the list, claims it and finishes it. All four jobs end up done.";
+---
+<DemoFrame name="welcome-emails" meta="retries: 3" summary={summary} loop={LOOP} icon="M3 4.5h10M3 8h10M3 11.5h6">
+  <Fragment slot="status">
+    {status.map((line) => (
+      <span {...at(line.bad ? "bad" : "", line.at, line.until)}><span class="dot" />{line.text}</span>
+    ))}
+  </Fragment>
+
+  <div class="stage">
+    {(["wide", "narrow"] as const).map((layout) => (
+      <svg class:list={["wires", layout]} viewBox="0 0 100 100" preserveAspectRatio="none">
+        {wires.map((name) => <path class="wire" d={paths[layout][name]} />)}
+        {sparks.map((spark) => <path class="lit flash" style={`--in: ${spark.at}s`} d={paths[layout][spark.path]} />)}
+      </svg>
+    ))}
+
+    {sparks.flatMap((spark) =>
+      TRAIL.map((lag) => (
+        <span class="rider" style={ride(spark.at + lag, paths.wide[spark.path]!, paths.narrow[spark.path]!)}>
+          <span><span class:list={["bead", { ghost: lag > 0 }]} /></span>
+        </span>
+      )),
+    )}
+
+    <div class="inflight"><span class="key mono">inflight</span></div>
+
+    <div class="node producer">
+      <span class="label">Producer</span>
+      <span class="mono call">enqueue()</span>
+      {flashes("producer").map((time) => <span class="ring flash" style={`--in: ${time}s`} />)}
+    </div>
+
+    <div class="node jobs">
+      {flashes("jobs").map((time) => <span class="ring flash" style={`--in: ${time}s`} />)}
+      <span class="label"><span class="key mono">jobs</span><span class="type">list</span></span>
+      <span class="slots">
+        {[1, 2, 3].map((slot) => (
+          <span class="slot">
+            {waiting.filter((item) => item.slot === slot).map((item) => (
+              <span {...at("chip", item.from, item.to)}>#{item.job}</span>
+            ))}
+          </span>
+        ))}
+      </span>
+    </div>
+
+    <div class="node retry">
+      {flashes("retry").map((time) => <span class="ring flash" style={`--in: ${time}s`} />)}
+      <span class="label"><span class="key mono">retry</span><span class="type">sorted set</span></span>
+      <span class="slots">
+        <span class="slot"><span {...at("chip fail-soft", BACKOFF.from, BACKOFF.until)}>#2</span></span>
+        <span {...at("backoff", BACKOFF.from, BACKOFF.until)}>
+          <svg viewBox="0 0 16 16" width="14" height="14">
+            <circle class="dial" cx="8" cy="8" r="6" />
+            <circle class="sweep" cx="8" cy="8" r="6" pathLength="100" style={`--in: ${BACKOFF.from + 0.08}s; --d: ${BACKOFF.until - BACKOFF.from - 0.18}s`} />
+          </svg>
+          <span>backoff</span>
+        </span>
+      </span>
+    </div>
+
+    {workers.map((worker) => (
+      <div class:list={["node", "worker", `worker-${worker.key}`]}>
+        {flashes(worker.key).map((time) => <span class="ring flash" style={`--in: ${time}s`} />)}
+        <span class="label">
+          <span class="who">{worker.name}</span>
+          <span class="states">
+            {lines(worker.states).map((state) => (
+              <span {...at(state.bad ? "bad" : "", state.at, state.until)}>{state.text}</span>
+            ))}
+          </span>
+        </span>
+        <span class="job">
+          <span class="slot">
+            {worker.runs.map((run) => (
+              <span {...at("chip live", run.from, run.to, "--from: scale(0.7)")}>
+                #{run.job}
+                <span {...at(`mark ${run.end}`, run.until, run.to)}>
+                  {run.end === "ok" ? <svg viewBox="0 0 16 16" width="16" height="16"><path d={icons.check} /></svg> : `#${run.job}`}
+                </span>
+              </span>
+            ))}
+            {worker.key === "a" && <span class="burst" style={`--in: ${DIED}s`} />}
+          </span>
+          <span class="track">
+            {worker.runs.map((run) => (
+              <span {...bar("fill", run.from + 0.04, run.until - run.from - 0.04, run.scale ?? 1, run.to)} />
+            ))}
+            {worker.runs.filter((run) => run.end !== "ok").map((run) => (
+              <span {...at("fill bad", run.until, run.to, `--to: ${run.scale}`)} />
+            ))}
+            {worker.key === "a" && (
+              <span {...at("lease", DIED + 0.2, RECLAIMED)}>
+                <span class="drain" style={`--in: ${DIED + 0.3}s; --d: ${RECLAIMED - DIED - 0.4}s`} />
+              </span>
+            )}
+          </span>
+        </span>
+        {worker.key === "a" && <span {...at("dead", DIED)} />}
+      </div>
+    ))}
+
+    <div class="node done">
+      {flashes("done").map((time) => <span class="ring flash" style={`--in: ${time}s`} />)}
+      <span class="label">Done</span>
+      <span class="slots">
+        {done.map((item) => (
+          <span class="slot">
+            <span {...at("chip ok", item.from, undefined, "--from: scale(0.7)")}>
+              <svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.check} /></svg>#{item.job}
+              {item.badge && (
+                <span class="badge"><svg viewBox="0 0 16 16" width="10" height="10"><path d={icons[item.badge as "retry" | "reclaim"]} /></svg></span>
+              )}
+            </span>
+          </span>
+        ))}
+      </span>
+    </div>
+  </div>
+
+  <Fragment slot="legend">
+    <span><span class="chip ok sample"><svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.check} /></svg></span>Acknowledged and removed</span>
+    <span><span class="badge sample"><svg viewBox="0 0 16 16" width="10" height="10"><path d={icons.retry} /></svg></span>Succeeded on a retry</span>
+    <span><span class="badge sample"><svg viewBox="0 0 16 16" width="10" height="10"><path d={icons.reclaim} /></svg></span>Reclaimed from a dead worker</span>
+  </Fragment>
+</DemoFrame>
+
+<style>
+  .stage {
+    position: relative;
+    height: 18rem;
+    margin: var(--space-2) var(--space-5);
+  }
+
+  .producer {
+    --x: 8%;
+    --y: 32%;
+    --w: 7.5rem;
+  }
+
+  .jobs {
+    --x: 30%;
+    --y: 32%;
+    --w: 9.5rem;
+  }
+
+  .retry {
+    --x: 30%;
+    --y: 80%;
+    --w: 9.5rem;
+  }
+
+  .worker-a {
+    --x: 60%;
+    --y: 26%;
+    --w: 13rem;
+  }
+
+  .worker-b {
+    --x: 60%;
+    --y: 74%;
+    --w: 13rem;
+  }
+
+  .done {
+    --x: 88%;
+    --y: 50%;
+    --w: 12.5rem;
+  }
+
+  /* inflight holds every claimed job, so it frames both workers. */
+  .inflight {
+    position: absolute;
+    left: 60%;
+    top: 0;
+    bottom: 0;
+    width: calc(13rem + 1.75rem);
+    translate: -50% 0;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-lg);
+  }
+
+  .inflight .key {
+    position: absolute;
+    top: -0.55rem;
+    left: var(--space-3);
+    padding-inline: var(--space-1);
+    background: var(--demo-bg);
+  }
+
+  .key {
+    font-size: var(--text-xs);
+    color: var(--text);
+  }
+
+  .call {
+    font-size: var(--text-xs);
+    color: var(--text);
+  }
+
+  /* Slots: dashed places a job can be in. */
+  .slots {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .slot {
+    position: relative;
+    flex: none;
+    width: 2.25rem;
+    height: 1.375rem;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-xs);
+  }
+
+  /* A job. */
+  .chip {
+    position: absolute;
+    inset: -1px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-xs);
+  }
+
+  .chip svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .chip.live {
+    border-color: var(--text);
+    box-shadow:
+      0 0 0 3px color-mix(in oklch, var(--text) 8%, transparent),
+      0 0 16px var(--glow);
+  }
+
+  .chip.fail-soft {
+    border-color: color-mix(in oklch, var(--danger) 60%, transparent);
+  }
+
+  .chip.ok {
+    color: var(--demo-bg);
+    background: var(--text);
+    border-color: var(--text);
+  }
+
+  /* The outcome stamped over a running job. */
+  .mark {
+    position: absolute;
+    inset: -1px;
+    display: grid;
+    place-items: center;
+    border-radius: inherit;
+  }
+
+  .mark svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .mark.ok {
+    color: var(--demo-bg);
+    background: var(--text);
+  }
+
+  .mark.fail,
+  .mark.dead {
+    color: var(--danger);
+    background: color-mix(in oklch, var(--danger) 16%, var(--demo-bg));
+    border: 1px solid var(--danger);
+  }
+
+  .badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    color: var(--text);
+    background: var(--demo-bg);
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+  }
+
+  .badge svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .states .bad {
+    color: var(--danger);
+  }
+
+  .job {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .track {
+    position: relative;
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--line-strong);
+  }
+
+  .fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--text);
+  }
+
+  .fill.bad {
+    --from: scaleX(var(--to));
+    transform-origin: left center;
+    transform: scaleX(var(--to));
+    background: var(--danger);
+  }
+
+  .lease {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 9px;
+    height: 2px;
+    border-radius: 1px;
+    background: color-mix(in oklch, var(--danger) 25%, transparent);
+  }
+
+  .lease .drain {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--danger);
+  }
+
+  .dead {
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--danger);
+    border-radius: inherit;
+    background: color-mix(in oklch, var(--danger) 6%, transparent);
+    pointer-events: none;
+  }
+
+  .burst {
+    position: absolute;
+    inset: -1px;
+    border: 1.5px solid var(--danger);
+    border-radius: var(--radius-xs);
+  }
+
+  /* The backoff dial in the retry set. */
+  .backoff {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-2xs);
+    color: var(--text-2);
+  }
+
+  .backoff svg {
+    rotate: -90deg;
+    fill: none;
+    stroke-width: 2;
+  }
+
+  .dial {
+    stroke: var(--line-strong);
+  }
+
+  .sweep {
+    stroke: var(--text);
+    stroke-dasharray: 100;
+    stroke-dashoffset: 0;
+  }
+
+  :global(.demo[data-play]) .sweep {
+    animation: queue-sweep var(--d) linear var(--in) both;
+  }
+
+  @keyframes queue-sweep {
+    from {
+      stroke-dashoffset: 100;
+    }
+  }
+
+  .done .slots {
+    gap: 6px;
+  }
+
+  .done .slot {
+    width: 2.4rem;
+  }
+
+  /* Legend samples. */
+  .sample {
+    position: relative;
+    inset: auto;
+    top: auto;
+    right: auto;
+    width: 18px;
+    height: 14px;
+  }
+
+  .badge.sample {
+    width: 14px;
+  }
+
+  /* Stacked: top to bottom, workers side by side. */
+  @container demo (max-width: 56rem) {
+    .stage {
+      height: 27rem;
+      margin-inline: var(--space-3);
+    }
+
+    .producer {
+      --x: 50%;
+      --y: 8%;
+      --w: 7.5rem;
+    }
+
+    .jobs {
+      --x: 25%;
+      --y: 31%;
+      --w: clamp(8.5rem, 36%, 9.5rem);
+    }
+
+    .retry {
+      --x: 75%;
+      --y: 31%;
+      --w: clamp(8.5rem, 36%, 9.5rem);
+    }
+
+    .worker-a {
+      --x: 25%;
+      --y: 61%;
+      --w: clamp(9rem, 40%, 13rem);
+    }
+
+    .worker-b {
+      --x: 75%;
+      --y: 61%;
+      --w: clamp(9rem, 40%, 13rem);
+    }
+
+    .done {
+      --x: 50%;
+      --y: 91%;
+      --w: 12.5rem;
+    }
+
+    .inflight {
+      left: -0.5rem;
+      right: -0.5rem;
+      width: auto;
+      translate: none;
+      top: 47%;
+      bottom: 25%;
+    }
+  }
+
+  /* Phones: tighter nodes and type. */
+  @container demo (max-width: 34rem) {
+    .node {
+      padding-inline: var(--space-2);
+    }
+
+    .slot {
+      width: 2rem;
+    }
+
+    .label {
+      font-size: var(--text-2xs);
+    }
+
+    .job {
+      gap: var(--space-2);
+    }
+  }
+</style>

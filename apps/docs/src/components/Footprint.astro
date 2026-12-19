@@ -1,0 +1,255 @@
+---
+import { mb, MODULES, STACKS } from "../lib/site";
+
+type Props = { detailed?: boolean };
+const { detailed = false } = Astro.props;
+
+const { semola, semolaNode, assembled, lean } = STACKS;
+const maxBytes = Math.max(...assembled.breakdown.map((item) => item.bytes));
+const rows = [
+  { title: "Semola on Bun", stack: semola, semola: true, note: `All ${MODULES.length} modules. Bun has a Redis client and SQL driver built in.` },
+  { title: "Semola on Node", stack: semolaNode, semola: true, note: "Plus ioredis and pg, which you add yourself on Node." },
+  { title: "An assembled stack", stack: assembled, semola: false, note: "" },
+];
+---
+<div class="footprint">
+  {rows.map((row) => (
+    <div class:list={["row", { "is-semola": row.semola }]}>
+      <div class="who">
+        <span class="name">{row.title}</span>
+        <span class="what"><span class="mono">{row.stack.packages.join(" + ")}</span>{row.note && <span class="note">{row.note}</span>}</span>
+      </div>
+      <div class="grid" role="img" aria-label={`${row.stack.packageCount} ${row.stack.packageCount === 1 ? "package" : "packages, one square each"}`}>
+        {Array.from({ length: row.stack.packageCount }, (_, index) => <i class:list={["sq", { "is-semola": row.semola && index === 0 }]} />)}
+      </div>
+      <dl class="nums">
+        <div><dt>Packages</dt><dd class="tnum">{row.stack.packageCount}</dd></div>
+        <div><dt>On disk</dt><dd class="tnum">{mb(row.stack.bytes)}</dd></div>
+      </dl>
+    </div>
+  ))}
+
+  {detailed && (
+    <div class="breakdown-wrap">
+    <table class="breakdown">
+      <caption class="sr-only">Packages and disk size when each library is installed on its own</caption>
+      <thead>
+        <tr><th scope="col">Installed alone</th><th scope="col" class="num">Packages</th><th scope="col" class="num disk-head">On disk</th></tr>
+      </thead>
+      <tbody>
+        {assembled.breakdown.map((item) => (
+          <tr>
+            <th scope="row" class="mono"><span class="pkg">{item.name}</span> <span class="ver">{item.version}</span></th>
+            <td class="num tnum mono">{item.packageCount}</td>
+            <td class="disk"><div class="size-cell"><span class="bar" style={`--w: ${Math.max(1.5, (item.bytes / maxBytes) * 100)}%`} /><span class="tnum mono nowrap">{mb(item.bytes)}</span></div></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    </div>
+  )}
+
+  <p class="method">
+    Most of the {assembled.packageCount} is the workflow SDK. Without it, the same stack is still {lean.packageCount} packages and {mb(lean.bytes)}.
+    {!detailed && <a class="link" href="/why#footprint">See the breakdown.</a>}
+  </p>
+  {detailed && (
+    <p class="method">
+      Neither assembled count includes a SQL driver. Counts and sizes come from <code class="nowrap">npm install --omit=dev --ignore-scripts</code> in an empty folder.
+    </p>
+  )}
+</div>
+
+<style>
+  .footprint {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr) 11rem;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-6);
+    background: var(--surface-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--highlight-top), var(--shadow-sm);
+  }
+
+  .who {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .name {
+    font-weight: 600;
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .what .note {
+    display: block;
+  }
+
+  .row {
+    min-height: 8.25rem;
+  }
+
+  .row.is-semola .grid {
+    background: linear-gradient(var(--line-strong) 0 0) left center / 100% 1px no-repeat;
+  }
+
+  .row.is-semola .sq:not(.is-semola) {
+    opacity: 0.8;
+  }
+
+  .what {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+    line-height: 1.5;
+  }
+
+  .grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    align-content: center;
+  }
+
+  .sq {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--text-4);
+    opacity: 0.55;
+  }
+
+  .sq.is-semola {
+    width: 9px;
+    height: 9px;
+    background: var(--accent-strong);
+    opacity: 1;
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+
+  .nums {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-4);
+  }
+
+  .nums div {
+    display: grid;
+    gap: 2px;
+  }
+
+  .nums dt {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .nums dd {
+    font-size: var(--text-xl);
+    font-weight: 600;
+    letter-spacing: var(--tracking-heading);
+  }
+
+  /* Framed like the other tables of sizes on /why. */
+  .breakdown-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+
+  .breakdown {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .breakdown th,
+  .breakdown td {
+    text-align: left;
+    padding: var(--space-3) var(--space-5);
+    border-bottom: 1px solid var(--line);
+    font-weight: 400;
+  }
+
+  .breakdown tbody tr:last-child :is(th, td) {
+    border-bottom: 0;
+  }
+
+  @media (max-width: 640px) {
+    .breakdown th,
+    .breakdown td {
+      padding-inline: var(--space-3);
+    }
+  }
+
+  .breakdown thead th {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .breakdown .num {
+    text-align: right;
+    width: 6rem;
+  }
+
+  .breakdown .disk {
+    width: 50%;
+  }
+
+  .breakdown .disk-head {
+    width: auto;
+  }
+
+  .breakdown thead th,
+  .breakdown .pkg {
+    white-space: nowrap;
+  }
+
+  .breakdown .ver {
+    color: var(--text-3);
+  }
+
+  @media (max-width: 640px) {
+    .breakdown .ver {
+      display: block;
+      font-size: var(--text-2xs);
+    }
+  }
+
+  @media (max-width: 420px) {
+    .breakdown .bar {
+      display: none;
+    }
+
+    .breakdown .size-cell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .nowrap {
+    white-space: nowrap;
+  }
+
+  .method {
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    color: var(--text-3);
+    max-width: 72ch;
+  }
+
+  @media (max-width: 960px) {
+    .row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+
+    .nums {
+      max-width: 16rem;
+    }
+  }
+</style>

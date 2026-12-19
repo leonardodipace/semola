@@ -1,16 +1,18 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  // Static assets only: no Worker script runs. Deploy with `bunx wrangler deploy`
+  // after `bun run build`. See README.md.
+  // "semola" is the Worker that serves semo.la (a custom domain set in the
+  // dashboard), so a deploy replaces the live site.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "semola",
-  "main": ".open-next/worker.js",
-  "compatibility_date": "2026-10-26",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "assets": {
-    "directory": ".open-next/assets",
-    "binding": "ASSETS"
-  },
-  "observability": {
-    "enabled": true
-  },
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  // Needed by `wrangler preview`, which Workers Builds runs for branches other than main.
   "previews": {},
-  "preview_urls": true
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
 }

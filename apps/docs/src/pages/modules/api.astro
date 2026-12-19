@@ -1,0 +1,70 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import LeakDemo from "../../components/LeakDemo.astro";
+import Terminal from "../../components/Terminal.astro";
+import artifacts from "../../data/artifacts.json";
+import transcripts from "../../data/transcripts.json";
+import Module from "../../layouts/Module.astro";
+import { sample } from "../../lib/samples";
+
+const route = sample("hero/api.ts", "route");
+const client = sample("hero/client.ts", "client");
+const test = sample("hero/api.test.ts", "test");
+const middleware = sample("modules/api-middleware.ts", "middleware");
+const runtime = sample("modules/api-runtime.ts", "runtime");
+const openapi = JSON.stringify(
+  { openapi: artifacts.openapi.openapi, info: artifacts.openapi.info, paths: { [artifacts.openapi.path]: { get: { ...artifacts.openapi.operation, responses: { 200: (artifacts.openapi.operation.responses as Record<string, unknown>)["200"] } } } } },
+  null,
+  2,
+);
+---
+<Module module="api">
+  <Feature title="The route's schemas type the handler." id="route">
+    <p>Each route names its path, method, input schemas and one schema per status code. <code>c.json()</code> accepts only the statuses and shapes you declared.</p>
+    <p>Requests that fail validation never reach the handler. They get a 400 whose body names each failing field.</p>
+    <CodeBlock slot="demo" code={route} file="api.ts" />
+  </Feature>
+
+  <Feature title="Return a field you did not declare, and it fails to compile." id="leaks" stack>
+    <p>The handler below returns the whole database row. The 200 schema has no <code>passwordHash</code>, so the compiler stops it before the code runs. Hover the underlined <code>row</code> to read the error.</p>
+    <LeakDemo slot="demo" />
+  </Feature>
+
+  <Feature title="A client without a code generator." id="client">
+    <p><code>ApiClient</code> takes the route objects themselves. Its methods, inputs and return types come from the same schemas the server validates against.</p>
+    <p>Rename a field on the server and every caller that reads it fails to compile. Type <code>client.users.</code> and the editor offers <code>{artifacts.completions.join(", ")}</code>.</p>
+    <CodeBlock slot="demo" code={client} file="client.ts" />
+  </Feature>
+
+  <Feature title="OpenAPI from the same schemas." id="openapi">
+    <p><code>api.getOpenApiSpec()</code> returns an OpenAPI {artifacts.openapi.openapi} document. Point Swagger UI, Scalar or a client generator at it, including one for a browser.</p>
+    <p>It works with Zod 4, ArkType and the built-in schema. This is the document for the <code>GET /users/:id</code> route above, trimmed to its 200 response.</p>
+    <CodeBlock slot="demo" code={openapi} lang="json" file="openapi.json" capped />
+  </Feature>
+
+  <Feature title="Middleware that adds to the context type." id="middleware">
+    <p>A middleware returns either a response, which ends the request, or data. Routes that list the middleware read that data, typed, through <code>c.get()</code>.</p>
+    <CodeBlock slot="demo" code={middleware} file="me.ts" />
+  </Feature>
+
+  <Feature title="Tests without a port." id="tests">
+    <p><code>api.fetch</code> takes a <code>Request</code> and returns a <code>Response</code>, so tests call it directly and nothing listens on a socket.</p>
+    <div slot="demo" class="stack">
+      <CodeBlock code={test} file="api.test.ts" />
+      <Terminal lines={transcripts.heroTest} title="bun test" label="Output of bun test for the example" />
+    </div>
+  </Feature>
+
+  <Feature title="A fetch handler you can serve or export." id="runtimes">
+    <p><code>api.serve(port)</code> starts a server on Bun or Node. On Bun, Deno and Cloudflare Workers, you can export the <code>Api</code> object as the default export instead.</p>
+    <CodeBlock slot="demo" code={runtime} file="server.ts" />
+  </Feature>
+</Module>
+
+<style>
+  .stack {
+    display: grid;
+    gap: var(--space-4);
+  }
+</style>

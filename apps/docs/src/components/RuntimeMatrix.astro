@@ -1,0 +1,129 @@
+---
+import { RUNTIME_INTERFACES } from "../lib/runtimes";
+---
+<ul class="interfaces">
+  {RUNTIME_INTERFACES.map((item) => (
+    <li class="card">
+      <div class="top">
+        <h3>{item.title}</h3>
+        <span class="mods mono">{item.modules.map((name) => <a href={`/modules/${name}`}>{name}</a>)}</span>
+      </div>
+      <p>{item.text}</p>
+      <ul class="targets">
+        {item.targets.map((target) => (
+          <li class:list={["mono", { native: target.native }]}>
+            <span class="mark" aria-hidden="true" />
+            {target.name}
+            {target.native && <span class="tag">Native</span>}
+          </li>
+        ))}
+      </ul>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .interfaces {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+    list-style: none;
+    padding: 0;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    background: var(--surface-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--highlight-top);
+  }
+
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  h3 {
+    font-size: var(--text-base);
+    font-weight: 560;
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .mods {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0 var(--space-2);
+    font-size: var(--text-2xs);
+  }
+
+  .mods a {
+    color: var(--text-3);
+    text-decoration: none;
+    transition: color var(--duration-1) var(--ease-out);
+  }
+
+  .mods a:hover {
+    color: var(--text);
+  }
+
+  p {
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--text-2);
+  }
+
+  .targets {
+    display: grid;
+    gap: 2px;
+    margin-top: auto;
+    padding: var(--space-3) 0 0;
+    border-top: 1px solid var(--line);
+    list-style: none;
+  }
+
+  .targets li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: 1.75rem;
+    font-size: var(--text-xs);
+    color: var(--text-2);
+  }
+
+  .mark {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 1px solid var(--text-4);
+  }
+
+  .native {
+    color: var(--text);
+  }
+
+  .native .mark {
+    border: 0;
+    background: var(--accent-strong);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .tag {
+    margin-left: auto;
+    font-family: var(--font-sans);
+    font-size: var(--text-2xs);
+    color: var(--text-3);
+  }
+
+  @media (max-width: 900px) {
+    .interfaces {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

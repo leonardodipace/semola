@@ -1,0 +1,30 @@
+---
+// The Semola logo (logo.png at the repository root), resized. Decorative by
+// default: it always sits next to the "semola" wordmark or a labelled link.
+import logo28 from "../assets/brand/logo-28.png?url";
+import logo56 from "../assets/brand/logo-56.png?url";
+import logo84 from "../assets/brand/logo-84.png?url";
+import logo256 from "../assets/brand/logo-256.png?url";
+
+type Props = { eager?: boolean };
+const { eager = true } = Astro.props;
+---
+<img
+  class="logo"
+  src={logo56}
+  srcset={`${logo28} 28w, ${logo56} 56w, ${logo84} 84w, ${logo256} 256w`}
+  sizes="30px"
+  width="30"
+  height="30"
+  alt=""
+  decoding="async"
+  loading={eager ? "eager" : "lazy"}
+/>
+
+<style>
+  .logo {
+    flex: none;
+    display: block;
+    object-fit: contain;
+  }
+</style>

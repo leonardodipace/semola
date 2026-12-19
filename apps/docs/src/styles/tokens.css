@@ -1,0 +1,251 @@
+/*
+  Semola design tokens.
+  Colors are OKLCH so lightness steps are perceptually even and contrast is
+  predictable across hues. Neutrals carry a trace of cool hue 265, too little to read as
+  a tint.
+*/
+
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: optional;
+}
+
+/* Metric-matched fallback so the swap to Inter does not move text. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+
+/* JetBrains Mono is monospaced (600/1000 em advance, 1020/300 ascent and
+   descent), so a fallback scaled to the same advance lays out identically.
+   One face per platform font, because each has its own advance width. */
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local("Consolas");
+  size-adjust: 109.13%;
+  ascent-override: 93.47%;
+  descent-override: 27.49%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback Mac";
+  src: local("Menlo"), local("DejaVu Sans Mono");
+  size-adjust: 99.67%;
+  ascent-override: 102.34%;
+  descent-override: 30.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Fallback Courier";
+  src: local("Courier New");
+  size-adjust: 99.98%;
+  ascent-override: 102.02%;
+  descent-override: 30.01%;
+  line-gap-override: 0%;
+}
+
+:root {
+  /* Type */
+  --font-sans: "Inter", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", "JetBrains Mono Fallback Mac", "JetBrains Mono Fallback Courier", ui-monospace, monospace;
+
+  /* Modular scale, ratio 1.25 from 16px. Display sizes are fluid. */
+  --text-2xs: 0.6875rem;  /* 11 */
+  --text-xs: 0.75rem;     /* 12 */
+  --text-sm: 0.8125rem;   /* 13 */
+  --text-base: 0.9375rem; /* 15 UI */
+  --text-card-title: 0.875rem; /* 14, mono module names on every card */
+  --text-md: 1rem;        /* 16 body */
+  --text-lg: 1.125rem;    /* 18 lead */
+  --text-xl: 1.25rem;     /* 20 */
+  --text-2xl: 1.5625rem;  /* 25 */
+  --text-4xl: clamp(2rem, 1.45rem + 2.2vw, 3rem);       /* 32 → 48 */
+  --text-5xl: clamp(2.5rem, 1.6rem + 3.6vw, 4rem);       /* 40 → 64 */
+
+  --leading-snug: 1.2;
+  --leading-normal: 1.55;
+  --leading-relaxed: 1.7;
+
+  --tracking-display: -0.024em;
+  --tracking-heading: -0.022em;
+  --tracking-tight: -0.011em;
+  --tracking-label: 0.02em;
+
+  /* Space: 4px grid */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+
+  /* Layout */
+  --container: 76rem;        /* 1216 */
+  --gutter: clamp(1.25rem, 0.6rem + 2.6vw, 2rem);
+  --nav-height: 4rem;
+
+  /* Radius */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-snap: cubic-bezier(0.3, 1.3, 0.5, 1);
+  --duration-1: 120ms;
+  --duration-2: 200ms;
+  --duration-3: 320ms;
+  --duration-4: 560ms;
+
+  color-scheme: dark;
+}
+
+/* Dark: the designed-first theme. Neutrals are grey with a trace of cool
+   hue. The interface is monochrome: the wheat gold of the logo is kept for
+   data marks only (bars, dots, bullets), so it means "this is a measurement". */
+:root,
+:root[data-theme="dark"] {
+  --bg: oklch(0.145 0.003 265);
+  --bg-sunken: oklch(0.125 0.003 265);
+  --surface-1: oklch(0.175 0.004 265);
+  --surface-2: oklch(0.205 0.004 265);
+  --surface-3: oklch(0.24 0.005 265);
+  --surface-hover: oklch(1 0 0 / 0.045);
+  --surface-active: oklch(1 0 0 / 0.07);
+
+  --line: oklch(1 0 0 / 0.08);
+  --line-strong: oklch(1 0 0 / 0.14);
+  --line-focus: oklch(0.85 0.01 265 / 0.85);
+
+  --text: oklch(0.97 0.002 265);
+  --text-2: oklch(0.75 0.008 265);
+  --text-3: oklch(0.65 0.01 265);
+  --text-4: oklch(0.5 0.01 265); /* decorative only, never body copy */
+
+  --brand: oklch(0.86 0.13 88);
+  --accent: oklch(0.93 0.002 265);
+  --accent-hover: oklch(0.99 0 0);
+  --accent-ink: oklch(0.16 0.003 265);
+  --accent-strong: var(--brand); /* data marks: dots, bars, bullets */
+  --accent-soft: oklch(1 0 0 / 0.08);
+  --accent-glow: color-mix(in oklch, var(--text) 6%, transparent);
+
+  --ok: oklch(0.8 0.13 150);
+  --danger: oklch(0.72 0.16 25);
+  --danger-soft: oklch(0.72 0.16 25 / 0.14);
+
+  --highlight-top: inset 0 1px 0 0 oklch(1 0 0 / 0.05);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-md: 0 1px 2px oklch(0 0 0 / 0.25), 0 4px 12px oklch(0 0 0 / 0.25);
+  --shadow-lg: 0 1px 2px oklch(0 0 0 / 0.2), 0 8px 24px oklch(0 0 0 / 0.3), 0 32px 64px oklch(0 0 0 / 0.35);
+  --shadow-pop: 0 0 0 1px oklch(1 0 0 / 0.1), 0 8px 24px oklch(0 0 0 / 0.45), 0 24px 48px oklch(0 0 0 / 0.35);
+
+  --selection: oklch(0.7 0.02 265 / 0.35);
+  --scrollbar: oklch(1 0 0 / 0.14);
+  --scrollbar-hover: oklch(1 0 0 / 0.24);
+
+  /* Code */
+  --code-bg: oklch(0.17 0.004 265);
+  --terminal-bg: var(--bg-sunken);
+  --code-fg: oklch(0.9 0.008 265);
+  --code-gutter: oklch(0.5 0.007 265);
+  --code-line-highlight: oklch(1 0 0 / 0.045);
+  --shiki-foreground: var(--code-fg);
+  --shiki-background: transparent;
+  --shiki-token-keyword: oklch(0.79 0.1 22);
+  --shiki-token-string: oklch(0.84 0.09 135);
+  --shiki-token-string-expression: oklch(0.84 0.09 135);
+  --shiki-token-function: oklch(0.87 0.11 86);
+  --shiki-token-constant: oklch(0.82 0.08 215);
+  --shiki-token-parameter: oklch(0.88 0.03 60);
+  --shiki-token-comment: oklch(0.66 0.012 265);
+  --shiki-token-punctuation: oklch(0.72 0.008 265);
+  --shiki-token-link: oklch(0.84 0.09 135);
+  --code-squiggle: oklch(0.72 0.16 25);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: oklch(0.995 0 0);
+  --bg-sunken: oklch(0.975 0.002 265);
+  --surface-1: oklch(1 0 0);
+  --surface-2: oklch(0.975 0.002 265);
+  --surface-3: oklch(0.95 0.003 265);
+  --surface-hover: oklch(0.2 0.01 265 / 0.04);
+  --surface-active: oklch(0.2 0.01 265 / 0.07);
+
+  --line: oklch(0.2 0.01 265 / 0.1);
+  --line-strong: oklch(0.2 0.01 265 / 0.17);
+  --line-focus: oklch(0.3 0.01 265 / 0.8);
+
+  --text: oklch(0.2 0.004 265);
+  --text-2: oklch(0.42 0.008 265);
+  --text-3: oklch(0.5 0.01 265);
+  --text-4: oklch(0.68 0.008 265);
+
+  --brand: oklch(0.83 0.14 86);
+  --accent: oklch(0.2 0.004 265);
+  --accent-hover: oklch(0.3 0.005 265);
+  --accent-strong: oklch(0.72 0.15 80);
+  --accent-ink: oklch(0.99 0 0);
+  --accent-soft: oklch(0.2 0.01 265 / 0.07);
+  --accent-glow: transparent;
+
+  --ok: oklch(0.5 0.12 150);
+  --danger: oklch(0.53 0.18 27);
+  --danger-soft: oklch(0.6 0.18 27 / 0.1);
+
+  --highlight-top: inset 0 1px 0 0 oklch(1 0 0 / 0.9);
+  --shadow-sm: 0 1px 2px oklch(0.2 0.01 265 / 0.06);
+  --shadow-md: 0 1px 2px oklch(0.2 0.01 265 / 0.05), 0 4px 12px oklch(0.2 0.01 265 / 0.06);
+  --shadow-lg: 0 1px 2px oklch(0.2 0.01 265 / 0.04), 0 8px 24px oklch(0.2 0.01 265 / 0.07), 0 32px 64px oklch(0.2 0.01 265 / 0.08);
+  --shadow-pop: 0 0 0 1px oklch(0.2 0.01 265 / 0.1), 0 8px 24px oklch(0.2 0.01 265 / 0.12), 0 24px 48px oklch(0.2 0.01 265 / 0.1);
+
+  --selection: oklch(0.6 0.03 265 / 0.25);
+  --scrollbar: oklch(0.2 0.01 265 / 0.18);
+  --scrollbar-hover: oklch(0.2 0.01 265 / 0.3);
+
+  --code-bg: oklch(0.975 0.004 265);
+  --terminal-bg: oklch(0.955 0.004 265);
+  --code-fg: oklch(0.25 0.008 265);
+  --code-gutter: oklch(0.6 0.008 265);
+  --code-line-highlight: oklch(0.2 0.01 265 / 0.05);
+  --shiki-token-keyword: oklch(0.5 0.16 22);
+  --shiki-token-string: oklch(0.47 0.11 145);
+  --shiki-token-string-expression: oklch(0.47 0.11 145);
+  --shiki-token-function: oklch(0.49 0.1 68);
+  --shiki-token-constant: oklch(0.47 0.1 235);
+  --shiki-token-parameter: oklch(0.42 0.06 50);
+  --shiki-token-comment: oklch(0.52 0.01 265);
+  --shiki-token-punctuation: oklch(0.45 0.008 265);
+  --shiki-token-link: oklch(0.47 0.11 145);
+  --code-squiggle: oklch(0.55 0.2 27);
+}
