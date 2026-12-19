@@ -4,13 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "bun scripts/clear-content-cache.ts && astro build && bun scripts/postbuild.ts",
-    "preview": "bun scripts/serve.ts",
+    "build": "astro build --force && bun scripts/csp.ts",
+    "preview": "astro preview",
     "check": "astro sync && tsc -p tsconfig.json && tsc -p tsconfig.src.json",
     "test": "bun test examples",
-    "record": "bun scripts/measure-source.ts && bun scripts/build-artifacts.ts && bun scripts/capture-transcripts.ts && bun scripts/measure-bundles.ts && bun scripts/measure-footprint.ts",
-    "assets": "bun scripts/assets.ts",
-    "screenshots": "bun scripts/shoot.ts --all"
+    "record": "bun scripts/measure-source.ts && bun scripts/build-artifacts.ts && bun scripts/capture-transcripts.ts && bun scripts/measure-bundles.ts && bun scripts/measure-footprint.ts"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
@@ -20,17 +18,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@fontsource-variable/inter": "^5.3.2",
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "@fontsource/inter": "^5.3.2",
-    "@fontsource/jetbrains-mono": "^5.3.1",
-    "@resvg/resvg-js": "^2.6.2",
     "@shikijs/twoslash": "^4.6.1",
     "@types/bun": "^1.4.5",
     "ioredis": "^6.1.1",
-    "playwright": "^1.66.0",
-    "satori": "^0.65.0",
-    "subset-font": "^2.10.0",
     "twoslash": "0.3.9",
     "typescript": "5.9.3"
   }

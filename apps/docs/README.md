@@ -8,8 +8,8 @@ Bun is the only runtime the site needs. Redis and Postgres are needed only for t
 
 ```sh
 bun install
-bun run build      # fetch the changelog, build, render OG images
-bun run preview    # serve dist/ the way Cloudflare does, on http://localhost:4321
+bun run build      # fetch the changelog, build, hash inline scripts into the CSP
+bun run preview    # serve dist/ on http://localhost:4321 (without the _headers rules)
 bun run dev        # Astro dev server
 bun run check      # type-check samples, scripts and pages (no network)
 bun run test       # run every sample's tests
@@ -51,12 +51,6 @@ Numbers and terminal output on the site are recorded by hand and committed. `bun
 
 Each file starts with `recordedAt` and `semola`, and the site prints both next to the fact. Re-record after bumping the pin and review the diff.
 
-## Screenshots
-
-```sh
-bun run screenshots   # every page at 375/768/1280/1728 in both themes, into qa/screenshots
-```
-
 ## Layout
 
 ```
@@ -67,11 +61,9 @@ src/styles       tokens.css (OKLCH, type, space), global.css, code.css, prose.cs
 src/scripts      site.ts: the only client script (theme, copy, search, tabs, shortcuts, analytics)
 src/data         recorded JSON, written by `bun run record`; do not edit by hand
 examples         compiled, tested sample sources
-scripts          record, postbuild (OG, CSP), preview server, assets, screenshots
-public           _headers, _redirects, icons, manifest
+scripts          record (measure-*, build-artifacts, capture-transcripts), csp
+public           _headers, _redirects, icons, manifest, og.png (the share image)
 ```
-
-Brand assets come from `logo.png` at the repository root via `bun run assets`.
 
 ## Deploy
 
