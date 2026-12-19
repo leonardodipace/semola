@@ -49,7 +49,7 @@ Numbers and terminal output on the site are recorded by hand and committed. `bun
 | Bundle size per module (`src/data/bundles.json`) | `scripts/measure-bundles.ts` |
 | Install footprint (`src/data/footprint.json`) | `scripts/measure-footprint.ts`, installs ~300 packages into a temp folder |
 
-Each file starts with `recordedAt` and `semola`, and the site prints both next to the fact. Re-record after bumping the pin and review the diff.
+Each file starts with `recordedAt` and `semola`: when it was recorded and against which release. Re-record after bumping the pin and review the diff.
 
 ## Layout
 

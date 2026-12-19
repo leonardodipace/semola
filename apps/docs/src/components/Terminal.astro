@@ -1,8 +1,8 @@
 ---
 type Line = { prompt?: string; text: string };
-type Props = { lines: Line[]; title?: string; class?: string; label?: string; recorded?: string };
+type Props = { lines: Line[]; title?: string; class?: string; label?: string };
 
-const { lines, title, class: className, label, recorded } = Astro.props;
+const { lines, title, class: className, label } = Astro.props;
 
 const classify = (text: string) => {
   if (/^\(pass\)|^ \d+ pass|completed$|^Listening/.test(text)) return "pass";
@@ -18,15 +18,9 @@ const classify = (text: string) => {
       ? <span class="row"><span class="prompt" aria-hidden="true">{line.prompt} </span><span class="cmd">{line.text}</span>{"\n"}</span>
       : <span class:list={["row", classify(line.text)]}>{line.text}{"\n"}</span>
   ))}</code></pre>
-  {recorded && <p class="recorded terminal-foot">{recorded}</p>}
 </figure>
 
 <style>
-  .terminal-foot {
-    padding: var(--space-2) var(--space-4);
-    border-top: 1px solid var(--line);
-  }
-
   .terminal-head {
     display: flex;
     align-items: center;

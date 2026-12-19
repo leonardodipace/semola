@@ -1,7 +1,6 @@
 ---
 import { importLine, pageOf } from "../lib/modules";
-import bundles from "../data/bundles.json";
-import { bundleOf, kb, MODULES, recorded } from "../lib/site";
+import { bundleOf, kb, MODULES } from "../lib/site";
 import Icon from "./Icon.astro";
 import ModuleGlyph from "./ModuleGlyph.astro";
 
@@ -48,7 +47,6 @@ const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.
       <dd class="mono tnum">{size}<span class="unit"> gzip</span></dd>
     </div>
   </dl>
-  <p class="recorded spec-recorded">{recorded(bundles, "Size")}</p>
 </aside>
 
 <style>
@@ -190,11 +188,6 @@ const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.
   .chip.quiet dd {
     color: var(--text-2);
     font-weight: 400;
-  }
-
-  /* Sits close under the chips it describes. */
-  .spec-recorded {
-    margin-top: calc(var(--space-3) - var(--space-5));
   }
 
   .unit {

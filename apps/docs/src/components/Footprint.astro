@@ -1,6 +1,5 @@
 ---
-import footprint from "../data/footprint.json";
-import { mb, MODULES, recorded, STACKS } from "../lib/site";
+import { mb, MODULES, STACKS } from "../lib/site";
 
 type Props = { detailed?: boolean };
 const { detailed = false } = Astro.props;
@@ -52,7 +51,6 @@ const rows = [
 
   <p class="method">
     Most of the {assembled.packageCount} is the workflow SDK. Without it, the same stack is still {lean.packageCount} packages and {mb(lean.bytes)}.
-    {recorded(footprint)}
     {!detailed && <a class="link" href="/why#footprint">See the breakdown.</a>}
   </p>
   {detailed && (

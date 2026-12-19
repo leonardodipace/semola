@@ -1,6 +1,5 @@
 ---
 import transcripts from "../data/transcripts.json";
-import { recorded } from "../lib/site";
 import Terminal from "./Terminal.astro";
 
 type Props = {
@@ -118,7 +117,6 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
   <p class="note">
     <code>{steps[crash]}</code> runs on both processes, because steps are at-least-once.
     <a class="link" href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
-    {recorded(transcripts)}
   </p>
 </div>
 

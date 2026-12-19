@@ -5,7 +5,7 @@ import InstallCommand from "../components/InstallCommand.astro";
 import bundles from "../data/bundles.json";
 import { npm } from "../lib/npm";
 import Base from "../layouts/Base.astro";
-import { kb, MODULES, recorded, SITE, STACKS } from "../lib/site";
+import { kb, MODULES, SITE, STACKS } from "../lib/site";
 
 const queueSize = bundles.modules.find((module) => module.name === "semola/queue")!.gzipBytes;
 const sizes = [...bundles.modules].sort((a, b) => b.gzipBytes - a.gzipBytes);
@@ -107,7 +107,7 @@ const { assembled, lean } = STACKS;
           </tbody>
         </table>
       </div>
-      <p class="note">Each module bundled alone with every export imported, then minified and gzipped. Named imports tree-shake further. {recorded(bundles)}</p>
+      <p class="note">Each module bundled alone with every export imported, then minified and gzipped. Named imports tree-shake further.</p>
     </section>
 
     <section class="section defer short" id="adopt" aria-labelledby="adopt-title">

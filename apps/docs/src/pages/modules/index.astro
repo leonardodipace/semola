@@ -1,8 +1,7 @@
 ---
 import ModuleCard from "../../components/ModuleCard.astro";
 import Base from "../../layouts/Base.astro";
-import bundles from "../../data/bundles.json";
-import { GROUPS, MODULE_COUNT_TITLE, MODULE_COUNT_WORD, MODULES, recorded } from "../../lib/site";
+import { GROUPS, MODULE_COUNT_TITLE, MODULE_COUNT_WORD, MODULES } from "../../lib/site";
 
 const idOf = (group: string) => `g-${group.replace(/\W+/g, "-")}`;
 const blurbs: Record<(typeof GROUPS)[number], string> = {
@@ -20,7 +19,6 @@ const blurbs: Record<(typeof GROUPS)[number], string> = {
     <span class="eyebrow">Modules</span>
     <h1 class="h-display">{MODULE_COUNT_TITLE} modules, one import path each.</h1>
     <p class="lead">Import a module, such as <code>semola/queue</code>, and your bundle carries only that module. Sizes are minified and gzipped. <a class="link" href="/why#bundles">How we measure</a>.</p>
-    <p class="recorded">{recorded(bundles)}</p>
   </header>
 
   <div class="container groups">

@@ -103,10 +103,6 @@ export const countWord = (count: number, capital = false) => {
 export const MODULE_COUNT_WORD = countWord(MODULES.length);
 export const MODULE_COUNT_TITLE = countWord(MODULES.length, true);
 
-/** Recorded facts carry the day they were recorded and the semola release they were recorded against. */
-export const recorded = (data: { recordedAt: string; semola: string }, subject?: string) =>
-  `${subject ? `${subject} recorded` : "Recorded"} ${formatDate(data.recordedAt)} with semola ${data.semola}.`;
-
 const stack = (id: string) => {
   const found = footprint.stacks.find((item) => item.id === id);
   if (!found) throw new Error(`No footprint stack ${id}`);

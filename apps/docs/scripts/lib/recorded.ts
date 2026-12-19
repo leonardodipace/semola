@@ -1,5 +1,5 @@
 // Every recorded file in src/data starts with the day it was recorded and the
-// semola release it was recorded against, and the site shows both next to the fact.
+// semola release it was recorded against, so a diff shows both.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
