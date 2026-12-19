@@ -76,11 +76,9 @@
   --text-lg: 1.125rem;    /* 18 lead */
   --text-xl: 1.25rem;     /* 20 */
   --text-2xl: 1.5625rem;  /* 25 */
-  --text-3xl: clamp(1.75rem, 1.35rem + 1.6vw, 2.4375rem);  /* 28 → 39 */
   --text-4xl: clamp(2rem, 1.45rem + 2.2vw, 3rem);       /* 32 → 48 */
   --text-5xl: clamp(2.5rem, 1.6rem + 3.6vw, 4rem);       /* 40 → 64 */
 
-  --leading-tight: 1.04;
   --leading-snug: 1.2;
   --leading-normal: 1.55;
   --leading-relaxed: 1.7;
@@ -103,13 +101,9 @@
   --space-16: 4rem;
   --space-20: 5rem;
   --space-24: 6rem;
-  --space-32: 8rem;
-  --space-40: 10rem;
 
   /* Layout */
   --container: 76rem;        /* 1216 */
-  --container-narrow: 45rem; /* 720 */
-  --measure: 66ch;
   --gutter: clamp(1.25rem, 0.6rem + 2.6vw, 2rem);
   --nav-height: 4rem;
 
@@ -164,7 +158,6 @@
   --accent-glow: color-mix(in oklch, var(--text) 6%, transparent);
 
   --ok: oklch(0.8 0.13 150);
-  --ok-soft: oklch(0.8 0.13 150 / 0.12);
   --danger: oklch(0.72 0.16 25);
   --danger-soft: oklch(0.72 0.16 25 / 0.14);
   --info: oklch(0.8 0.08 230);
@@ -228,7 +221,6 @@
   --accent-glow: transparent;
 
   --ok: oklch(0.5 0.12 150);
-  --ok-soft: oklch(0.6 0.13 150 / 0.12);
   --danger: oklch(0.53 0.18 27);
   --danger-soft: oklch(0.6 0.18 27 / 0.1);
   --info: oklch(0.5 0.1 240);

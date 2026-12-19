@@ -1,6 +1,6 @@
 // Release-note entries come from PR titles. Shared by /changelog and its RSS feed.
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Names that keep their capital in a sentence-cased title.

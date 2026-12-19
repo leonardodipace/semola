@@ -9,7 +9,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
 <header class="nav">
   <div class="nav-inner container-wide">
     <a href="/" class="brand" aria-label="Semola home">
-      <Logo size={30} />
+      <Logo />
       <span class="wordmark">semola</span>
     </a>
 
@@ -23,7 +23,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
       <span class="divider" aria-hidden="true"></span>
       <button type="button" class="search-trigger" title="Search (/)" data-search-open aria-keyshortcuts="Meta+K Control+K /">
         <Icon name="search" size={15} />
-        <span class="search-label">Search</span>
+        <span class="sr-only">Search</span>
       </button>
       <a class="gh" href={SITE.repo} data-event="GitHub Clicked" data-event-props='{"placement":"nav"}' aria-label="Semola on GitHub">
         <Icon name="github" size={16} />
@@ -42,7 +42,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
 
 <dialog class="sheet" data-menu aria-label="Menu">
   <div class="sheet-head">
-    <a href="/" class="brand" aria-label="Semola home"><Logo size={30} /><span class="wordmark">semola</span></a>
+    <a href="/" class="brand" aria-label="Semola home"><Logo /><span class="wordmark">semola</span></a>
     <button type="button" class="icon-btn" data-menu-close aria-label="Close menu"><Icon name="close" /></button>
   </div>
   <nav aria-label="Mobile" class="sheet-links">
@@ -167,21 +167,6 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
     background: var(--surface-hover);
   }
 
-  .search-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .search-kbd {
-    font-size: 0.6875rem;
-    height: 1.25rem;
-    padding-inline: 0.375rem;
-  }
-
   .gh {
     display: inline-flex;
     align-items: center;
@@ -237,10 +222,6 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
       width: 2rem;
       padding: 0;
       justify-content: center;
-    }
-
-    .search-kbd {
-      display: none;
     }
   }
 

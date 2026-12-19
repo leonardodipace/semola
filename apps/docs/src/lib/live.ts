@@ -1,6 +1,9 @@
 // Fetched once per build: stars from GitHub, the latest version from npm and
 // the changelog from GitHub releases. A failed request fails the build. Set
 // GITHUB_TOKEN to avoid GitHub's anonymous rate limit (60 requests an hour).
+import { readFileSync } from "node:fs";
+import { fromSite } from "./paths";
+
 const REPO = "leonardodipace/semola";
 const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
 const github = { accept: "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}) };
@@ -24,7 +27,9 @@ const latest: string = npm["dist-tags"].latest;
 // user of the package cares about; drop the repo's own tooling and website.
 const INTERNAL = [/apps\/docs/i, /^add skills$/i, /\bbuild skill\b/i, /github workflow/i, /code-review/i, /docs (homepage|landing)/i, /marketing website/i, /switch (to )?(static )?search/i, /composition ui/i, /deploy via/i, /seo metadata/i, /^docs?[:(]/i, /^chore/i, /^merge pull request/i, /^(improve|update|split) readme\b/i, /claude\.md/i, /^(fix )?pipeline$/i, /fumadocs/i, /documentation website/i, /^add ci workflow\b/i, /^add .*\btest coverage\b/i, /^(add|enforce|configure|update|upgrade)\b.*\bbiome\b/i, /code scanning/i, /^bump next/i, /^add logo$/i, /automated (npm publishing|releases)/i, /switch actions/i, /^upgrade to bun/i, /actions to v\d/i, /beta releases/i, /^switch to typescript v\d/i, /\bin internal modules$/i, /tests after bun/i];
 
-const MODULES = ["api", "queue", "pubsub", "cron", "workflow", "redis", "orm", "cache", "policy", "i18n", "schema", "errors", "logging", "otel", "prompts", "cli", "extra"];
+// The subpaths the installed package exports: api, queue, orm and the rest.
+const pkg = JSON.parse(readFileSync(fromSite("node_modules", "semola", "package.json"), "utf8")) as { exports: Record<string, unknown> };
+const MODULES = Object.keys(pkg.exports).filter((key) => key !== ".").map((key) => key.slice(2));
 
 const moduleOf = (title: string) => {
   const scoped = title.match(/^\w+\((\w+)\)/);

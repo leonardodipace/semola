@@ -111,12 +111,6 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", (event) =
   syncThemeLabels();
 });
 
-/* Modifier key label */
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-if (!isMac) {
-  for (const kbd of $$("[data-mod-key]")) kbd.textContent = "Ctrl K";
-}
-
 /* Copy */
 // Older browsers and insecure contexts have no clipboard API: copy from an off-screen textarea.
 const copyWithSelection = (text: string) => {

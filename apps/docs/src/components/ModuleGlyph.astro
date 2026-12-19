@@ -4,7 +4,7 @@
   caps and joins, and no fills. The tile around it is the module's mark on
   cards, in the spec panel and in "Works with".
 */
-type Props = { name: string; size?: "sm" | "md" | "lg"; class?: string };
+type Props = { name: string; size?: "sm" | "md" | "lg" };
 
 const GLYPHS: Record<string, string> = {
   // Routes: one entry point branching to three handlers.
@@ -43,9 +43,9 @@ const GLYPHS: Record<string, string> = {
   extra: '<path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"/><path d="M20 4v4.5h-4.5"/>',
 };
 
-const { name, size = "md", class: className } = Astro.props;
+const { name, size = "md" } = Astro.props;
 ---
-<span class:list={["glyph", `glyph-${size}`, className]} aria-hidden="true">
+<span class={`glyph glyph-${size}`} aria-hidden="true">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" set:html={GLYPHS[name] ?? ""} />
 </span>
 

@@ -3,11 +3,9 @@ import Icon from "../components/Icon.astro";
 import footprint from "../data/footprint.json";
 import source from "../data/source.json";
 import Base from "../layouts/Base.astro";
-import { mb, recorded, SITE } from "../lib/site";
+import { mb, recorded, SITE, STACKS } from "../lib/site";
 
-const assembled = footprint.stacks.find((stack) => stack.id === "assembled")!;
-const lean = footprint.stacks.find((stack) => stack.id === "assembled-no-workflow")!;
-const nodeStack = footprint.stacks.find((stack) => stack.id === "semola-node")!;
+const { assembled, lean, semolaNode: nodeStack } = STACKS;
 const lines = (name: string) => source.modules.find((module) => module.name === name)!.code.toLocaleString("en-US");
 const total = (Math.round(source.total / 1000) * 1000).toLocaleString("en-US");
 ---
@@ -29,7 +27,7 @@ const total = (Math.round(source.total / 1000) * 1000).toLocaleString("en-US");
       <p>The <a href="/why#footprint">assembled stack</a> installs {assembled.packageCount} packages, or {lean.packageCount} without the workflow engine. Each one is a review on every update.</p>
       <p>On Node, Semola with ioredis and pg is {nodeStack.packageCount} packages and {mb(nodeStack.bytes)}, against {lean.packageCount} and {mb(lean.bytes)}. Every other package comes with a database client you chose.</p>
       <p>Semola has no runtime dependencies. Updating it is one package, one changelog and one review.</p>
-      <p class="recorded">Package counts: {recorded(footprint)}</p>
+      <p class="recorded">{recorded(footprint, "Package counts")}</p>
     </section>
 
     <section aria-labelledby="m2">
@@ -44,7 +42,7 @@ const total = (Math.round(source.total / 1000) * 1000).toLocaleString("en-US");
       <h2 id="m3"><span class="n" aria-hidden="true">03</span>Small enough to read.</h2>
       <p>Semola is about {total} lines of TypeScript, not counting tests. The queue is {lines("queue")} lines and the cache is {lines("cache")}. The largest module, the ORM, is {lines("orm")}.</p>
       <p>When something surprises you, the answer is in <a href={SITE.repo}>one repository</a>, written in one style, with one set of conventions for errors, options and types.</p>
-      <p class="recorded">Line counts: {recorded(source)}</p>
+      <p class="recorded">{recorded(source, "Line counts")}</p>
     </section>
 
     <section aria-labelledby="m4">

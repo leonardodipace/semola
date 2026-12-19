@@ -9,13 +9,12 @@ import { bundleOf, kb, MODULES } from "../lib/site";
 import Icon from "./Icon.astro";
 import ModuleGlyph from "./ModuleGlyph.astro";
 
-type Props = { name: string; variant?: "card" | "row"; headingLevel?: 3 | 4 };
+type Props = { name: string; variant?: "card" | "row" };
 
-const { name, variant = "card", headingLevel = 3 } = Astro.props;
+const { name, variant = "card" } = Astro.props;
 const info = MODULES.find((module) => module.name === name)!;
 const requires = pageOf(name).requires ?? "No services";
 const size = kb(bundleOf(name).gzipBytes);
-const Heading = `h${headingLevel}`;
 ---
 {variant === "card" ? (
   <a class="mcard glyph-host" href={info.page}>
@@ -23,7 +22,7 @@ const Heading = `h${headingLevel}`;
       <ModuleGlyph name={name} />
       <span class="size mono tnum"><span class="sr-only">Size, minified and gzipped: </span>{size}</span>
     </span>
-    <Heading class="name mono">semola/{name}</Heading>
+    <h3 class="name mono">semola/{name}</h3>
     <span class="summary">{info.summary}</span>
     <span class="foot">
       <span class="needs"><span class="sr-only">Needs: </span>{requires}</span>

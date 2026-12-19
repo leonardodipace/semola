@@ -4,8 +4,6 @@
   "typescript": "5.9.3",
   "leak": {
     "code": 2345,
-    "line": 22,
-    "column": 24,
     "length": 3,
     "token": "row",
     "message": [
@@ -15,26 +13,9 @@
     ]
   },
   "completions": [
-    {
-      "name": "create",
-      "signature": "(property) create: (input: {\n    body: InferObjectOutput<{\n        email: StringSchema;\n        password: StringSchema;\n    }>;\n}) => Promise<InferObjectOutput<{\n    id: StringSchema;\n    email: StringSchema;\n}>>"
-    },
-    {
-      "name": "get",
-      "signature": "(property) get: (input: {\n    params: InferObjectOutput<{\n        id: StringSchema;\n    }>;\n}) => Promise<InferObjectOutput<{\n    id: StringSchema;\n    email: StringSchema;\n}>>"
-    }
+    "create",
+    "get"
   ],
-  "fields": [
-    {
-      "name": "email",
-      "signature": "(property) email: string"
-    },
-    {
-      "name": "id",
-      "signature": "(property) id: string"
-    }
-  ],
-  "userType": "const user: InferObjectOutput<{\n    id: StringSchema;\n    email: StringSchema;\n}>",
   "openapi": {
     "openapi": "3.1.0",
     "info": {

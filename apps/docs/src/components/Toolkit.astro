@@ -1,7 +1,7 @@
 ---
 import { highlight } from "../lib/highlight";
 import { sample } from "../lib/samples";
-import { MODULES } from "../lib/site";
+import { countWord, MODULES } from "../lib/site";
 import Icon from "./Icon.astro";
 
 const code = sample("home/toolkit.ts", "toolkit");
@@ -17,7 +17,7 @@ const used = [
   { name: "pubsub", text: "Tells every subscriber the order shipped." },
 ];
 const rest = MODULES.filter((module) => !used.some((item) => item.name === module.name));
-const restCount = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen"][rest.length] ?? String(rest.length);
+const restCount = countWord(rest.length, true);
 
 // Tag each line with the modules it belongs to, so hovering a module in the
 // list lights its lines: a definition block, then every line that calls it.

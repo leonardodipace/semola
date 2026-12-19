@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getCollection, render } from "astro:content";
-import { displayDescription, displayTitle, docGroups } from "../lib/docs";
+import { displayDescription, displayTitle, docGroups, hrefOf } from "../lib/docs";
 import { pageOf } from "../lib/modules";
 import { MODULES } from "../lib/site";
 
@@ -40,6 +40,17 @@ const sections = (markdown: string) => {
   return parts;
 };
 
+// Module highlight titles are HTML; the index needs their text.
+const plainText = (html: string) => {
+  let text = html;
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, "");
+  } while (text !== previous);
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+};
+
 const pages: Entry[] = [
   { t: "Home", u: "/", s: "Semola", x: "TypeScript backend toolkit with zero runtime dependencies. Typed routes, OpenAPI, queue, workflow, ORM." },
   { t: "Get started", u: "/docs/getting-started", s: "Docs", x: "Install Semola and pick a starting point: an HTTP route, a background job, a durable workflow or a database table. Quickstart." },
@@ -58,22 +69,13 @@ export const GET: APIRoute = async () => {
 
   for (const module of MODULES) {
     const page = pageOf(module.name);
-    const plainText = (html: string) => {
-      let text = html;
-      let previous: string;
-      do {
-        previous = text;
-        text = text.replace(/<[^>]*>/g, "");
-      } while (text !== previous);
-      return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">");
-    };
     const highlights = page.highlights.map((item) => plainText(item.title)).join(", ");
     entries.push({ t: `semola/${module.name}`, u: module.page, s: "Modules", x: `${module.summary} ${highlights}.` });
   }
 
   const groupOf = new Map(docGroups().flatMap((group) => group.links.map((link) => [link.slug, group.title] as const)));
   for (const doc of await getCollection("docs")) {
-    const url = doc.id === "index" ? "/docs" : `/docs/${doc.id}`;
+    const url = hrefOf(doc.id);
     const section = groupOf.get(doc.id) ?? "Docs";
     entries.push({ t: displayTitle(doc.data.title), u: url, s: `Docs · ${section}`, x: `${displayDescription(doc.data.description)} ${plain(doc.body ?? "").slice(0, 400)}` });
 

@@ -3,11 +3,10 @@ import Icon from "./Icon.astro";
 
 type Props = {
   placement: string;
-  size?: "md" | "lg";
   /** Show tabs for bun, npm, pnpm and yarn. Off by default: one `bun add semola` with a copy button. */
   managers?: boolean;
 };
-const { placement, size = "md", managers: showManagers = false } = Astro.props;
+const { placement, managers: showManagers = false } = Astro.props;
 
 const managers = [
   { id: "bun", command: "bun add semola" },
@@ -17,7 +16,7 @@ const managers = [
 ];
 const command = managers[0]!.command;
 ---
-<div class:list={["install", size, { single: !showManagers }]} data-install>
+<div class:list={["install", { single: !showManagers }]} data-install>
   {showManagers && (
     <div class="pm" role="group" aria-label="Package manager">
       {managers.map((manager, index) => (

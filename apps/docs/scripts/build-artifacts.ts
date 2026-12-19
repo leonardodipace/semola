@@ -1,8 +1,7 @@
 // Asks the TypeScript language service about the hero samples and writes what
 // it answers to src/data/artifacts.json: the compile error for leaking a
-// column, the completions after `client.users.`, the hover type of `user`,
-// and the OpenAPI document generated from the hero route. Fails if
-// any of them stops being true.
+// column, the completions after `client.users.` and the OpenAPI document
+// generated from the hero route. Fails if any of them stops being true.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { recorded } from "./lib/recorded.ts";
@@ -54,11 +53,8 @@ const flatten = (chain: string | ts.DiagnosticMessageChain, depth = 0): string[]
   return [`${"  ".repeat(depth)}${chain.messageText}`, ...(chain.next ?? []).flatMap((next) => flatten(next, depth + 1))];
 };
 const leakText = overrides.get(leakPath)!;
-const start = ts.getLineAndCharacterOfPosition(ts.createSourceFile(leakPath, leakText, ts.ScriptTarget.Latest), diagnostic!.start!);
 const leak = {
   code: diagnostic!.code,
-  line: start.line + 1,
-  column: start.character + 1,
   length: diagnostic!.length,
   token: leakText.slice(diagnostic!.start!, diagnostic!.start! + diagnostic!.length!),
   message: flatten(diagnostic!.messageText),
@@ -76,26 +72,7 @@ const members = (completions?.entries ?? [])
   .sort();
 if (members.join(",") !== "create,get") fail(`unexpected completions: ${members.join(",")}`);
 
-const completionDetails = members.map((name) => {
-  const details = service.getCompletionEntryDetails(clientPath, memberAt, name, {}, undefined, undefined, undefined);
-  return { name, signature: ts.displayPartsToString(details?.displayParts ?? []) };
-});
-
-// 3. Completions after `user.`: the response fields, typed from the 200 schema
-const fieldAt = clientSource.indexOf("user.email") + "user.".length;
-const fieldEntries = (service.getCompletionsAtPosition(clientPath, fieldAt, {})?.entries ?? [])
-  .filter((entry) => entry.kind === "property")
-  .map((entry) => entry.name)
-  .sort();
-const fields = fieldEntries.map((name) => {
-  const details = service.getCompletionEntryDetails(clientPath, fieldAt, name, {}, undefined, undefined, undefined);
-  return { name, signature: ts.displayPartsToString(details?.displayParts ?? []) };
-});
-if (fieldEntries.join(",") !== "email,id") fail(`unexpected fields on user: ${fieldEntries.join(",")}`);
-const quickInfo = service.getQuickInfoAtPosition(clientPath, clientSource.indexOf("const user") + "const ".length);
-const userType = ts.displayPartsToString(quickInfo?.displayParts ?? []);
-
-// 4. OpenAPI from the hero route
+// 3. OpenAPI from the hero route
 process.env.DATABASE_URL = ":memory:";
 const { api } = await import("../examples/hero/api.js");
 const spec = api.getOpenApiSpec();
@@ -106,9 +83,7 @@ const artifacts = {
   ...recorded(),
   typescript: ts.version,
   leak,
-  completions: completionDetails,
-  fields,
-  userType,
+  completions: members,
   openapi: { openapi: spec.openapi, info: spec.info, path: "/users/{id}", operation },
 };
 

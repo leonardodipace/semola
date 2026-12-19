@@ -1,16 +1,12 @@
 ---
 import footprint from "../data/footprint.json";
-import { mb, MODULES, recorded } from "../lib/site";
+import { mb, MODULES, recorded, STACKS } from "../lib/site";
 
 type Props = { detailed?: boolean };
 const { detailed = false } = Astro.props;
 
-const semola = footprint.stacks.find((stack) => stack.id === "semola")!;
-const assembled = footprint.stacks.find((stack) => stack.id === "assembled")!;
-const lean = footprint.stacks.find((stack) => stack.id === "assembled-no-workflow")!;
+const { semola, semolaNode, assembled, lean } = STACKS;
 const maxBytes = Math.max(...assembled.breakdown.map((item) => item.bytes));
-const semolaNode = footprint.stacks.find((stack) => stack.id === "semola-node")!;
-const label = (name: string) => name;
 const rows = [
   { title: "Semola on Bun", stack: semola, semola: true, note: `All ${MODULES.length} modules. Bun has a Redis client and SQL driver built in.` },
   { title: "Semola on Node", stack: semolaNode, semola: true, note: "Plus ioredis and pg, which you add yourself on Node." },
@@ -44,7 +40,7 @@ const rows = [
       <tbody>
         {assembled.breakdown.map((item) => (
           <tr>
-            <th scope="row" class="mono"><span class="pkg">{label(item.name)}</span> <span class="ver">{item.version}</span></th>
+            <th scope="row" class="mono"><span class="pkg">{item.name}</span> <span class="ver">{item.version}</span></th>
             <td class="num tnum mono">{item.packageCount}</td>
             <td class="disk"><div class="size-cell"><span class="bar" style={`--w: ${Math.max(1.5, (item.bytes / maxBytes) * 100)}%`} /><span class="tnum mono nowrap">{mb(item.bytes)}</span></div></td>
           </tr>

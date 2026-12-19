@@ -3,15 +3,14 @@ import Footprint from "../components/Footprint.astro";
 import Icon from "../components/Icon.astro";
 import InstallCommand from "../components/InstallCommand.astro";
 import bundles from "../data/bundles.json";
-import footprint from "../data/footprint.json";
 import { live } from "../lib/live";
 import Base from "../layouts/Base.astro";
-import { kb, MODULES, recorded, SITE } from "../lib/site";
+import { kb, MODULES, recorded, SITE, STACKS } from "../lib/site";
 
 const queueSize = bundles.modules.find((module) => module.name === "semola/queue")!.gzipBytes;
 const sizes = [...bundles.modules].sort((a, b) => b.gzipBytes - a.gzipBytes);
 const largest = sizes[0]!.gzipBytes;
-const pageOf = (name: string) => MODULES.find((module) => `semola/${module.name}` === name)?.page ?? `/docs/${name.replace("semola/", "")}`;
+const pageOf = (name: string) => MODULES.find((module) => `semola/${module.name}` === name)!.page;
 
 const oneDefinition = [
   { thing: "Request validation", assembled: "Zod schema in the route", semola: "Route schema" },
@@ -38,8 +37,7 @@ const adopt = [
   },
 ];
 
-const assembled = footprint.stacks.find((stack) => stack.id === "assembled")!;
-const lean = footprint.stacks.find((stack) => stack.id === "assembled-no-workflow")!;
+const { assembled, lean } = STACKS;
 ---
 <Base
   title="Why one package instead of a dependency tree"

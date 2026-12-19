@@ -1,5 +1,5 @@
 ---
-type Props = { name: keyof typeof paths; size?: number; class?: string; label?: string };
+type Props = { name: keyof typeof paths; size?: number; class?: string };
 
 const paths = {
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/>',
@@ -13,13 +13,10 @@ const paths = {
   chevron: '<path d="m4 6 4 4 4-4"/>',
   close: '<path d="m4 4 8 8M12 4l-8 8"/>',
   file: '<path d="M4 1.75h5l3 3v9.5H4z"/><path d="M9 1.75v3h3"/>',
-  terminal: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><path d="m4.5 6 2 2-2 2M8 10h3.5"/>',
-  star: '<path d="m8 1.9 1.85 3.86 4.2.53-3.08 2.9.78 4.17L8 11.3l-3.75 2.06.78-4.17-3.08-2.9 4.2-.53z"/>',
   github: '<path fill="currentColor" stroke="none" d="M8 .8a7.2 7.2 0 0 0-2.28 14.03c.36.07.5-.16.5-.35v-1.23c-2 .44-2.43-.97-2.43-.97-.33-.83-.8-1.06-.8-1.06-.66-.45.05-.44.05-.44.72.05 1.1.74 1.1.74.65 1.1 1.7.79 2.1.6.07-.47.26-.79.47-.97-1.6-.18-3.28-.8-3.28-3.56 0-.79.28-1.43.74-1.94-.07-.18-.32-.91.07-1.9 0 0 .6-.2 1.98.73a6.9 6.9 0 0 1 3.6 0c1.37-.93 1.98-.73 1.98-.73.39.99.14 1.72.07 1.9.46.5.74 1.15.74 1.94 0 2.77-1.69 3.38-3.3 3.56.26.22.49.66.49 1.33v1.97c0 .19.13.42.5.35A7.2 7.2 0 0 0 8 .8Z"/>',
-  x: '<path d="m4.2 3.8 7.6 8.4M11.8 3.8 4.2 12.2"/>',
 } as const;
 
-const { name, size = 16, class: className, label } = Astro.props;
+const { name, size = 16, class: className } = Astro.props;
 ---
 <svg
   class={className}
@@ -31,8 +28,6 @@ const { name, size = 16, class: className, label } = Astro.props;
   stroke-width="1.35"
   stroke-linecap="round"
   stroke-linejoin="round"
-  role={label ? "img" : undefined}
-  aria-label={label}
-  aria-hidden={label ? undefined : "true"}
+  aria-hidden="true"
   set:html={paths[name]}
 />

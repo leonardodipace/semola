@@ -1,4 +1,5 @@
 import bundles from "../data/bundles.json";
+import footprint from "../data/footprint.json";
 import { live } from "./live";
 
 export const SITE = {
@@ -11,7 +12,6 @@ export const SITE = {
   releases: `${live.repo.url}/releases`,
   // The repository has no LICENSE file; package.json declares MIT, so link that.
   license: `${live.repo.url}/blob/main/package.json`,
-  docsSource: `${live.repo.url}/blob/main/docs`,
   version: live.npm.latest,
   stars: live.repo.stars,
   plausibleDomain: "semo.la",
@@ -93,8 +93,28 @@ export const formatDate = (iso: string) =>
   }
 }
 
-export const MODULE_COUNT_WORD = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"][MODULES.length]!;
-export const MODULE_COUNT_TITLE = MODULE_COUNT_WORD[0]!.toUpperCase() + MODULE_COUNT_WORD.slice(1);
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+/** A count as a word, capitalized for the start of a sentence or a title. */
+export const countWord = (count: number, capital = false) => {
+  const word = NUMBER_WORDS[count] ?? String(count);
+  return capital ? word[0]!.toUpperCase() + word.slice(1) : word;
+};
+export const MODULE_COUNT_WORD = countWord(MODULES.length);
+export const MODULE_COUNT_TITLE = countWord(MODULES.length, true);
 
 /** Recorded facts carry the day they were recorded and the semola release they were recorded against. */
-export const recorded = (data: { recordedAt: string; semola: string }) => `Recorded ${formatDate(data.recordedAt)} with semola ${data.semola}.`;
+export const recorded = (data: { recordedAt: string; semola: string }, subject?: string) =>
+  `${subject ? `${subject} recorded` : "Recorded"} ${formatDate(data.recordedAt)} with semola ${data.semola}.`;
+
+const stack = (id: string) => {
+  const found = footprint.stacks.find((item) => item.id === id);
+  if (!found) throw new Error(`No footprint stack ${id}`);
+  return found;
+};
+/** The install footprints compared on the site, from src/data/footprint.json. */
+export const STACKS = {
+  semola: stack("semola"),
+  semolaNode: stack("semola-node"),
+  assembled: stack("assembled"),
+  lean: stack("assembled-no-workflow"),
+};

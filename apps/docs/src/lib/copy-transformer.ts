@@ -2,9 +2,8 @@ import type { Element, Root } from "hast";
 import type { ShikiTransformer } from "shiki";
 
 // Reference docs: wrap each highlighted block with its copy button at build time.
-// Adding them in the browser rewrote every <pre> on load and relaid out the whole page.
-// The button copies its block's text on click (site.ts), so the code is not duplicated
-// into an attribute.
+// The button copies its block's text on click (site.ts), so the code is not
+// duplicated into an attribute.
 const icon: Element = {
   type: "element",
   tagName: "svg",

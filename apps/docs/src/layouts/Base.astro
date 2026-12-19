@@ -19,11 +19,9 @@ type Props = {
   noindex?: boolean;
   pageEvent?: string;
   jsonLd?: Record<string, unknown>[];
-  bare?: boolean;
-  wide?: boolean;
 };
 
-const { title, description, ogTitle, breadcrumbs = [], noindex = false, pageEvent, jsonLd = [], bare = false, wide = false } = Astro.props;
+const { title, description, ogTitle, breadcrumbs = [], noindex = false, pageEvent, jsonLd = [] } = Astro.props;
 
 const path = Astro.url.pathname.replace(/\.html$/, "").replace(/\/index$/, "").replace(/\/$/, "") || "/";
 const canonical = new URL(path, SITE.url).href.replace(/\/$/, path === "/" ? "/" : "");
@@ -118,11 +116,11 @@ const structured: Record<string, unknown>[] = [
   </head>
   <body data-page-event={pageEvent}>
     <a href="#main" class="skip-link">Skip to content</a>
-    {!bare && <Nav wide={wide} />}
+    <Nav />
     <main id="main" tabindex="-1">
       <slot />
     </main>
-    {!bare && <Footer />}
+    <Footer />
     <Search />
     <script>
       import "../scripts/site.ts";

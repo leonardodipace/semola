@@ -1,10 +1,7 @@
 import type { APIRoute } from "astro";
 import { live } from "../lib/live";
-import { entryHtml, groupEntries } from "../lib/changelog";
+import { entryHtml, escapeHtml, groupEntries } from "../lib/changelog";
 import { SITE } from "../lib/site";
-
-const escape = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export const GET: APIRoute = () => {
   const items = live.changelog
@@ -13,7 +10,7 @@ export const GET: APIRoute = () => {
       const list = groupEntries(release.entries)
         .map((group) => {
           const lines = group.entries
-            .map((entry) => `<li>${entry.module ? `<code>${escape(entry.module)}</code> ` : ""}${entryHtml(entry.text)} (<a href="${entry.url}">#${entry.number}</a>)</li>`)
+            .map((entry) => `<li>${entry.module ? `<code>${escapeHtml(entry.module)}</code> ` : ""}${entryHtml(entry.text)} (<a href="${entry.url}">#${entry.number}</a>)</li>`)
             .join("");
           return `<h3>${group.label}</h3><ul>${lines}</ul>`;
         })
@@ -23,7 +20,7 @@ export const GET: APIRoute = () => {
       <link>${SITE.url}/changelog#v${release.version}</link>
       <guid isPermaLink="false">semola-${release.version}</guid>
       <pubDate>${new Date(`${release.date}T12:00:00Z`).toUTCString()}</pubDate>
-      <description>${escape(`${list}<p><a href="${release.url}">Release notes on GitHub</a></p>`)}</description>
+      <description>${escapeHtml(`${list}<p><a href="${release.url}">Release notes on GitHub</a></p>`)}</description>
     </item>`;
     })
     .join("\n");

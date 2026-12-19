@@ -200,10 +200,6 @@ const compile = async (code: string, lang: string, options: HighlightOptions) =>
     if (mode === "strict") throw new Error("highlight: strict type hovers need a sample() that imports semola");
     return undefined;
   }
-  if (options.decorations?.length) {
-    if (mode === "strict") throw new Error("highlight: type hovers cannot be combined with decorations");
-    return undefined;
-  }
   try {
     // Loaded on first use: astro.config.mjs imports this module for the theme.
     const { runTwoslash } = await import("./twoslash");

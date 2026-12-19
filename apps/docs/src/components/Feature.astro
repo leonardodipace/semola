@@ -1,10 +1,10 @@
 ---
-type Props = { title: string; id?: string; stack?: boolean };
+type Props = { title: string; id: string; stack?: boolean };
 const { title, id, stack = false } = Astro.props;
 ---
-<section class:list={["feature", "defer", { stack }]} id={id} aria-labelledby={id ? `${id}-title` : undefined}>
+<section class:list={["feature", "defer", { stack }]} id={id} aria-labelledby={`${id}-title`}>
   <div class="text" data-reveal>
-    <h2 class="h-sub" id={id ? `${id}-title` : undefined} set:html={title} />
+    <h2 class="h-sub" id={`${id}-title`} set:html={title} />
     <div class="body"><slot /></div>
   </div>
   <div class="demo" data-reveal style="--reveal-index: 1"><slot name="demo" /></div>

@@ -43,15 +43,6 @@ const blurbs: Record<(typeof GROUPS)[number], string> = {
   </div>
 </Base>
 
-<script>
-  // Modules used to be rows on this page. Send old links such as /modules#cron to the module's own page.
-  // Module names are plain letters and digits, so the hash needs no decoding.
-  const name = location.hash.slice(1);
-  if (/^[a-z0-9]+$/.test(name) && document.querySelector(`a[href="/modules/${name}"]`)) {
-    location.replace(`/modules/${name}`);
-  }
-</script>
-
 <style>
   .page-hero {
     display: grid;

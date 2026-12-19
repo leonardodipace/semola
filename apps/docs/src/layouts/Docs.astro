@@ -12,16 +12,16 @@ type Props = {
   headings: Heading[];
   editPath?: string;
   pageEvent?: string;
-  eyebrow?: string;
+  eyebrow: string;
 };
 
-const { title, description, slug, headings, editPath, pageEvent, eyebrow = "Docs" } = Astro.props;
+const { title, description, slug, headings, editPath, pageEvent, eyebrow } = Astro.props;
 const groups = docGroups();
 const { prev, next } = neighbors(slug);
 const toc = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
 const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "Docs", path: "/docs" }, { name: title, path: `/docs/${slug}` }];
 ---
-<Base wide title={slug === "index" ? "Docs" : title} description={description} breadcrumbs={crumbs} pageEvent={pageEvent}>
+<Base title={slug === "index" ? "Docs" : title} description={description} breadcrumbs={crumbs} pageEvent={pageEvent}>
   <div class="docs container-wide">
     <aside class="sidebar" aria-label="Documentation">
       <details class="sidebar-mobile">

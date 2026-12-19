@@ -34,7 +34,7 @@ const openapi = JSON.stringify(
 
   <Feature title="A client without a code generator." id="client">
     <p><code>ApiClient</code> takes the route objects themselves. Its methods, inputs and return types come from the same schemas the server validates against.</p>
-    <p>Rename a field on the server and every caller that reads it fails to compile. Type <code>client.users.</code> and the editor offers <code>{artifacts.completions.map((item) => item.name).join(", ")}</code>.</p>
+    <p>Rename a field on the server and every caller that reads it fails to compile. Type <code>client.users.</code> and the editor offers <code>{artifacts.completions.join(", ")}</code>.</p>
     <p class="recorded">{recorded(artifacts)}</p>
     <CodeBlock slot="demo" code={client} file="client.ts" />
   </Feature>

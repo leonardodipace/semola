@@ -164,13 +164,6 @@ a {
   padding-inline: var(--gutter);
 }
 
-.container-narrow {
-  width: 100%;
-  max-width: calc(var(--container-narrow) + var(--gutter) * 2);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
 main {
   display: block;
 }
@@ -205,7 +198,6 @@ main {
   letter-spacing: -0.005em;
   color: var(--text-3);
 }
-
 
 /* Numbered eyebrows on home link to the page that goes deeper. */
 a.eyebrow {
@@ -269,10 +261,6 @@ a.eyebrow:focus-visible .go {
   letter-spacing: var(--tracking-tight);
 }
 
-.muted {
-  color: var(--text-2);
-}
-
 .faint {
   color: var(--text-3);
 }
@@ -307,8 +295,8 @@ a.eyebrow:focus-visible .go {
   font-feature-settings: "calt" 0;
 }
 
-/* In leads and footnotes the monospace face is enough. */
-:is(.lead, .footnote, .legend, .method, .note, .caption, .section-head p) code:not(pre code) {
+/* In leads, notes and captions the monospace face is enough. */
+:is(.lead, .legend, .method, .note, .caption, .section-head p) code:not(pre code) {
   background: none;
   padding: 0;
   color: inherit;
@@ -340,23 +328,6 @@ a.eyebrow:focus-visible .go {
 
 .link:hover {
   text-decoration-color: var(--text);
-}
-
-.arrow-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-  color: var(--text);
-  font-weight: 500;
-  font-size: var(--text-base);
-}
-
-.arrow-link svg {
-  transition: transform var(--duration-2) var(--ease-out);
-}
-
-.arrow-link:hover svg {
-  transform: translateX(2px);
 }
 
 /* Buttons */

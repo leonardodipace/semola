@@ -9,13 +9,11 @@ import RuntimeMatrix from "../components/RuntimeMatrix.astro";
 import Toolkit from "../components/Toolkit.astro";
 import { live } from "../lib/live";
 import Base from "../layouts/Base.astro";
-import { formatDate, MODULE_COUNT_TITLE, recorded, SITE } from "../lib/site";
+import { formatDate, MODULE_COUNT_TITLE, recorded, SITE, STACKS } from "../lib/site";
 import bundles from "../data/bundles.json";
-import footprint from "../data/footprint.json";
 
 const releasedOn = formatDate(live.npm.publishedAt);
-const assembled = footprint.stacks.find((stack) => stack.id === "assembled")!;
-const lean = footprint.stacks.find((stack) => stack.id === "assembled-no-workflow")!;
+const { assembled, lean } = STACKS;
 
 const jsonLd = [
   {
