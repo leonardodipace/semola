@@ -1,399 +1,233 @@
 ---
-/*
-  The workflow crash, drawn as a trace of a real run. The times come from
-  `bun run transcripts`, which runs examples/crash/fulfil.ts twice and stamps
-  each line it prints: process A is killed inside a step, process B waits for
-  A's lock to expire (the sample's lockTTL), replays what A finished and runs
-  the rest. Idle stretches (startup, the lock wait) are collapsed on the axis.
-*/
 import transcripts from "../data/transcripts.json";
-import { axisX, type Piece, stretch, ticksFor } from "../lib/trace";
 import Terminal from "./Terminal.astro";
 
 type Props = {
-  /** Show both processes' terminal output under the trace. */
+  /** Show both processes' terminal output under the diagram. */
   transcript?: boolean;
 };
 const { transcript = true } = Astro.props;
 
-type Line = { prompt?: string; text: string; at?: number };
-const { first, second, capturedAt } = { ...transcripts.crash, capturedAt: transcripts.capturedAt } as {
-  first: Line[];
-  second: Line[];
-  capturedAt: string;
-};
+type Line = { text: string };
+const { first, second } = transcripts.crash;
 const steps = ["reserve-stock", "charge-card", "print-label", "notify-customer"];
+const pidOf = (lines: Line[]) => lines.map((line) => line.text.match(/\[pid (\d+)\]/)?.[1]).find(Boolean)!;
+const crashedAt = [...first].reverse().find((line) => /\] [a-z-]+$/.test(line.text))?.text.split("] ")[1];
+const crash = Math.max(0, steps.indexOf(crashedAt!));
+const position = (index: number) => (index + 0.5) / steps.length;
 
-const timeOf = (line: Line | undefined) => {
-  if (line?.at === undefined) throw new Error("CrashDemo: transcripts.json has no timings; run `bun run transcripts`");
-  return line.at;
-};
-const pidOf = (lines: Line[]) => lines.map((line) => line.text.match(/^\[pid (\d+)\]/)?.[1]).find(Boolean)!;
-// The lines a process printed after its command, up to its exit line.
-const events = (lines: Line[]) => lines.slice(1).map((line) => ({ name: line.text.replace(/^\[pid \d+\] /, ""), at: timeOf(line) }));
-
-const a = { label: "Process A", pid: pidOf(first), start: timeOf(first[0]), events: events(first) };
-const b = { label: "Process B", pid: pidOf(second), start: timeOf(second[0]), events: events(second) };
-const stepEvents = (list: { name: string; at: number }[]) => list.filter((event) => steps.includes(event.name));
-const aSteps = stepEvents(a.events);
-const bSteps = stepEvents(b.events);
-const crash = steps.indexOf(aSteps.at(-1)!.name);
-if (crash < 0 || bSteps[0]?.name !== steps[crash]) throw new Error("CrashDemo: the transcript does not show B resuming at the step A died in");
-
-// A step lasts from its line to the next thing its process printed.
-const after = (list: { name: string; at: number }[], at: number) => list.find((event) => event.at > at)!.at;
-const kill = a.events.at(-1)!.at;
-const resume = bSteps[0]!.at;
-const end = b.events.find((event) => event.name === "completed")?.at ?? b.events.at(-1)!.at;
-
-type Kind = "exec" | "killed" | "lease" | "replay";
-type Span = { name: string; kind: Kind; group: "a" | "b"; t0: number; t1: number; attempt?: number };
-const spans: Span[] = [
-  ...aSteps.map((event, index): Span => ({
-    name: event.name,
-    kind: index === aSteps.length - 1 ? "killed" : "exec",
-    group: "a",
-    t0: event.at,
-    t1: after(a.events, event.at),
-    attempt: event.name === steps[crash] ? 1 : undefined,
-  })),
-  { name: "wait for lock", kind: "lease", group: "b", t0: b.start, t1: resume },
-  // Replays read recorded results just before B's first real step; they are not timed.
-  ...steps.slice(0, crash).map((name, index): Span => ({ name, kind: "replay", group: "b", t0: resume - (crash - index) * 0.4, t1: resume - (crash - index) * 0.4 })),
-  ...bSteps.map((event): Span => ({
-    name: event.name,
-    kind: "exec",
-    group: "b",
-    t0: event.at,
-    t1: after(b.events, event.at),
-    attempt: event.name === steps[crash] ? 2 : undefined,
-  })),
+// The HTML is the final state, which is also what reduced motion and no-JS show.
+const lanes = [
+  {
+    key: "a",
+    label: "Process A",
+    pid: pidOf(first),
+    state: "killed",
+    progress: position(crash),
+    nodes: steps.map((_, index) => (index < crash ? "done" : index === crash ? "dead" : "idle")),
+  },
+  {
+    key: "b",
+    label: "Process B",
+    pid: pidOf(second),
+    state: "done",
+    progress: 1,
+    nodes: steps.map((_, index) => (index < crash ? "replay" : "done")),
+  },
 ];
 
-// The axis: process start and the lock wait collapse into breaks. A's steps and B's
-// steps are each to scale with their own ticks; A's stretch is widened so its few
-// milliseconds stay readable next to B's longer one.
-const busyB = stretch(resume - crash * 0.4, end, 4, 10);
-const busyA = { ...stretch(aSteps[0]!.at, kill, 3, 5), width: busyB.width * 0.8 };
-const BREAK = busyB.width * 0.18;
-const pieces: Piece[] = [
-  { from: 0, to: busyA.from, width: BREAK, gap: true },
-  busyA,
-  { from: busyA.to, to: busyB.from, width: BREAK * 1.6, gap: true },
-  busyB,
+const chips = [
+  { state: "idle", text: "Idle" },
+  { state: "run", text: "Running" },
+  { state: "killed", text: "Killed" },
+  { state: "wait", text: "Claiming", lease: true },
+  { state: "done", text: "Completed" },
 ];
-const x = (time: number) => axisX(pieces, time);
-const ticks = pieces.filter((piece) => !piece.gap).flatMap((piece) => ticksFor(piece.from, piece.to, piece === busyA ? 3 : 4)).map((value) => ({ value, x: x(value), major: true }));
-const breaks = pieces.filter((piece) => piece.gap).map((piece) => ({ x0: x(piece.from), x1: x(piece.to), label: piece.to - piece.from >= 1000 ? `+${((piece.to - piece.from) / 1000).toFixed(2)} s` : `+${Math.round(piece.to - piece.from)} ms` }));
 
-const format = (ms: number) => ms.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const short = (ms: number) => (ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms).toLocaleString("en-US")} ms`);
-const fixed = (value: number) => value.toFixed(5);
-
-const rows = spans.map((span) => {
-  const x0 = x(span.t0);
-  const x1 = x(span.t1);
-  const label = span.kind === "killed" ? `${short(span.t1 - span.t0)} · killed` : span.kind === "lease" || span.kind === "replay" ? "" : short(span.t1 - span.t0);
-  return { ...span, x0, x1, label, side: span.kind === "replay" || x1 <= 0.6 ? "after" : "before", final: span.kind === "exec" ? "done" : span.kind };
-});
-
-const processes = { a, b };
-const groups = (["a", "b"] as const).map((key) => {
-  const members = rows.filter((row) => row.group === key);
-  const t0 = processes[key].start;
-  const t1 = key === "a" ? kill : end;
-  return { key, label: processes[key].label, pid: processes[key].pid, rows: members, t0, t1, x0: x(t0), x1: x(t1), final: key === "a" ? "killed" : "done" };
-});
-
-const replayed = steps.slice(0, crash);
-const ran = steps.slice(crash);
-const summary = `A trace of a real run of the fulfil-order workflow, measured on ${capturedAt}. Process A (pid ${a.pid}) runs ${replayed.join(" and ")}, then is killed during ${steps[crash]}, ${format(kill)} ms after it started. Process B (pid ${b.pid}) waits for A's lock to expire, replays ${replayed.join(" and ")} from history without running them again, then runs ${ran.join(" and ")}. The run completes at ${format(end)} ms.`;
+const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is killed during ${steps[crash]}. Process B claims the run, replays ${steps.slice(0, crash).join(" and ")} from history and runs ${steps.slice(crash).join(" and ")}.`;
 ---
 <div class="crash-demo">
-<figure
-  class="tw"
-  data-trace
-  data-phase="done"
-  data-axis={JSON.stringify(pieces)}
-  data-kill={kill}
-  data-claim={resume - crash * 0.4}
-  data-resume={resume}
-  data-end={end}
->
-  <figcaption class="sr-only">{summary}</figcaption>
+  <figure class="wf" data-wf data-status="done" data-crash={crash} data-steps={steps.length} style={`--steps: ${steps.length}`}>
+    <figcaption class="sr-only">{summary}</figcaption>
 
-  <div class="tw-ui" aria-hidden="true">
-    <div class="tw-top">
-      <div class="tw-id">
-        <span class="tw-kind">trace</span>
-        <span class="tw-wf">fulfil-order</span>
-        <span class="tw-sep">/</span>
-        <span class="tw-run">order-1</span>
-      </div>
-      <div class="tw-live">
-        <span class="tw-status">
-          <span class="tw-dot"></span>
-          <span data-p="a">running · pid {a.pid}</span>
-          <span data-p="kill">SIGKILL · pid {a.pid}</span>
-          <span data-p="lease">waiting for lease</span>
-          <span data-p="replay">replaying history</span>
-          <span data-p="b">running · pid {b.pid}</span>
-          <span data-p="done">completed</span>
-        </span>
-        <span class="tw-clock"><span class="tw-clock-v" data-clock>{format(end)}</span><span class="tw-unit">ms</span></span>
-      </div>
+    <div class="wf-head" aria-hidden="true">
+      <span class="wf-title">
+        <svg class="wf-icon" viewBox="0 0 16 16" width="14" height="14"><path d="M2.5 4.5h4m3 0h4M2.5 11.5h4m3 0h4" /><circle cx="8" cy="4.5" r="1.5" /><circle cx="8" cy="11.5" r="1.5" /></svg>
+        <span class="mono">fulfil-order</span>
+        <span class="mono faint">order-1</span>
+      </span>
+      <span class="wf-status">
+        <span class="dot"></span>
+        <span data-s="a">Running</span>
+        <span data-s="lost">Process A killed</span>
+        <span data-s="b">Resumed on process B</span>
+        <span data-s="done">Completed</span>
+      </span>
     </div>
 
-    <div class="tw-grid">
-      <div class="tw-under">
-        {ticks.map((tick) => <span class="tw-gridline" data-major={tick.major ? "" : undefined} style={`--x: ${fixed(tick.x)}`} />)}
-        {breaks.map((gap) => <span class="tw-break" style={`--x0: ${fixed(gap.x0)}; --x1: ${fixed(gap.x1)}`} />)}
+    <div class="wf-body" aria-hidden="true">
+      <div class="steps">
+        {steps.map((step, index) => <span class="step"><span class="n tnum">{index + 1}</span><span class="mono">{step}</span></span>)}
       </div>
 
-      <div class="tw-row tw-axis">
-        <span class="tw-name tw-col">span</span>
-        <div class="tw-track">
-          {ticks.map((tick, index) => (
-            <span class="tw-tick" data-major={tick.major ? "" : undefined} data-first={index === 0 ? "" : undefined} style={`--x: ${fixed(tick.x)}`}>
-              {tick.value.toLocaleString("en-US")}
+      {lanes.map((lane) => (
+        <div class="lane" data-lane={lane.key} data-state={lane.state}>
+          <div class="lane-label">
+            <span class="who">{lane.label}<span class="pid mono">pid {lane.pid}</span></span>
+            <span class="chip">
+              {chips.map((chip) => (
+                <span data-c={chip.state}>{chip.text}{chip.lease && <span class="lease" />}</span>
+              ))}
             </span>
-          ))}
-          {breaks.map((gap) => <span class="tw-axis-break" style={`--x0: ${fixed(gap.x0)}; --x1: ${fixed(gap.x1)}`}><span>{gap.label}</span></span>)}
-          <span class="tw-sigkill" style={`--x: ${fixed(x(kill))}`}>SIGKILL</span>
-        </div>
-      </div>
-
-      {groups.map((group) => (
-        <div class="tw-group" data-group={group.key}>
-          {group.key === "a" && <div class="tw-killzone"><span class="tw-killline" style={`--x: ${fixed(x(kill))}`} /></div>}
-          <div class="tw-row tw-proc" data-span data-t0={group.t0} data-t1={group.t1} data-kind={group.key === "a" ? "killed" : "exec"} data-state={group.final}>
-            <span class="tw-name">
-              <svg class="tw-caret" viewBox="0 0 10 10" width="10" height="10"><path d="M2.5 3.75 5 6.25l2.5-2.5" /></svg>
-              <span class="tw-proc-name">{group.label}</span>
-              <span class="tw-pid">pid {group.pid}</span>
-            </span>
-            <div class="tw-track">
-              <span class="tw-span" style={`--x0: ${fixed(group.x0)}; --x1: ${fixed(group.x1)}; --p: 1`}><span class="tw-fill" /></span>
-            </div>
           </div>
-          {group.rows.map((row) => (
-            <div class="tw-row tw-step" data-span data-t0={row.t0} data-t1={row.t1} data-kind={row.kind} data-state={row.final}>
-              <span class="tw-name">
-                <span class="tw-step-name">{row.name}</span>
-                {row.attempt && <span class="tw-attempt">#{row.attempt}</span>}
-              </span>
-              <div class="tw-track">
-                <span class="tw-span" style={`--x0: ${fixed(row.x0)}; --x1: ${fixed(row.x1)}; --p: 1`}>
-                  <span class="tw-fill">{row.kind === "lease" && <span class="tw-inline">lease held by pid {a.pid}</span>}</span>
+          <div class="track" style={`--p: ${lane.progress}`}>
+            <span class="rail" />
+            <span class="fill" />
+            <span class="head" />
+            {lane.nodes.map((state) => (
+              <span class="cell">
+                <span class="node" data-state={state}>
+                  <svg viewBox="0 0 16 16" width="16" height="16">
+                    <path class="g-ok" pathLength="1" d="M4.5 8.25l2.25 2.25 4.75-5" />
+                    <path class="g-x" pathLength="1" d="M5.5 5.5l5 5m0-5l-5 5" />
+                    <path class="g-re" d="M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8" />
+                  </svg>
                 </span>
-                {row.kind === "killed" && <span class="tw-cut" style={`--x: ${fixed(row.x1)}`} />}
-                {row.kind === "replay" ? (
-                  <span class="tw-label" data-side={row.side} style={`--x0: ${fixed(row.x0)}; --x1: ${fixed(row.x1)}`}>
-                    <span class="tw-cached">replayed</span>
-                  </span>
-                ) : (
-                  <span class="tw-label" data-side={row.side} style={`--x0: ${fixed(row.x0)}; --x1: ${fixed(row.x1)}`}>{row.label}</span>
-                )}
-              </div>
-            </div>
-          ))}
+              </span>
+            ))}
+          </div>
         </div>
       ))}
-
-      <div class="tw-over">
-        <span class="tw-playhead" style={`--x: ${fixed(x(end))}`}><span class="tw-cap" /></span>
-      </div>
     </div>
 
-    <div class="tw-sum">
-      <span class="tw-sum-name"><span class="tw-check"><svg viewBox="0 0 16 16" width="12" height="12"><path d="M4.5 8.25l2.25 2.25 4.75-5" /></svg></span>order-1</span>
-      <span class="tw-sum-pending">in progress…</span>
-      <span class="tw-sum-final">
-        <span class="tw-kv"><span class="tw-k">status</span><span class="tw-v tw-ok">completed</span></span>
-        <span class="tw-kv"><span class="tw-k">total</span><span class="tw-v">{format(end)} ms</span></span>
-        <span class="tw-kv"><span class="tw-k">steps</span><span class="tw-v">{steps.length}/{steps.length}</span></span>
-        <span class="tw-kv"><span class="tw-k">processes</span><span class="tw-v">2</span></span>
-        <span class="tw-kv"><span class="tw-k">{steps[crash]}</span><span class="tw-v">×2</span></span>
-      </span>
+    <div class="wf-legend" aria-hidden="true">
+      <span><span class="node" data-state="done"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-ok" pathLength="1" d="M4.5 8.25l2.25 2.25 4.75-5" /></svg></span>Ran</span>
+      <span><span class="node" data-state="replay"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-re" d="M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8" /></svg></span>Replayed from history</span>
+      <span><span class="node" data-state="dead"><svg viewBox="0 0 16 16" width="16" height="16"><path class="g-x" pathLength="1" d="M5.5 5.5l5 5m0-5l-5 5" /></svg></span>Killed mid-step</span>
     </div>
+  </figure>
 
-    <div class="tw-foot">
-      <span class="tw-legend">
-        <span><i class="tw-key" data-k="exec" />executed</span>
-        <span><i class="tw-key" data-k="replay" />replayed from history</span>
-        <span><i class="tw-key" data-k="killed" />killed</span>
-        <span><i class="tw-key" data-k="lease" />lease</span>
-      </span>
-      <span class="tw-note">Times from a real run, {capturedAt}</span>
+  {transcript && (
+    <div class="terminals">
+      <Terminal lines={first} title={`Process A, pid ${lanes[0]!.pid}`} label="Process A output" />
+      <Terminal lines={second} title={`Process B, pid ${lanes[1]!.pid}`} label="Process B output" />
     </div>
-  </div>
-</figure>
+  )}
 
-{transcript && (
-  <div class="terminals">
-    <Terminal lines={first} title={`Process A, pid ${a.pid}`} label="Process A output" />
-    <Terminal lines={second} title={`Process B, pid ${b.pid}`} label="Process B output" />
-  </div>
-)}
-
-<p class="note">
-  <code>{steps[crash]}</code> runs on both processes, because steps are at-least-once.
-  <a class="link" href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
-</p>
+  <p class="note">
+    <code>{steps[crash]}</code> runs on both processes, because steps are at-least-once.
+    <a class="link" href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
+  </p>
 </div>
 
 <script>
-  import { axisX, type Piece } from "../lib/trace";
-
-  type Span = { row: HTMLElement; bar: HTMLElement; t0: number; t1: number; kind: string; state: string };
+  type Lane = { root: HTMLElement; track: HTMLElement; nodes: HTMLElement[] };
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const FADE = 450;
 
-  for (const root of document.querySelectorAll<HTMLElement>("[data-trace]")) {
-    const pieces = JSON.parse(root.dataset.axis ?? "[]") as Piece[];
-    const kill = Number(root.dataset.kill);
-    const claim = Number(root.dataset.claim);
-    const resume = Number(root.dataset.resume);
-    const end = Number(root.dataset.end);
-    const x = (time: number) => axisX(pieces, time);
-    const busyA = pieces[1]!;
-    const busyB = pieces[3]!;
-
-    const grid = root.querySelector<HTMLElement>(".tw-grid")!;
-    const clock = root.querySelector<HTMLElement>("[data-clock]")!;
-    const playhead = root.querySelector<HTMLElement>(".tw-playhead")!;
-    const groupA = root.querySelector<HTMLElement>('[data-group="a"]')!;
-    const spans: Span[] = [...root.querySelectorAll<HTMLElement>("[data-span]")].map((row) => ({
-      row,
-      bar: row.querySelector<HTMLElement>(".tw-span")!,
-      t0: Number(row.dataset.t0),
-      t1: Number(row.dataset.t1),
-      kind: row.dataset.kind ?? "exec",
-      state: row.dataset.state ?? "",
-    }));
-
-    // Real time to trace time: run, hold on the kill, sweep the idle gap, crawl
-    // through the replays (they take no time), run B, hold on the result.
-    const keys: [number, number][] = [];
-    let real = 0;
-    const key = (after: number, trace: number) => {
-      real += after;
-      keys.push([real, trace]);
+  for (const root of document.querySelectorAll<HTMLElement>("[data-wf]")) {
+    const crash = Number(root.dataset.crash);
+    const count = Number(root.dataset.steps);
+    const at = (index: number) => (index + 0.5) / count;
+    const lane = (key: string): Lane => {
+      const element = root.querySelector<HTMLElement>(`[data-lane="${key}"]`)!;
+      return { root: element, track: element.querySelector<HTMLElement>(".track")!, nodes: [...element.querySelectorAll<HTMLElement>(".track .node")] };
     };
-    key(0, 0);
-    key(500, 0);
-    key(700, busyA.from);
-    key(2600, kill);
-    key(1300, kill);
-    key(1800, busyB.from);
-    key(400, claim);
-    key(1200, resume);
-    key(3000, end);
-    key(3200, end);
-    const length = real;
+    const a = lane("a");
+    const b = lane("b");
 
-    const traceAt = (ms: number) => {
-      for (let index = 1; index < keys.length; index++) {
-        const [r1, t1] = keys[index]!;
-        const [r0, t0] = keys[index - 1]!;
-        if (ms <= r1) return t0 + (t1 - t0) * ((ms - r0) / Math.max(1, r1 - r0));
+    const move = (target: Lane, progress: number, ms: number) => {
+      target.track.style.setProperty("--dur", `${ms}ms`);
+      target.track.style.setProperty("--p", String(progress));
+    };
+
+    const reset = () => {
+      for (const target of [a, b]) {
+        target.root.dataset.state = "idle";
+        for (const node of target.nodes) node.dataset.state = "idle";
+        move(target, 0, 0);
       }
-      return end;
+      root.dataset.status = "a";
+      void root.offsetWidth;
     };
 
-    const phaseAt = (time: number) => {
-      if (time < kill) return "a";
-      if (time < kill + 1) return "kill";
-      if (time < claim) return "lease";
-      if (time < resume) return "replay";
-      if (time < end) return "b";
-      return "done";
-    };
+    // One pass of the story as [time, action] pairs, built from the step count.
+    const script = () => {
+      const frames: [number, () => void][] = [];
+      let t = 500;
+      const add = (delay: number, action: () => void) => {
+        t += delay;
+        frames.push([t, action]);
+      };
 
-    const finalState = (span: Span) => (span.kind === "exec" ? "done" : span.kind);
-
-    let lastClock = "";
-    const render = (time: number, animate: boolean) => {
-      const phase = phaseAt(time);
-      if (root.dataset.phase !== phase) {
-        root.dataset.phase = phase;
-        if (animate && phase === "kill") {
-          groupA.animate([{ backgroundColor: "var(--danger-soft)" }, { backgroundColor: "transparent" }], { duration: 900, easing: "ease-out" });
+      add(0, () => (a.root.dataset.state = "run"));
+      for (let index = 0; index < count; index++) {
+        add(index === 0 ? 0 : 120, () => move(a, at(index), 520));
+        add(520, () => (a.nodes[index]!.dataset.state = "run"));
+        if (index === crash) break;
+        add(520, () => (a.nodes[index]!.dataset.state = "done"));
+      }
+      add(900, () => {
+        a.nodes[crash]!.dataset.state = "dead";
+        a.root.dataset.state = "killed";
+        root.dataset.status = "lost";
+      });
+      add(700, () => (b.root.dataset.state = "wait"));
+      add(1400, () => {
+        b.root.dataset.state = "run";
+        root.dataset.status = "b";
+      });
+      for (let index = 0; index < count; index++) {
+        if (index < crash) {
+          add(index === 0 ? 0 : 60, () => move(b, at(index), 240));
+          add(240, () => (b.nodes[index]!.dataset.state = "replay"));
+          continue;
         }
+        add(index === crash ? 200 : 120, () => move(b, at(index), 520));
+        add(520, () => (b.nodes[index]!.dataset.state = "run"));
+        add(520, () => (b.nodes[index]!.dataset.state = "done"));
       }
-      const text = time.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-      if (text !== lastClock) {
-        clock.textContent = text;
-        lastClock = text;
-      }
-      playhead.style.setProperty("--x", x(time).toFixed(5));
-      for (const span of spans) {
-        const progress = span.t1 <= span.t0 ? Number(time >= span.t0) : Math.min(1, Math.max(0, (time - span.t0) / (span.t1 - span.t0)));
-        const state = time < span.t0 ? "idle" : time < span.t1 ? "run" : finalState(span);
-        span.bar.style.setProperty("--p", progress.toFixed(4));
-        if (state !== span.state) {
-          span.state = state;
-          span.row.dataset.state = state;
-          if (animate && state === "replay") {
-            span.row.querySelector(".tw-label")?.animate(
-              [
-                { opacity: 0, transform: "translateX(6px)" },
-                { opacity: 1, transform: "none" },
-              ],
-              { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-            );
-          }
-        }
-      }
+      add(120, () => move(b, 1, 420));
+      add(420, () => {
+        b.root.dataset.state = "done";
+        root.dataset.status = "done";
+      });
+      add(2800, () => root.classList.add("is-fading"));
+      add(450, () => {
+        root.classList.remove("is-fading");
+        reset();
+      });
+      return { frames, length: t + 500 };
     };
 
-    let frame = 0;
-    let started = 0;
-    let fading = false;
+    let timers: number[] = [];
+    let playing = false;
 
-    const tick = (now: number) => {
-      const elapsed = now - started;
-      if (elapsed >= length && !fading) {
-        fading = true;
-        grid.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, easing: "ease-in", fill: "forwards" }).onfinish = () => {
-          started = performance.now();
-          fading = false;
-          render(0, false);
-          grid.getAnimations().forEach((animation) => animation.cancel());
-        };
-      }
-      if (!fading) render(traceAt(elapsed), true);
-      frame = requestAnimationFrame(tick);
+    const stop = () => {
+      for (const timer of timers) window.clearTimeout(timer);
+      timers = [];
+      playing = false;
+      root.classList.remove("is-fading");
     };
 
     const play = () => {
-      if (frame) return;
-      root.classList.add("is-playing");
-      started = performance.now();
-      fading = false;
-      render(0, false);
-      frame = requestAnimationFrame(tick);
+      stop();
+      playing = true;
+      reset();
+      const { frames, length } = script();
+      for (const [time, action] of frames) timers.push(window.setTimeout(action, time));
+      timers.push(window.setTimeout(play, length));
     };
 
-    const stop = () => {
-      if (!frame) return;
-      cancelAnimationFrame(frame);
-      frame = 0;
-      fading = false;
-      for (const animation of root.getAnimations({ subtree: true })) animation.cancel();
-      root.classList.remove("is-playing");
-      render(end, false);
-    };
-
-    new IntersectionObserver(
+    const observer = new IntersectionObserver(
       ([entry]) => {
-        if (reduced.matches) return stop();
-        if (entry?.isIntersecting) play();
-        else stop();
+        if (reduced.matches) return;
+        if (entry?.isIntersecting && !playing) play();
+        if (!entry?.isIntersecting && playing) stop();
       },
       { threshold: 0.35 },
-    ).observe(root);
+    );
+    observer.observe(root);
   }
 </script>
 
@@ -401,8 +235,474 @@ const summary = `A trace of a real run of the fulfil-order workflow, measured on
   .crash-demo {
     display: grid;
     gap: var(--space-5);
-    min-width: 0;
     container-type: inline-size;
+  }
+
+  .wf {
+    --wf-bg: var(--surface-1);
+    --row: 3.75rem;
+    container-type: inline-size;
+    margin: 0;
+    background: var(--wf-bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--highlight-top), var(--shadow-md);
+    overflow: hidden;
+    transition: opacity 400ms var(--ease-out);
+  }
+
+  .wf:global(.is-fading) {
+    opacity: 0.35;
+  }
+
+  /* Header: the run and its status. */
+  .wf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    height: 2.75rem;
+    padding-inline: var(--space-4);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-xs);
+  }
+
+  .wf-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text);
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .wf-icon {
+    flex: none;
+  }
+
+  .wf-icon {
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+  }
+
+  .wf-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .wf-status [data-s] {
+    display: none;
+  }
+
+  .wf[data-status="a"] [data-s="a"],
+  .wf[data-status="lost"] [data-s="lost"],
+  .wf[data-status="b"] [data-s="b"],
+  .wf[data-status="done"] [data-s="done"] {
+    display: inline;
+  }
+
+  .wf[data-status="lost"] .wf-status {
+    color: var(--danger);
+  }
+
+  .wf-status .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  .wf[data-status="a"] .dot,
+  .wf[data-status="b"] .dot {
+    animation: beat 1.2s var(--ease-in-out) infinite;
+  }
+
+  .wf[data-status="lost"] .dot {
+    background: var(--danger);
+  }
+
+  @keyframes beat {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  /* Body: step names across the top, one lane per process. */
+  .wf-body {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    grid-template-rows: auto var(--row) var(--row);
+    padding: var(--space-4) var(--space-5) var(--space-3);
+    column-gap: var(--space-4);
+  }
+
+  .lane {
+    display: contents;
+  }
+
+  .steps {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+    padding-bottom: var(--space-2);
+  }
+
+  .step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .step .n {
+    font-size: var(--text-2xs);
+    color: var(--text-4);
+  }
+
+  .lane-label {
+    grid-column: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    border-top: 1px solid var(--line);
+  }
+
+  .track {
+    grid-column: 2;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--steps), minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+  }
+
+  [data-lane="a"] > * {
+    grid-row: 2;
+  }
+
+  [data-lane="b"] > * {
+    grid-row: 3;
+  }
+
+  .who {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 550;
+    color: var(--text);
+    white-space: nowrap;
+    transition: color var(--duration-3) var(--ease-out);
+  }
+
+  .pid {
+    font-size: var(--text-2xs);
+    font-weight: 400;
+    color: var(--text-3);
+  }
+
+  .lane[data-state="idle"] .who {
+    color: var(--text-3);
+  }
+
+  /* Lane status chip: one label per state. */
+  .chip {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  .chip [data-c] {
+    display: none;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .lane[data-state="idle"] [data-c="idle"],
+  .lane[data-state="run"] [data-c="run"],
+  .lane[data-state="killed"] [data-c="killed"],
+  .lane[data-state="wait"] [data-c="wait"],
+  .lane[data-state="done"] [data-c="done"] {
+    display: inline-flex;
+  }
+
+  .lane[data-state="run"] .chip {
+    color: var(--text-2);
+  }
+
+  .lane[data-state="killed"] .chip {
+    color: var(--danger);
+  }
+
+  .lease {
+    position: relative;
+    width: 2.5rem;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--line-strong);
+    overflow: hidden;
+  }
+
+  .lease::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--text-2);
+    transform-origin: left;
+    transform: scaleX(0);
+  }
+
+  .lane[data-state="wait"] .lease::after {
+    animation: lease 1.4s linear forwards;
+  }
+
+  @keyframes lease {
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  /* The track: a rail, the part already traveled, and the pulse at its head. */
+  .rail,
+  .fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    margin-top: -0.5px;
+  }
+
+  .rail {
+    background: var(--line-strong);
+  }
+
+  .fill {
+    height: 2px;
+    margin-top: -1px;
+    background: var(--text);
+    transform-origin: left;
+    transform: scaleX(var(--p, 0));
+    transition: transform var(--dur, 0ms) var(--ease-in-out), background-color 600ms var(--ease-out);
+  }
+
+  .lane[data-state="killed"] .fill {
+    background: var(--text-4);
+  }
+
+  .lane[data-state="idle"] .fill,
+  .lane[data-state="wait"] .fill {
+    opacity: 0;
+  }
+
+  .head {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--p, 0) * 100%);
+    z-index: 0;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: var(--text);
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--text) 14%, transparent), 0 0 16px 2px color-mix(in oklch, var(--text) 30%, transparent);
+    opacity: 0;
+    transition:
+      left var(--dur, 0ms) var(--ease-in-out),
+      top var(--dur, 0ms) var(--ease-in-out),
+      opacity var(--duration-2) var(--ease-out),
+      background-color var(--duration-2) var(--ease-out);
+  }
+
+  .lane[data-state="run"] .head {
+    opacity: 1;
+  }
+
+  .lane[data-state="killed"] .head {
+    background: var(--danger);
+    transition: opacity 700ms var(--ease-out) 150ms, background-color 80ms linear;
+  }
+
+  .cell {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+  }
+
+  /* Nodes: idle, running, ran, killed, replayed. */
+  .node {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.5px solid var(--line-strong);
+    background: var(--wf-bg);
+    transition:
+      background-color var(--duration-2) var(--ease-out),
+      border-color var(--duration-2) var(--ease-out),
+      transform var(--duration-3) var(--ease-snap);
+  }
+
+  .node svg {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    fill: none;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .node path {
+    opacity: 0;
+    transition: opacity var(--duration-2) var(--ease-out);
+  }
+
+  .g-ok,
+  .g-x {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: opacity var(--duration-1) var(--ease-out), stroke-dashoffset var(--duration-3) var(--ease-out) 60ms;
+  }
+
+  .node[data-state="run"] {
+    border-color: var(--text);
+  }
+
+  .node[data-state="run"]::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  .node[data-state="run"]::after {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--text);
+    animation: ring 1s var(--ease-out) infinite;
+  }
+
+  @keyframes ring {
+    from {
+      opacity: 0.6;
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.9);
+    }
+  }
+
+  .node[data-state="done"] {
+    background: var(--text);
+    border-color: var(--text);
+  }
+
+  .node[data-state="done"] .g-ok {
+    opacity: 1;
+    stroke: var(--wf-bg);
+    stroke-dashoffset: 0;
+  }
+
+  .node[data-state="dead"] {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .node[data-state="dead"] .g-x {
+    opacity: 1;
+    stroke: var(--danger);
+    stroke-dashoffset: 0;
+  }
+
+  /* The kill: one ring out, once. */
+  .lane[data-state="killed"] .node[data-state="dead"]::after {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--danger);
+    opacity: 0;
+    animation: kill 900ms var(--ease-out);
+  }
+
+  @keyframes kill {
+    from {
+      opacity: 0.9;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(2.6);
+    }
+  }
+
+  .node[data-state="replay"] {
+    border-color: var(--text-3);
+  }
+
+  .node[data-state="replay"] .g-re {
+    opacity: 1;
+    stroke: var(--text-2);
+    stroke-width: 1.5;
+  }
+
+  .track .node[data-state="replay"] {
+    animation: pop var(--duration-3) var(--ease-snap);
+  }
+
+  @keyframes pop {
+    from {
+      transform: scale(0.7);
+    }
+  }
+
+  /* Steps after the crash never ran on A: fade them back. */
+  .lane[data-state="killed"] .node[data-state="idle"] {
+    opacity: 0.5;
+  }
+
+  .wf-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+    padding: var(--space-3) var(--space-5);
+    border-top: 1px solid var(--line);
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .wf-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .wf-legend .node {
+    width: 14px;
+    height: 14px;
+    border-width: 1px;
+  }
+
+  .wf-legend svg {
+    width: 12px;
+    height: 12px;
   }
 
   .terminals {
@@ -419,727 +719,139 @@ const summary = `A trace of a real run of the fulfil-order workflow, measured on
   }
 
   @container (max-width: 760px) {
-    .terminals {
-      grid-template-columns: minmax(0, 1fr);
+    .wf-body {
+      grid-template-columns: 7.5rem minmax(0, 1fr);
+      padding-inline: var(--space-4);
+    }
+
+    .step .mono {
+      font-size: var(--text-2xs);
     }
   }
 
-  /* The figure is the size container; the variables live one level down so the
-     container query below can change them. */
-  .tw-ui {
-    --pad: var(--space-4);
-    --name-w: 11.5rem;
-    --gap: var(--space-4);
-    --pad-r: var(--space-6);
-    --track-l: calc(var(--pad) + var(--name-w) + var(--gap));
-    --row-h: 26px;
-    --bar-h: 12px;
-    --axis-h: 38px;
-
-    --c-exec: color-mix(in oklch, var(--text) 38%, var(--surface-1));
-    --c-exec-edge: color-mix(in oklch, var(--text) 55%, var(--surface-1));
-    --c-run: var(--accent-strong);
-    --c-hatch: color-mix(in oklch, var(--text) 28%, transparent);
-    --c-grid: color-mix(in oklch, var(--text) 5%, transparent);
-    --c-grid-major: color-mix(in oklch, var(--text) 8%, transparent);
-  }
-  .tw {
-    container-type: inline-size;
-    margin: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface-1);
-    box-shadow: var(--highlight-top);
-    overflow: hidden;
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-2);
-  }
-
-  /* Top bar: trace id, live status, elapsed clock. */
-  .tw-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-    padding: var(--space-3) var(--pad);
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-2);
-  }
-  .tw-id {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-    min-width: 0;
-    font-size: var(--text-xs);
-  }
-  .tw-kind {
-    padding: 1px 5px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-xs);
-    font-size: var(--text-2xs);
-    color: var(--text-3);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-  .tw-wf {
-    color: var(--text);
-    font-weight: 500;
-  }
-  .tw-sep,
-  .tw-run {
-    color: var(--text-3);
-  }
-  .tw-live {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-  }
-  .tw-status {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-2);
-  }
-  .tw-status > [data-p] {
-    display: none;
-  }
-  .tw[data-phase="a"] [data-p="a"],
-  .tw[data-phase="kill"] [data-p="kill"],
-  .tw[data-phase="lease"] [data-p="lease"],
-  .tw[data-phase="replay"] [data-p="replay"],
-  .tw[data-phase="b"] [data-p="b"],
-  .tw[data-phase="done"] [data-p="done"] {
-    display: inline;
-  }
-  .tw-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--radius-full);
-    background: var(--c-run);
-  }
-  .tw[data-phase="kill"] .tw-dot {
-    background: var(--danger);
-  }
-  .tw[data-phase="kill"] .tw-status {
-    color: var(--danger);
-  }
-  .tw[data-phase="lease"] .tw-dot {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px var(--text-3);
-  }
-  .tw[data-phase="a"] .tw-dot,
-  .tw[data-phase="b"] .tw-dot {
-    animation: tw-blink 1s steps(2, jump-none) infinite;
-  }
-  @keyframes tw-blink {
-    50% {
-      opacity: 0.35;
+  /* Narrow: steps run down the left, one column per process. */
+  @container (max-width: 34rem) {
+    .wf {
+      --row: 3rem;
     }
-  }
-  .tw-clock {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 4px;
-    min-width: 10ch;
-    justify-content: flex-end;
-    color: var(--text);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-  .tw-unit {
-    color: var(--text-3);
-    font-size: var(--text-2xs);
-    font-weight: 400;
-  }
 
-  /* The grid of rows, with layers under and over them. */
-  .tw-grid {
-    position: relative;
-    padding-bottom: var(--space-2);
-  }
-  .tw-under,
-  .tw-over {
-    position: absolute;
-    inset: 0 var(--pad-r) 0 var(--track-l);
-    pointer-events: none;
-  }
-  .tw-under {
-    z-index: 0;
-  }
-  .tw-over {
-    z-index: 2;
-    top: var(--axis-h);
-  }
-  .tw-gridline {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--x) * 100%);
-    width: 1px;
-    background: var(--c-grid);
-  }
-  .tw-gridline[data-major] {
-    background: var(--c-grid-major);
-  }
-  .tw-break {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--x0) * 100%);
-    width: calc((var(--x1) - var(--x0)) * 100%);
-    background: repeating-linear-gradient(-45deg, color-mix(in oklch, var(--text) 4%, transparent) 0 1px, transparent 1px 6px);
-    border-inline: 1px dashed var(--line-strong);
-  }
-
-  .tw-row {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    grid-template-columns: var(--name-w) minmax(0, 1fr);
-    column-gap: var(--gap);
-    align-items: center;
-    min-height: var(--row-h);
-    padding: 0 var(--pad-r) 0 var(--pad);
-  }
-  .tw-track {
-    position: relative;
-    height: var(--row-h);
-  }
-  .tw-name {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--text-2);
-    transition: color var(--duration-2) var(--ease-out);
-  }
-
-  /* Axis */
-  .tw-axis {
-    height: var(--axis-h);
-    border-bottom: 1px solid var(--line);
-  }
-  .tw-axis .tw-track {
-    height: var(--axis-h);
-  }
-  .tw-col {
-    align-self: end;
-    padding-bottom: 7px;
-    line-height: 1;
-    color: var(--text-3);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    font-size: 10px;
-  }
-  .tw-tick {
-    position: absolute;
-    bottom: 7px;
-    left: calc(var(--x) * 100%);
-    translate: -50% 0;
-    color: var(--text-3);
-    font-size: 10px;
-    line-height: 1;
-  }
-  .tw-tick[data-first] {
-    translate: 0 0;
-  }
-  .tw-tick::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    bottom: -7px;
-    width: 1px;
-    height: 3px;
-    background: var(--line-strong);
-  }
-  .tw-tick[data-first]::after {
-    left: 0;
-  }
-  .tw-axis-break {
-    position: absolute;
-    bottom: 7px;
-    left: calc(var(--x0) * 100%);
-    width: calc((var(--x1) - var(--x0)) * 100%);
-    display: flex;
-    justify-content: center;
-    color: var(--text-4);
-    font-size: 10px;
-    line-height: 1;
-  }
-  .tw-sigkill {
-    position: absolute;
-    top: 4px;
-    right: calc((1 - var(--x)) * 100%);
-    padding: 1px 4px;
-    border-radius: 3px 0 0 3px;
-    background: var(--danger);
-    color: var(--surface-1);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    line-height: 1.3;
-  }
-
-  /* Groups and rows */
-  .tw-group {
-    padding-block: 2px;
-  }
-  .tw-group + .tw-group {
-    border-top: 1px solid var(--line);
-  }
-  .tw-proc .tw-name {
-    color: var(--text);
-  }
-  .tw-caret {
-    flex: none;
-    fill: none;
-    stroke: var(--text-3);
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .tw-proc-name {
-    font-family: var(--font-sans);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: var(--tracking-tight);
-  }
-  .tw-pid {
-    color: var(--text-3);
-  }
-  .tw-step .tw-name {
-    padding-left: 18px;
-    position: relative;
-  }
-  .tw-step .tw-name::before {
-    content: "";
-    position: absolute;
-    left: 4.5px;
-    top: -13px;
-    bottom: 50%;
-    width: 7px;
-    border-left: 1px solid var(--line-strong);
-    border-bottom: 1px solid var(--line-strong);
-    border-bottom-left-radius: 3px;
-  }
-  .tw-step-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .tw-attempt {
-    padding: 0 4px;
-    border-radius: 3px;
-    background: var(--surface-3);
-    color: var(--text-3);
-    font-size: 10px;
-  }
-  .tw-row[data-state="idle"] .tw-name {
-    color: var(--text-4);
-  }
-
-  /* Spans: positioned on the axis, revealed left to right by --p. */
-  .tw-span {
-    position: absolute;
-    top: 50%;
-    left: calc(var(--x0) * 100%);
-    width: max(2px, calc((var(--x1) - var(--x0)) * 100%));
-    height: var(--bar-h);
-    translate: 0 -50%;
-    clip-path: inset(-2px calc((1 - var(--p)) * 100%) -2px -2px);
-  }
-  .tw-row[data-state="idle"] .tw-span {
-    visibility: hidden;
-  }
-  .tw-fill {
-    position: absolute;
-    inset: 0;
-    border-radius: 2px;
-    background: var(--c-exec);
-    box-shadow: inset 0 0 0 1px var(--c-exec-edge);
-    transition: background-color var(--duration-3) var(--ease-out), box-shadow var(--duration-3) var(--ease-out);
-  }
-  .tw-row[data-state="run"] .tw-fill {
-    background: var(--c-run);
-    box-shadow: inset 0 0 0 1px var(--c-run);
-  }
-  .tw-proc .tw-span {
-    height: 4px;
-  }
-  .tw-proc .tw-fill {
-    border-radius: 1px;
-    background: var(--text-3);
-    box-shadow: none;
-  }
-  .tw-proc[data-state="run"] .tw-fill {
-    background: var(--text-2);
-    box-shadow: none;
-  }
-  .tw-proc[data-state="killed"] .tw-fill {
-    background: linear-gradient(to right, var(--text-3) calc(100% - 6px), var(--danger) calc(100% - 6px));
-  }
-
-  /* Killed: red, with a torn right edge and a hard cut line. */
-  .tw-row[data-kind="killed"].tw-step[data-state="killed"] .tw-fill {
-    background: var(--danger-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--danger) 60%, transparent);
-    border-radius: 2px 0 0 2px;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 25%, 100% 50%, calc(100% - 3px) 75%, 100% 100%, 0 100%);
-  }
-  .tw-cut {
-    position: absolute;
-    top: 50%;
-    left: calc(var(--x) * 100%);
-    width: 2px;
-    height: 20px;
-    translate: -1px -50%;
-    background: var(--danger);
-    border-radius: 1px;
-    opacity: 0;
-    scale: 1 0.2;
-    transition: opacity var(--duration-1) linear, scale var(--duration-2) var(--ease-snap);
-  }
-  .tw-row[data-state="killed"] .tw-cut {
-    opacity: 1;
-    scale: 1 1;
-  }
-  .tw-group {
-    position: relative;
-  }
-  .tw-killzone {
-    position: absolute;
-    z-index: 2;
-    inset: -12px var(--pad-r) 0 var(--track-l);
-    pointer-events: none;
-  }
-  .tw-killline {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--x) * 100%);
-    width: 0;
-    border-left: 1px dashed color-mix(in oklch, var(--danger) 70%, transparent);
-  }
-  .tw-sigkill,
-  .tw-killline {
-    transition: opacity var(--duration-2) var(--ease-out);
-  }
-  .tw[data-phase="a"] :is(.tw-sigkill, .tw-killline) {
-    opacity: 0;
-  }
-
-  /* Lease: a dashed, hollow span through the idle gap. */
-  .tw-row[data-kind="lease"] .tw-span {
-    height: 18px;
-  }
-  .tw-row[data-kind="lease"] .tw-fill {
-    background: transparent;
-    box-shadow: none;
-    border: 1px dashed var(--text-3);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-  }
-  .tw-row[data-kind="lease"][data-state="run"] .tw-fill {
-    border-color: var(--text-2);
-    background: color-mix(in oklch, var(--text) 4%, transparent);
-  }
-  .tw-inline {
-    padding-inline: var(--space-2);
-    background: var(--surface-1);
-    color: var(--text-3);
-    font-size: 10px;
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .tw-row[data-kind="lease"] .tw-name {
-    color: var(--text-3);
-    font-style: italic;
-  }
-
-  /* Replayed: a zero-width tick with a hatched tag, nothing executed. */
-  .tw-row[data-kind="replay"] .tw-span {
-    width: 2px;
-    height: 16px;
-  }
-  .tw-row[data-kind="replay"] .tw-fill {
-    background: var(--text-3);
-    box-shadow: none;
-    border-radius: 1px;
-  }
-  .tw-row[data-kind="replay"] .tw-name {
-    color: var(--text-3);
-  }
-
-  /* Labels beside each span. */
-  .tw-label {
-    position: absolute;
-    top: 50%;
-    translate: 0 -50%;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text-3);
-    font-size: 10px;
-    line-height: 1;
-    white-space: nowrap;
-    opacity: 0;
-    transition: opacity var(--duration-2) var(--ease-out);
-  }
-  .tw-label[data-side="after"] {
-    left: calc(var(--x1) * 100% + 8px);
-  }
-  .tw-label[data-side="before"] {
-    right: calc((1 - var(--x0)) * 100% + 8px);
-  }
-  .tw-row:is([data-state="done"], [data-state="killed"], [data-state="replay"]) .tw-label {
-    opacity: 1;
-  }
-  .tw-row[data-state="killed"] .tw-label {
-    color: var(--danger);
-  }
-  .tw-cached {
-    padding: 2px 5px;
-    border: 1px dashed var(--c-hatch);
-    border-radius: 3px;
-    background: repeating-linear-gradient(-45deg, color-mix(in oklch, var(--text) 16%, transparent) 0 1px, transparent 1px 4px), var(--surface-1);
-    color: var(--text-2);
-    letter-spacing: 0.02em;
-  }
-  .tw-dim {
-    color: var(--text-4);
-  }
-
-  /* Playhead */
-  .tw-playhead {
-    position: absolute;
-    inset: calc(-1 * var(--axis-h)) 0 0 0;
-    translate: calc(var(--x) * 100%) 0;
-    opacity: 0;
-  }
-  .tw-playhead::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: -0.5px;
-    width: 1px;
-    background: var(--c-run);
-  }
-  .tw-cap {
-    position: absolute;
-    top: 0;
-    left: -4px;
-    width: 9px;
-    height: 6px;
-    background: var(--c-run);
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
-  }
-  .tw.is-playing:not([data-phase="done"]) .tw-playhead {
-    opacity: 1;
-  }
-  .tw[data-phase="kill"] .tw-playhead::before,
-  .tw[data-phase="kill"] .tw-cap {
-    background: var(--danger);
-  }
-
-  /* Summary */
-  .tw-sum {
-    display: flex;
-    align-items: center;
-    gap: var(--space-5);
-    flex-wrap: wrap;
-    min-height: 40px;
-    padding: var(--space-2) var(--pad);
-    border-top: 1px solid var(--line-strong);
-    background: var(--surface-2);
-  }
-  .tw-sum-name {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text);
-    font-weight: 500;
-    min-width: calc(var(--name-w) - var(--space-1));
-  }
-  .tw-check {
-    display: inline-grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: var(--radius-full);
-    border: 1px dashed var(--line-strong);
-    transition: background-color var(--duration-3) var(--ease-out), border-color var(--duration-3) var(--ease-out);
-  }
-  .tw-check svg {
-    fill: none;
-    stroke: var(--accent-ink);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    opacity: 0;
-  }
-  .tw[data-phase="done"] .tw-check {
-    border: 1px solid var(--c-run);
-    background: var(--c-run);
-  }
-  .tw[data-phase="done"] .tw-check svg {
-    opacity: 1;
-    stroke: var(--surface-1);
-  }
-  .tw-sum-final {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-5);
-  }
-  .tw-sum-pending {
-    color: var(--text-4);
-  }
-  .tw[data-phase="done"] .tw-sum-pending,
-  .tw:not([data-phase="done"]) .tw-sum-final {
-    display: none;
-  }
-  .tw[data-phase="done"] .tw-sum-final {
-    animation: tw-in var(--duration-4) var(--ease-out);
-  }
-  @keyframes tw-in {
-    from {
-      opacity: 0;
-      translate: 0 3px;
-    }
-  }
-  .tw-kv {
-    display: inline-flex;
-    gap: 6px;
-  }
-  .tw-k {
-    color: var(--text-3);
-  }
-  .tw-v {
-    color: var(--text);
-  }
-  .tw-ok {
-    color: var(--c-run);
-  }
-
-  /* Legend and note */
-  .tw-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-5);
-    padding: var(--space-3) var(--pad);
-    border-top: 1px solid var(--line);
-    color: var(--text-3);
-    font-size: 10px;
-  }
-  .tw-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-4);
-  }
-  .tw-legend > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .tw-key {
-    display: inline-block;
-    width: 14px;
-    height: 8px;
-    border-radius: 2px;
-    background: var(--c-exec);
-    box-shadow: inset 0 0 0 1px var(--c-exec-edge);
-  }
-  .tw-key[data-k="replay"] {
-    border: 1px dashed var(--c-hatch);
-    background: repeating-linear-gradient(-45deg, var(--c-hatch) 0 1px, transparent 1px 3px);
-    box-shadow: none;
-  }
-  .tw-key[data-k="killed"] {
-    background: var(--danger-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--danger) 60%, transparent), inset -2px 0 0 var(--danger);
-  }
-  .tw-key[data-k="lease"] {
-    background: transparent;
-    box-shadow: none;
-    border: 1px dashed var(--text-3);
-  }
-  .tw-note {
-    color: var(--text-3);
-    font-family: var(--font-sans);
-    font-size: var(--text-xs);
-  }
-
-  /* Narrow: names sit above their spans and the track takes the full width. */
-  @container (max-width: 640px) {
-    .tw-ui {
-      --pad: var(--space-3);
-      --pad-r: var(--space-3);
-      --track-l: var(--pad);
-      --row-h: 16px;
-      --bar-h: 10px;
-    }
-    .tw-row {
-      grid-template-columns: minmax(0, 1fr);
-      padding-block: 3px 1px;
-    }
-    .tw-step {
-      padding-top: 4px;
-    }
-    .tw-row[data-kind="lease"] .tw-span {
-      height: 12px;
-    }
-    .tw-row[data-kind="replay"] .tw-span {
-      height: 14px;
-    }
-    .tw-axis .tw-name,
-    .tw-label .tw-dim,
-    .tw-inline,
-    .tw-axis-break,
-    .tw-tick:not([data-major]),
-    .tw-gridline:not([data-major]) {
+    .wf-title .faint {
       display: none;
     }
-    .tw-axis {
-      padding-block: 0;
+
+    .wf-body {
+      grid-template-columns: minmax(0, 1fr) 5.25rem 5.25rem;
+      grid-template-rows: auto auto;
+      column-gap: var(--space-2);
+      padding: var(--space-3) var(--space-4) var(--space-2);
     }
-    .tw-step .tw-name::before {
-      top: -9px;
+
+    .steps {
+      grid-column: 1;
+      grid-row: 2;
+      grid-template-columns: none;
+      grid-template-rows: repeat(var(--steps), var(--row));
+      padding: 0;
     }
-    .tw-proc .tw-track {
-      height: 10px;
-    }
-    .tw-sum {
+
+    .step {
+      flex-direction: row;
+      align-items: center;
       gap: var(--space-2);
-      padding-block: var(--space-3);
     }
-    .tw-sum-name {
-      min-width: 0;
-      width: 100%;
+
+    .step .mono {
+      font-size: var(--text-xs);
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .tw-sum-final {
-      gap: var(--space-1) var(--space-4);
+
+    .step .n {
+      width: 1ch;
     }
-    .tw-live {
-      width: 100%;
-      justify-content: space-between;
+
+    [data-lane="a"] > *,
+    [data-lane="b"] > * {
+      grid-row: auto;
+    }
+
+    [data-lane="a"] > .lane-label {
+      grid-area: 1 / 2;
+    }
+
+    [data-lane="a"] > .track {
+      grid-area: 2 / 2;
+    }
+
+    [data-lane="b"] > .lane-label {
+      grid-area: 1 / 3;
+    }
+
+    [data-lane="b"] > .track {
+      grid-area: 2 / 3;
+    }
+
+    .lane-label {
+      align-items: center;
+      padding-bottom: var(--space-2);
+      border-top: 0;
+      text-align: center;
+    }
+
+    .who {
+      font-size: var(--text-xs);
+    }
+
+    .pid {
+      display: none;
+    }
+
+    .chip {
+      font-size: var(--text-2xs);
+    }
+
+    .lease {
+      width: 1.5rem;
+    }
+
+    .track {
+      grid-template-columns: none;
+      grid-template-rows: repeat(var(--steps), var(--row));
+      border-top: 0;
+    }
+
+    .rail,
+    .fill {
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      right: auto;
+      width: 1px;
+      height: auto;
+      margin: 0 0 0 -0.5px;
+    }
+
+    .fill {
+      width: 2px;
+      margin-left: -1px;
+      transform-origin: top;
+      transform: scaleY(var(--p, 0));
+    }
+
+    .head {
+      left: 50%;
+      top: calc(var(--p, 0) * 100%);
+    }
+
+    .wf-legend {
+      padding-inline: var(--space-4);
+      gap: var(--space-2) var(--space-4);
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .tw *,
-    .tw *::before,
-    .tw *::after {
-      animation: none !important;
-      transition: none !important;
+  @container (max-width: 760px) {
+    .terminals {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

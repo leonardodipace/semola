@@ -10,7 +10,7 @@ const outFile = join(root, "src/data/transcripts.json");
 const check = process.argv.includes("--check");
 const bun = process.execPath;
 
-type Line = { prompt?: string; text: string; at?: number };
+type Line = { prompt?: string; text: string };
 
 // Bun hides passing tests when it detects an AI agent, and wraps output in
 // ::group:: markers on GitHub Actions; the site shows what a person sees locally.
@@ -86,38 +86,17 @@ const tests = (dir: string, label: string) => {
   return [{ prompt: "$", text: `bun test ${label}` }, ...trimBlank(lines(output.replace(/\\/g, "/").replace(/^examples\/[a-z]+\//gm, "")))];
 };
 
-// Runs a command and stamps each output line with the milliseconds since `origin`,
-// so the workflow trace on the site draws measured times rather than invented ones.
-const timed = async (cmd: string[], env: Record<string, string>, origin: number) => {
-  const started = performance.now() - origin;
-  const proc = Bun.spawn(cmd, { cwd: root, env: { ...baseEnv, NO_COLOR: "1", FORCE_COLOR: "0", ...env }, stdout: "pipe", stderr: "pipe" });
-  const stamped: Line[] = [];
-  const decoder = new TextDecoder();
-  let buffered = "";
-  const reader = proc.stdout.getReader();
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffered += decoder.decode(value, { stream: true });
-    const parts = buffered.split("\n");
-    buffered = parts.pop() ?? "";
-    const at = Math.round((performance.now() - origin) * 10) / 10;
-    for (const text of parts) if (text.trim() !== "") stamped.push({ text: text.replace(/\s+$/, ""), at });
-  }
-  const exitCode = await proc.exited;
-  const ended = Math.round((performance.now() - origin) * 10) / 10;
-  return { lines: stamped, exitCode, started: Math.round(started * 10) / 10, ended };
-};
-
-const crash = async () => {
+const crash = () => {
   const executionId = `order-${Date.now()}`;
-  const origin = performance.now();
-  const first = await timed([bun, "examples/crash/fulfil.ts"], { CRASH: "1", EXECUTION_ID: executionId }, origin);
-  const second = await timed([bun, "examples/crash/fulfil.ts"], { EXECUTION_ID: executionId }, origin);
-  if (second.exitCode !== 0) throw new Error(`fulfil.ts exited ${second.exitCode}`);
+  const first = run([bun, "examples/crash/fulfil.ts"], { CRASH: "1", EXECUTION_ID: executionId }, true);
+  const second = run([bun, "examples/crash/fulfil.ts"], { EXECUTION_ID: executionId });
   return {
-    first: [{ prompt: "$", text: "CRASH=1 bun fulfil.ts", at: first.started }, ...first.lines, { text: `exit code ${first.exitCode}`, at: first.ended }],
-    second: [{ prompt: "$", text: "bun fulfil.ts", at: second.started }, ...second.lines, { text: "exit code 0", at: second.ended }],
+    first: [
+      { prompt: "$", text: "CRASH=1 bun fulfil.ts" },
+      ...trimBlank(lines(first.output)),
+      { text: `exit code ${first.exitCode}` },
+    ],
+    second: [{ prompt: "$", text: "bun fulfil.ts" }, ...trimBlank(lines(second.output))],
   };
 };
 
@@ -133,7 +112,7 @@ const transcripts = {
   quickstart: await quickstart(),
   quickstartTest: tests("examples/quickstart", "api.test.ts"),
   heroTest: tests("examples/hero", "api.test.ts"),
-  crash: await crash(),
+  crash: crash(),
   node: node(),
 };
 
@@ -141,7 +120,6 @@ const transcripts = {
 const normalize = (value: unknown) =>
   JSON.stringify(value)
     .replace(/pid \d+/g, "pid N")
-    .replace(/,"at":[\d.]+/g, "")
     .replace(/\[\d+(\.\d+)?m?s\]/g, "[T]")
     .replace(/node \d+\.\d+\.\d+/g, "node X")
     .replace(/"capturedAt":"[^"]+"/, "")
