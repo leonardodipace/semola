@@ -5,9 +5,9 @@ import InstallCommand from "../components/InstallCommand.astro";
 import bundles from "../data/bundles.json";
 import { npm } from "../lib/npm";
 import Base from "../layouts/Base.astro";
-import { kb, MODULES, SITE, STACKS } from "../lib/site";
+import { bundleOf, kb, MODULES, SITE, STACKS } from "../lib/site";
 
-const queueSize = bundles.modules.find((module) => module.name === "semola/queue")!.gzipBytes;
+const queueSize = bundleOf("queue").gzipBytes;
 const sizes = [...bundles.modules].sort((a, b) => b.gzipBytes - a.gzipBytes);
 const largest = sizes[0]!.gzipBytes;
 const pageOf = (name: string) => MODULES.find((module) => `semola/${module.name}` === name)!.page;

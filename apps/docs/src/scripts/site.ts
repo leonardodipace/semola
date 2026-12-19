@@ -5,17 +5,17 @@ const $$ = <T extends Element = HTMLElement>(selector: string, root: ParentNode 
 
 // Storage access can throw (blocked storage, sandboxed iframes, some private
 // modes). Reads then return null and writes are skipped.
-const readStorage = (storage: Storage, key: string) => {
+const readStorage = (key: string) => {
   try {
-    return storage.getItem(key);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 };
 
-const writeStorage = (storage: Storage, key: string, value: string) => {
+const writeStorage = (key: string, value: string) => {
   try {
-    storage.setItem(key, value);
+    localStorage.setItem(key, value);
   } catch {}
 };
 
@@ -62,39 +62,21 @@ for (const button of $$("[data-theme-toggle]")) {
   button.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = next;
-    writeStorage(localStorage, "theme", next);
+    writeStorage("theme", next);
     syncThemeLabels();
   });
 }
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", (event) => {
-  if (readStorage(localStorage, "theme")) return;
+  if (readStorage("theme")) return;
   document.documentElement.dataset.theme = event.matches ? "light" : "dark";
   syncThemeLabels();
 });
 
 /* Copy */
-// Older browsers and insecure contexts have no clipboard API: copy from an off-screen textarea.
-const copyWithSelection = (text: string) => {
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.setAttribute("readonly", "");
-  area.style.position = "fixed";
-  area.style.top = "-9999px";
-  document.body.append(area);
-  area.select();
-  const copied = document.execCommand("copy");
-  area.remove();
-  return copied;
-};
-
 const copy = async (text: string) => {
-  let copied = true;
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    copied = copyWithSelection(text);
-  }
-  if (!copied) {
     toast("Copy failed. Select the text to copy it");
     return false;
   }
@@ -152,12 +134,12 @@ const applyPackageManager = (pm: string) => {
   }
 };
 const PACKAGE_MANAGERS = ["bun", "npm", "pnpm", "yarn"];
-const savedPm = readStorage(localStorage, "pm");
+const savedPm = readStorage("pm");
 if (savedPm && PACKAGE_MANAGERS.includes(savedPm)) applyPackageManager(savedPm);
 document.addEventListener("click", (event) => {
   const option = (event.target as Element).closest<HTMLElement>("[data-pm]");
   if (!option?.dataset.pm) return;
-  writeStorage(localStorage, "pm", option.dataset.pm);
+  writeStorage("pm", option.dataset.pm);
   applyPackageManager(option.dataset.pm);
 });
 
@@ -312,7 +294,8 @@ const render = () => {
     html += `<li role="option" id="search-option-${position}" aria-selected="${position === 0}"><a href="${entry.u}" tabindex="-1">${icon(kind)}<span class="title">${parent}${mark(entry.t, terms)}</span><span class="where">${where}</span></a></li>`;
   });
   results.innerHTML = html;
-  input.setAttribute("aria-activedescendant", matches.length ? "search-option-0" : "");
+  if (matches.length) input.setAttribute("aria-activedescendant", "search-option-0");
+  else input.removeAttribute("aria-activedescendant");
   input.setAttribute("aria-expanded", String(matches.length > 0));
   if (empty) empty.hidden = matches.length > 0;
   search?.toggleAttribute("data-no-results", matches.length === 0);
@@ -463,7 +446,7 @@ document.addEventListener("click", (event) => {
 
 /* Reveal on scroll. Anything already on screen is shown at once. */
 const revealables = $$("[data-reveal]");
-if (revealables.length && "IntersectionObserver" in window) {
+if (revealables.length) {
   let armed = false;
   const observer = new IntersectionObserver(
     (entries) => {
@@ -482,8 +465,6 @@ if (revealables.length && "IntersectionObserver" in window) {
   // The observer reports elements already on screen in its first callback,
   // without forcing a synchronous layout per element here.
   for (const element of revealables) observer.observe(element);
-} else {
-  for (const element of revealables) element.classList.add("is-visible");
 }
 
 export {};

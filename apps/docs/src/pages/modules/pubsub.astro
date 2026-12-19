@@ -3,10 +3,9 @@ import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
 import PubSubDemo from "../../components/PubSubDemo.astro";
 import Module from "../../layouts/Module.astro";
-import { pageOf } from "../../lib/modules";
-import { sample } from "../../lib/samples";
+import { examplesOf } from "../../lib/modules";
 
-const [fanOut, memory] = pageOf("pubsub").examples.map((example) => ({ ...example, code: sample(example.file, example.region) }));
+const [fanOut, memory] = examplesOf("pubsub");
 ---
 <Module module="pubsub">
   <Feature title={fanOut!.title} id="example" stack>

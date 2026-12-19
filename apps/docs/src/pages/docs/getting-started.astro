@@ -50,7 +50,7 @@ const headings = [
           aria-selected={index === 0 ? "true" : "false"}
           tabindex={index === 0 ? 0 : -1}
         >
-          <ModuleGlyph name={starter.glyph} size="sm" />
+          <ModuleGlyph name={starter.id} size="sm" />
           <span class="pick-text">
             <span class="pick-label">{starter.label}</span>
             <span class="pick-modules">{starter.modules}</span>
@@ -183,28 +183,8 @@ const headings = [
     margin-top: var(--space-5);
   }
 
-  .panel[hidden] {
-    display: none;
-  }
-
   .panel > :global(* + *) {
     margin-top: var(--space-4);
-  }
-
-  .panel:not([hidden]) {
-    animation: panel-in 160ms var(--ease-out);
-  }
-
-  @keyframes panel-in {
-    from {
-      opacity: 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .panel:not([hidden]) {
-      animation: none;
-    }
   }
 
   .run {

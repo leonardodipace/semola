@@ -9,8 +9,7 @@ import Feature from "../components/Feature.astro";
 import Icon from "../components/Icon.astro";
 import ModuleCard from "../components/ModuleCard.astro";
 import ModuleSpec from "../components/ModuleSpec.astro";
-import { pageOf } from "../lib/modules";
-import { sample } from "../lib/samples";
+import { examplesOf, pageOf } from "../lib/modules";
 import Base from "./Base.astro";
 
 type Props = { module: string };
@@ -18,7 +17,7 @@ type Props = { module: string };
 const { module } = Astro.props;
 const page = pageOf(module);
 const hasSections = Astro.slots.has("default");
-const examples = hasSections ? [] : page.examples.map((example) => ({ ...example, code: sample(example.file, example.region) }));
+const examples = hasSections ? [] : examplesOf(module);
 ---
 <Base
   title={page.seoTitle}
@@ -150,7 +149,6 @@ const examples = hasSections ? [] : page.examples.map((example) => ({ ...example
   .highlight-grid {
     list-style: none;
     padding: 0;
-    margin: 0;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     border-top: 1px solid var(--line);

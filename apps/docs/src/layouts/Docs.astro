@@ -21,7 +21,7 @@ const toc = headings.filter((heading) => heading.depth === 2 || heading.depth ==
 const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "Docs", path: "/docs" }, { name: title, path: `/docs/${slug}` }];
 ---
 <Base title={slug === "index" ? "Docs" : title} description={description} breadcrumbs={crumbs}>
-  <div class="docs container-wide">
+  <div class="docs container">
     <aside class="sidebar" aria-label="Documentation">
       <details class="sidebar-mobile">
         <summary><span><span class="faint">Docs / </span>{slug === "index" ? "Introduction" : title}</span><Icon name="chevron" size={14} class="chevron" /></summary>
@@ -115,7 +115,7 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
     window.addEventListener("load", () => requestAnimationFrame(() => keepInView(here, sidebar)), { once: true });
   }
 
-  // The current section in the TOC. (Copy buttons are rendered at build time.)
+  // The current section in the TOC.
   const toc = document.querySelector<HTMLElement>(".toc");
   const links = new Map<string, HTMLAnchorElement>();
   for (const link of document.querySelectorAll<HTMLAnchorElement>(".toc a")) links.set(link.hash.slice(1), link);
@@ -174,9 +174,8 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
     }
     // Current = the last heading at or above the reading line (anchors land at nav + 24 px).
     // At the bottom of the page, the last heading on screen, since short final sections
-    // can never reach the line. Recomputed on every scroll, at most once a frame:
-    // an IntersectionObserver only ran when a heading crossed its band, so Home, End
-    // and fast scrolls left a stale entry lit.
+    // can never reach the line. Recomputed on every scroll, at most once a frame, so
+    // Home, End and fast scrolls never leave a stale entry lit.
     const line = 120;
     const update = () => {
       if (performance.now() < clickedUntil) return;
@@ -202,21 +201,13 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
       },
       { passive: true },
     );
-    // On load, mark the first entry and read nothing: reading scrollY here forced a
-    // synchronous layout of the whole page (150 ms of blocking time on /docs/queue).
-    // A hash jump or a restored scroll position fires a scroll event, which corrects it.
+    // On load, mark the first entry without reading layout, which would force a full
+    // synchronous layout. A hash jump or a restored scroll fires a scroll event, which corrects it.
     mark(targets[0]?.id);
   }
 </script>
 
 <style>
-  .container-wide {
-    width: 100%;
-    max-width: calc(var(--container) + var(--gutter) * 2);
-    margin-inline: auto;
-    padding-inline: var(--gutter);
-  }
-
   .docs {
     display: grid;
     grid-template-columns: 13rem minmax(0, 1fr) 12rem;
@@ -269,7 +260,6 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
   .toc ul {
     list-style: none;
     padding: 0;
-    margin: 0;
     display: grid;
     gap: 1px;
   }
@@ -395,6 +385,25 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
     color: var(--text);
   }
 
+  /* Below the desktop layout, the page list and the TOC fold into a summary row whose chevron turns when open. */
+  :is(.toc-mobile, .sidebar-mobile) summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  :is(.toc-mobile, .sidebar-mobile) summary::-webkit-details-marker {
+    display: none;
+  }
+
+  :is(.toc-mobile, .sidebar-mobile)[open] :global(.chevron) {
+    transform: rotate(180deg);
+  }
+
   /* Below 1181px the side TOC is gone; the same list sits under the lead. */
   .toc-mobile {
     display: none;
@@ -418,27 +427,11 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
     }
 
     .toc-mobile summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: var(--space-3) var(--space-4);
       font-size: var(--text-sm);
-      font-weight: 500;
-      cursor: pointer;
-      list-style: none;
-    }
-
-    .toc-mobile summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .toc-mobile[open] :global(.chevron) {
-      transform: rotate(180deg);
     }
 
     .toc-mobile ul {
       list-style: none;
-      margin: 0;
       padding: 0 var(--space-2) var(--space-3);
     }
 
@@ -484,24 +477,6 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
       border: 1px solid var(--line);
       border-radius: var(--radius-md);
       background: var(--surface-1);
-    }
-
-    .sidebar-mobile summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: var(--space-3) var(--space-4);
-      font-weight: 500;
-      cursor: pointer;
-      list-style: none;
-    }
-
-    .sidebar-mobile[open] :global(.chevron) {
-      transform: rotate(180deg);
-    }
-
-    .sidebar-mobile summary::-webkit-details-marker {
-      display: none;
     }
 
     .sidebar-mobile nav {

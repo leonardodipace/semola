@@ -328,12 +328,12 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
   }
 
   .demo[data-play] :global(.t) {
-    animation: demo-in var(--fade, 280ms) var(--ease-out) calc(var(--in, 0s) + var(--lag, 0s)) both;
+    animation: demo-in 280ms var(--ease-out) calc(var(--in, 0s) + var(--lag, 0s)) both;
   }
 
   .demo[data-play] :global(.t.o) {
     animation:
-      demo-in var(--fade, 280ms) var(--ease-out) calc(var(--in, 0s) + var(--lag, 0s)) both,
+      demo-in 280ms var(--ease-out) calc(var(--in, 0s) + var(--lag, 0s)) both,
       demo-out 220ms var(--ease-out) var(--out) forwards;
   }
 

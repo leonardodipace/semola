@@ -96,22 +96,6 @@ const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () =>
     align-items: start;
   }
 
-  .copy-btn span {
-    display: inline-flex;
-  }
-
-  .copy-btn .done {
-    display: none;
-  }
-
-  .copy-btn:global(.is-copied) .idle {
-    display: none;
-  }
-
-  .copy-btn:global(.is-copied) .done {
-    display: inline-flex;
-  }
-
   .code :global(.line) {
     transition: opacity var(--duration-2) var(--ease-out), background-color var(--duration-2) var(--ease-out);
   }
@@ -141,7 +125,6 @@ const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () =>
   .used {
     list-style: none;
     padding: 0;
-    margin: 0;
     border-bottom: 1px solid var(--line);
   }
 
@@ -192,7 +175,6 @@ const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () =>
     gap: var(--space-2);
     list-style: none;
     padding: 0;
-    margin: 0;
   }
 
   .rest a {

@@ -5,11 +5,12 @@
 // Copy rules: highlights stay under about 25 words, every claim matches
 // ../../docs/<name>.md, and examples are regions of tested files in examples/.
 
+import { sample } from "./samples";
 import { MODULES } from "./site";
 
-export type Highlight = { title: string; text: string };
+type Highlight = { title: string; text: string };
 
-export type Example = {
+type Example = {
   title: string;
   text: string;
   /** File and region under examples/, read through lib/samples. */
@@ -19,7 +20,7 @@ export type Example = {
   name: string;
 };
 
-export type ModulePage = {
+type ModulePage = {
   seoTitle: string;
   description: string;
   headline: string;
@@ -34,7 +35,7 @@ export type ModulePage = {
   related: string[];
 };
 
-export const MODULE_PAGES: Record<string, ModulePage> = {
+const MODULE_PAGES: Record<string, ModulePage> = {
   api: {
     seoTitle: "semola/api: typed routes, OpenAPI 3.1 and a typed client",
     description:
@@ -403,6 +404,9 @@ export const pageOf = (name: string) => {
 };
 
 export const importLine = (name: string) => `import { ${pageOf(name).imports.join(", ")} } from "semola/${name}";`;
+
+/** A module page's examples, each with its code read from examples/. */
+export const examplesOf = (name: string) => pageOf(name).examples.map((example) => ({ ...example, code: sample(example.file, example.region) }));
 
 // Every module in the package has a page.
 {

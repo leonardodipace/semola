@@ -25,6 +25,7 @@ const { title, id, stack = false } = Astro.props;
   }
 
   .feature.stack .text {
+    position: static;
     max-width: 44rem;
   }
 
@@ -35,10 +36,8 @@ const { title, id, stack = false } = Astro.props;
       letter-spacing: -0.02em;
       line-height: 1.15;
     }
-  }
 
-  /* The wide moment: heading left, text right, the demo across the container. */
-  @media (min-width: 1024px) {
+    /* The wide moment: heading left, text right, the demo across the container. */
     .feature.stack .text {
       max-width: none;
       grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
@@ -52,10 +51,6 @@ const { title, id, stack = false } = Astro.props;
     gap: var(--space-4);
     position: sticky;
     top: calc(var(--nav-height) + var(--space-8));
-  }
-
-  .feature.stack .text {
-    position: static;
   }
 
   .body {

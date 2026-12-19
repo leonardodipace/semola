@@ -3,10 +3,9 @@ import CodeBlock from "../../components/CodeBlock.astro";
 import CronDemo from "../../components/CronDemo.astro";
 import Feature from "../../components/Feature.astro";
 import Module from "../../layouts/Module.astro";
-import { pageOf } from "../../lib/modules";
-import { sample } from "../../lib/samples";
+import { examplesOf } from "../../lib/modules";
 
-const [schedule, distributed] = pageOf("cron").examples.map((example) => ({ ...example, code: sample(example.file, example.region) }));
+const [schedule, distributed] = examplesOf("cron");
 ---
 <Module module="cron">
   <Feature title={schedule!.title} id="example">

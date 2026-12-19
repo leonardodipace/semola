@@ -7,7 +7,7 @@ const path = Astro.url.pathname.replace(/\.html$/, "").replace(/\/$/, "") || "/"
 const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`);
 ---
 <header class="nav">
-  <div class="nav-inner container-wide">
+  <div class="nav-inner container">
     <a href="/" class="brand" aria-label="Semola home">
       <Logo />
       <span class="wordmark">semola</span>
@@ -21,11 +21,11 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
 
     <div class="nav-actions">
       <span class="divider" aria-hidden="true"></span>
-      <button type="button" class="search-trigger" title="Search (/)" data-search-open aria-keyshortcuts="Meta+K Control+K /">
+      <button type="button" class="icon-btn" title="Search (/)" data-search-open aria-keyshortcuts="Meta+K Control+K /">
         <Icon name="search" size={15} />
         <span class="sr-only">Search</span>
       </button>
-      <a class="gh" href={SITE.repo} aria-label="Semola on GitHub">
+      <a class="icon-btn gh" href={SITE.repo} aria-label="Semola on GitHub">
         <Icon name="github" size={16} />
       </a>
       <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Switch to light theme">
@@ -49,7 +49,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
     {NAV.map((item) => (
       <a href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>{item.label}<Icon name="arrow" size={14} /></a>
     ))}
-    <a href={SITE.repo}>GitHub<Icon name="external" size={13} class="faint" /></a>
+    <a href={SITE.repo}>GitHub<Icon name="external" size={13} /></a>
   </nav>
   <a class="btn btn-primary sheet-cta" href="/docs/getting-started">Get started</a>
   <div class="sheet-foot">
@@ -144,41 +144,6 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
     margin-left: var(--space-3);
   }
 
-  .search-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    height: 2rem;
-    padding-inline: var(--space-2);
-    border-radius: var(--radius-full);
-    color: var(--text-3);
-    font-size: var(--text-sm);
-    transition: color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
-  }
-
-  .search-trigger:hover {
-    color: var(--text);
-    background: var(--surface-hover);
-  }
-
-  .gh {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    height: 2rem;
-    padding-inline: var(--space-2);
-    border-radius: var(--radius-full);
-    color: var(--text-3);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    transition: color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
-  }
-
-  .gh:hover {
-    color: var(--text);
-    background: var(--surface-hover);
-  }
-
   .theme-toggle :global(.moon) {
     display: none;
   }
@@ -211,17 +176,10 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
     .menu-btn {
       display: inline-grid;
     }
-
-    .search-trigger {
-      width: 2rem;
-      padding: 0;
-      justify-content: center;
-    }
   }
 
   /* Mobile sheet */
   .sheet {
-    margin: 0;
     width: 100%;
     max-width: 100%;
     height: 100dvh;
@@ -287,12 +245,6 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
     color: var(--text);
     box-shadow: inset 2px 0 0 var(--text);
     padding-left: var(--space-3);
-  }
-
-  .sheet-links .faint {
-    font-size: var(--text-sm);
-    font-weight: 400;
-    letter-spacing: 0;
   }
 
   .sheet-cta {

@@ -2,13 +2,18 @@
 import { highlight } from "../lib/highlight";
 import Icon from "./Icon.astro";
 
-type Props = { code: string; lang?: string; file?: string; class?: string };
+type Props = {
+  code: string;
+  lang?: string;
+  file?: string;
+  /** Show the first lines only, with a button that expands the rest. */
+  capped?: boolean;
+};
 
-const { code, lang = "ts", file, class: className } = Astro.props;
+const { code, lang = "ts", file, capped = false } = Astro.props;
 const html = await highlight(code, lang);
-const capped = className?.split(/\s+/).includes("capped") ?? false;
 ---
-<figure class:list={["code", className]} aria-label={file}>
+<figure class:list={["code", { capped }]} aria-label={file}>
   <figcaption class="code-head">
     {file && <span class="file"><Icon name="file" size={13} /><span class="name">{file}</span></span>}
     <span class="spacer" />
@@ -25,21 +30,3 @@ const capped = className?.split(/\s+/).includes("capped") ?? false;
   // Type hovers for samples that import semola (see lib/highlight.ts).
   import "../scripts/twoslash.ts";
 </script>
-
-<style>
-  .copy-btn :global(span) {
-    display: inline-flex;
-  }
-
-  .copy-btn :global(.done) {
-    display: none;
-  }
-
-  .copy-btn:global(.is-copied) :global(.idle) {
-    display: none;
-  }
-
-  .copy-btn:global(.is-copied) :global(.done) {
-    display: inline-flex;
-  }
-</style>

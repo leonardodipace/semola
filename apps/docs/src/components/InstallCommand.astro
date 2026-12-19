@@ -24,14 +24,7 @@ const command = managers[0]!.command;
     </div>
   )}
   <code class="cmd"><span class="dollar" aria-hidden="true">$</span><span data-install-text>{command}</span></code>
-  <button
-    type="button"
-    class="copy"
-    data-copy={command}
-   
-   
-    aria-label="Copy install command" title="Copy"
-  >
+  <button type="button" class="copy" data-copy={command} aria-label="Copy install command" title="Copy">
     <span class="idle"><Icon name="copy" size={14} /></span>
     <span class="done"><Icon name="check" size={14} /></span>
   </button>
@@ -103,10 +96,9 @@ const command = managers[0]!.command;
     align-items: center;
     gap: var(--space-2);
     align-self: stretch;
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-3) var(--space-4);
     border-left: 1px solid var(--line);
     color: var(--text-3);
-    padding-right: var(--space-4);
     border-radius: 0 var(--radius-full) var(--radius-full) 0;
     transition: color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
   }
@@ -114,23 +106,6 @@ const command = managers[0]!.command;
   .copy:hover {
     color: var(--text);
     background: var(--surface-hover);
-  }
-
-  .copy span {
-    display: inline-flex;
-  }
-
-  .copy .done {
-    display: none;
-    color: var(--ok);
-  }
-
-  .copy:global(.is-copied) .idle {
-    display: none;
-  }
-
-  .copy:global(.is-copied) .done {
-    display: inline-flex;
   }
 
   @media (max-width: 520px) {

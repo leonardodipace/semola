@@ -25,7 +25,7 @@ export const NAV = [
   { href: "/docs", label: "Docs" },
 ];
 
-export type ModuleInfo = {
+type ModuleInfo = {
   name: string;
   group: "HTTP and jobs" | "Data and auth" | "Utilities";
   summary: string;

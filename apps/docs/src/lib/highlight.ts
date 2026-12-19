@@ -187,14 +187,14 @@ type HighlightOptions = {
    * to plain highlighting with a console warning if the sample does not
    * compile; `"strict"` throws instead.
    */
-  twoslash?: "auto" | "strict" | false;
+  twoslash?: "auto" | "strict";
 };
 
 const USES_SEMOLA = /from "(semola(\/[\w-]+)?|\.\.?\/[^"]+)"/;
 
 const compile = async (code: string, lang: string, options: HighlightOptions) => {
   const mode = options.twoslash ?? "auto";
-  if (mode === false || lang !== "ts") return undefined;
+  if (lang !== "ts") return undefined;
   const source = sampleSource(code);
   if (!source || !USES_SEMOLA.test([...source.before, code].join("\n"))) {
     if (mode === "strict") throw new Error("highlight: strict type hovers need a sample() that imports semola");

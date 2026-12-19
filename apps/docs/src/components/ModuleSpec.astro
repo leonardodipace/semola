@@ -138,25 +138,10 @@ const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.
     background: var(--surface-active);
   }
 
-  .spec-copy span {
-    display: inline-flex;
-  }
-
-  .spec-copy .done,
-  .spec-copy:global(.is-copied) .idle {
-    display: none;
-  }
-
-  .spec-copy:global(.is-copied) .done {
-    display: inline-flex;
-    color: var(--ok);
-  }
-
   .chips {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    margin: 0;
   }
 
   .chip {
@@ -176,7 +161,6 @@ const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.
   }
 
   .chip dd {
-    margin: 0;
     color: var(--text);
     font-weight: 500;
   }

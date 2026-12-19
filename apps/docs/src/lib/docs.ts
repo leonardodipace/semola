@@ -3,8 +3,8 @@ import { fromRepo } from "./paths";
 
 type MetaFile = { title: string; pages: string[] };
 
-export type DocLink = { slug: string; href: string; title: string };
-export type DocGroup = { title: string; links: DocLink[] };
+type DocLink = { slug: string; href: string; title: string };
+type DocGroup = { title: string; links: DocLink[] };
 
 const meta: MetaFile = JSON.parse(readFileSync(fromRepo("docs", "meta.json"), "utf8"));
 

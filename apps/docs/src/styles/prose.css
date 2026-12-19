@@ -46,19 +46,6 @@
   font-weight: 600;
 }
 
-.prose a {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
-  text-underline-offset: 0.22em;
-  text-decoration-thickness: 1px;
-  transition: text-decoration-color var(--duration-1) var(--ease-out);
-}
-
-.prose a:hover {
-  text-decoration-color: var(--text);
-}
-
 .prose ul,
 .prose ol {
   padding-left: var(--space-5);
@@ -117,13 +104,14 @@
   font-size: var(--text-xs);
 }
 
-.prose td code {
-  white-space: nowrap;
-}
-
 .prose :not(pre) > code {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Tables scroll sideways, so code in a cell stays on one line. */
+.prose td code {
+  white-space: nowrap;
 }
 
 .prose .pre-wrap {
@@ -137,17 +125,6 @@
   box-shadow: var(--highlight-top);
 }
 
-.prose pre .line {
-  padding-inline: var(--space-4) var(--space-10);
-}
-
-.pre-copy {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  border: 1px solid var(--line);
-}
-
 .prose .code pre,
 .prose .terminal pre {
   border: 0;
@@ -158,21 +135,18 @@
 
 /* Reference blocks have no file name, so no header bar: the copy button
    floats top-right, as on terminals, on the code's own background. */
-.prose .pre-copy {
+.pre-copy {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  border: 1px solid var(--line);
   background: var(--code-bg);
-  border-color: var(--line);
-  color: var(--text-3);
 }
 
 /* Phones: long first lines scroll under the button, so the code fades
    into it instead of being cut at its edge. */
 @media (max-width: 640px) {
-  .prose .pre-copy {
+  .pre-copy {
     box-shadow: -14px 0 10px 2px var(--code-bg);
   }
-}
-
-.prose .pre-copy:hover {
-  color: var(--text);
-  background: var(--surface-hover);
 }

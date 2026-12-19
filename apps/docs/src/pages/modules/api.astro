@@ -40,7 +40,7 @@ const openapi = JSON.stringify(
   <Feature title="OpenAPI from the same schemas." id="openapi">
     <p><code>api.getOpenApiSpec()</code> returns an OpenAPI {artifacts.openapi.openapi} document. Point Swagger UI, Scalar or a client generator at it, including one for a browser.</p>
     <p>It works with Zod 4, ArkType and the built-in schema. This is the document for the <code>GET /users/:id</code> route above, trimmed to its 200 response.</p>
-    <CodeBlock slot="demo" code={openapi} lang="json" file="openapi.json" class="capped" />
+    <CodeBlock slot="demo" code={openapi} lang="json" file="openapi.json" capped />
   </Feature>
 
   <Feature title="Middleware that adds to the context type." id="middleware">

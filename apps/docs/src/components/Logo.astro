@@ -6,16 +6,16 @@ import logo56 from "../assets/brand/logo-56.png?url";
 import logo84 from "../assets/brand/logo-84.png?url";
 import logo256 from "../assets/brand/logo-256.png?url";
 
-type Props = { size?: number; eager?: boolean };
-const { size = 30, eager = true } = Astro.props;
+type Props = { eager?: boolean };
+const { eager = true } = Astro.props;
 ---
 <img
   class="logo"
   src={logo56}
   srcset={`${logo28} 28w, ${logo56} 56w, ${logo84} 84w, ${logo256} 256w`}
-  sizes={`${size}px`}
-  width={size}
-  height={size}
+  sizes="30px"
+  width="30"
+  height="30"
   alt=""
   decoding="async"
   loading={eager ? "eager" : "lazy"}

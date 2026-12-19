@@ -21,32 +21,24 @@ const html = await highlight(code, "ts", {
 });
 const [, ...why] = artifacts.leak.message;
 ---
-<div class="leak">
-  <div class="code">
-    <div class="code-head">
-      <span class="file"><Icon name="file" size={13} />handler, return the database row</span>
-    </div>
-    <Fragment set:html={html} />
-    <template data-type="leak-error">
-      <div class="ts-error">
-        <div class="ts-error-head">
-          <span class="ts-error-dot" aria-hidden="true"></span>
-          <span>ts({artifacts.leak.code})</span>
-          <span class="ts-error-version">tsc {artifacts.typescript}</span>
-        </div>
-        <p class="ts-error-main">{artifacts.leak.message[0]}</p>
-        {why.map((text) => <p class="ts-error-why" style={`--depth: ${text.match(/^ */)![0].length / 2}`}>{text.trim()}</p>)}
-      </div>
-    </template>
+<div class="code">
+  <div class="code-head">
+    <span class="file"><Icon name="file" size={13} />handler, return the database row</span>
   </div>
+  <Fragment set:html={html} />
+  <template data-type="leak-error">
+    <div class="ts-error">
+      <div class="ts-error-head">
+        <span class="ts-error-dot" aria-hidden="true"></span>
+        <span>ts({artifacts.leak.code})</span>
+        <span class="ts-error-version">tsc {artifacts.typescript}</span>
+      </div>
+      <p class="ts-error-main">{artifacts.leak.message[0]}</p>
+      {why.map((text) => <p class="ts-error-why" style={`--depth: ${text.match(/^ */)![0].length / 2}`}>{text.trim()}</p>)}
+    </div>
+  </template>
 </div>
 
 <script>
   import "../scripts/twoslash.ts";
 </script>
-
-<style>
-  .leak {
-    min-width: 0;
-  }
-</style>

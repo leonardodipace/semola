@@ -45,10 +45,6 @@ video {
   max-width: 100%;
 }
 
-figure {
-  margin: 0;
-}
-
 input,
 button,
 textarea,
@@ -164,10 +160,6 @@ a {
   padding-inline: var(--gutter);
 }
 
-main {
-  display: block;
-}
-
 /* Section rhythm */
 .section {
   padding-block: clamp(5rem, 9vw, 8.5rem);
@@ -274,7 +266,6 @@ a.eyebrow:focus-visible .go {
   font-variant-numeric: tabular-nums;
 }
 
-/* Inline code in running text */
 /* Inline code is a quiet tint in the surrounding colour, not a box. */
 :not(pre) > code {
   font-family: var(--font-mono);
@@ -290,27 +281,15 @@ a.eyebrow:focus-visible .go {
 }
 
 /* In leads, notes and captions the monospace face is enough. */
-:is(.lead, .legend, .method, .note, .caption, .section-head p) code:not(pre code) {
+:is(.lead, .legend, .method, .note, .section-head p) code:not(pre code) {
   background: none;
   padding: 0;
   color: inherit;
 }
 
-/* Links inside running text, wherever they sit: one style. */
-:where(p, dd, figcaption, td) a:not([class]) {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
-  transition: text-decoration-color var(--duration-1) var(--ease-out);
-}
-
-:where(p, dd, figcaption, td) a:not([class]):hover {
-  text-decoration-color: var(--text);
-}
-
-/* Text links */
+/* Text links: bare links in running text, everything in prose, and .link anywhere. */
+:where(p, dd, figcaption, td) a:not([class]),
+.prose a,
 .link {
   color: var(--text);
   text-decoration: underline;
@@ -320,6 +299,8 @@ a.eyebrow:focus-visible .go {
   transition: text-decoration-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
 }
 
+:where(p, dd, figcaption, td) a:not([class]):hover,
+.prose a:hover,
 .link:hover {
   text-decoration-color: var(--text);
 }
@@ -409,13 +390,6 @@ kbd {
 }
 
 /* Cards / surfaces */
-.surface {
-  background: var(--surface-1);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--highlight-top);
-}
-
 /* Reveal on scroll. Content is visible without JS and in reduced motion, and
    what is on screen at load is never hidden: site.ts marks it visible, then
    arms the rest (.reveal-armed), which is below the fold by then. */
@@ -429,6 +403,17 @@ kbd {
 .reveal-armed [data-reveal]:not(.is-visible) {
   opacity: 0;
   transform: translateY(10px);
+}
+
+/* A tab's panel fades in as it is shown. */
+[role="tabpanel"]:not([hidden]) {
+  animation: panel-in 160ms var(--ease-out);
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -527,13 +512,6 @@ kbd {
   letter-spacing: -0.03em;
 }
 
-.container-wide {
-  width: 100%;
-  max-width: calc(var(--container) + var(--gutter) * 2);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
 @media (max-width: 640px) {
   /* Long inline code (a fetch wrapper, a key pattern) wraps on phones. */
   :not(pre) > code {
@@ -567,7 +545,6 @@ kbd {
 .section.defer { --ci-l: 750px; --ci-m: 1200px; --ci-s: 1520px; }
 .section.defer.short { --ci-l: 600px; --ci-m: 740px; --ci-s: 1050px; }
 .feature.defer { --ci-l: 640px; --ci-m: 860px; --ci-s: 1050px; }
-.related.defer { --ci-l: 160px; --ci-m: 340px; --ci-s: 410px; }
 
 /* Wide screens: heading on the left, lead on the right, bottoms aligned. */
 @media (min-width: 1024px) {
@@ -626,8 +603,7 @@ kbd {
 
 /* Keyboard hints mean nothing on a touch screen. */
 @media (hover: none) and (pointer: coarse) {
-  kbd,
-  .kbd {
+  kbd {
     display: none !important;
   }
 }

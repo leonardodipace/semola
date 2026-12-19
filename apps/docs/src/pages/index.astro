@@ -199,6 +199,8 @@ const jsonLd = [
     align-items: center;
     gap: var(--space-6);
     margin-top: var(--space-10);
+    position: relative;
+    z-index: 1;
   }
 
   .actions {
@@ -252,11 +254,6 @@ const jsonLd = [
     inset: -12rem -15% 35%;
     background: radial-gradient(closest-side at 50% 55%, color-mix(in oklch, var(--text) 8%, transparent), transparent);
     pointer-events: none;
-  }
-
-  .hero-row {
-    position: relative;
-    z-index: 1;
   }
 
   :global([data-theme="light"]) .stage::before {

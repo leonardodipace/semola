@@ -82,6 +82,11 @@
   padding-inline: var(--space-4) var(--space-6);
 }
 
+/* Reference blocks float their copy button over the code, so the longest line can scroll clear of it. */
+.prose pre .line {
+  padding-right: var(--space-10);
+}
+
 .code.has-numbers code {
   counter-reset: line;
 }
@@ -142,17 +147,23 @@
   background: var(--surface-hover);
 }
 
-.copy-btn .done {
+/* Every copy button holds a copy icon and a check, and shows the check for a
+   moment once copied (scripts/site.ts adds .is-copied). */
+:is([data-copy], [data-copy-block]) > span {
+  display: inline-flex;
+}
+
+:is([data-copy], [data-copy-block]) > .done {
   display: none;
   color: var(--ok);
 }
 
-.copy-btn.is-copied .idle {
+.is-copied > .idle {
   display: none;
 }
 
-.copy-btn.is-copied .done {
-  display: inline;
+.is-copied > .done {
+  display: inline-flex;
 }
 
 /* Terminal */
@@ -166,7 +177,6 @@
 }
 
 .terminal pre {
-  margin: 0;
   padding: var(--space-4);
   overflow-x: auto;
   font-family: var(--font-mono);
@@ -385,10 +395,6 @@
   background: var(--surface-1);
 }
 
-.ts-popup[hidden] {
-  display: none;
-}
-
 .ts-popup.is-opening {
   animation: ts-popup-in var(--duration-1) var(--ease-out);
 }
@@ -403,7 +409,6 @@
 .ts-popup code,
 .ts-popup pre {
   display: block;
-  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -450,16 +455,6 @@
   white-space: normal;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ts-hover {
-    transition: none;
-  }
-
-  .ts-popup.is-opening {
-    animation: none;
-  }
-}
-
 /* A compiler error on a squiggled token (LeakDemo): the same popup, with the
    diagnostic in place of a type. */
 .ts-hover.squiggle {
@@ -479,7 +474,6 @@
 }
 
 .ts-popup .ts-error p {
-  margin: 0;
   overflow-wrap: anywhere;
 }
 
