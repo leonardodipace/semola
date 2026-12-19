@@ -77,4 +77,16 @@ scripts          build, measurement, OG, assets, screenshots
 public           _headers, _redirects, icons, manifest
 ```
 
-Brand assets come from `logo.png` at the repository root via `bun run assets`. Deploy steps are in [LAUNCH.md](LAUNCH.md).
+Brand assets come from `logo.png` at the repository root via `bun run assets`.
+
+## Deploy
+
+Cloudflare Workers Builds deploys the `semola` Worker (semo.la) on every push to `main` and uploads a preview for other branches. `wrangler.jsonc` serves `dist/` as static assets. Build settings:
+
+| Setting | Value |
+| --- | --- |
+| Path | `/apps/docs` |
+| Build command | `bun run build` |
+| Deploy command | `npx wrangler deploy` |
+| Preview command | `npx wrangler preview` |
+| Build variable | `BUN_VERSION=1.4.5`, matching CI |
