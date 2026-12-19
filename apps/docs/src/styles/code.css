@@ -25,11 +25,20 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   color: var(--text-2);
 }
 
 .code-head .file svg {
+  flex: none;
   color: var(--text-3);
+}
+
+/* Long paths, like migration files, end in an ellipsis rather than push the copy button out. */
+.code-head .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .code-head .spacer {

@@ -129,9 +129,9 @@ const { assembled, lean } = STACKS;
     <section class="cta" aria-labelledby="cta-title">
       <h2 class="h-section" id="cta-title">Start with one module.</h2>
       <p>Pick a route, a job, a workflow or a table. Each quickstart is one file you can run.</p>
-      <InstallCommand />
       <div class="actions">
-        <a class="btn btn-primary" href="/docs/getting-started">Get started <Icon name="arrow" size={14} /></a>
+        <a class="btn btn-primary" href="/docs/getting-started">Get started</a>
+        <InstallCommand />
         <a class="btn btn-secondary" href={SITE.repo}><Icon name="github" size={14} /> Source on GitHub</a>
       </div>
     </section>
@@ -307,12 +307,22 @@ const { assembled, lean } = STACKS;
   .actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-3);
   }
 
   @media (max-width: 860px) {
     .adopt {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* Phones: the actions stack full width, as on the home page. */
+  @media (max-width: 520px) {
+    .actions {
+      flex-direction: column;
+      align-items: stretch;
+      width: 100%;
     }
   }
 

@@ -10,7 +10,7 @@ const capped = className?.split(/\s+/).includes("capped") ?? false;
 ---
 <figure class:list={["code", className]} aria-label={file}>
   <figcaption class="code-head">
-    {file && <span class="file"><Icon name="file" size={13} />{file}</span>}
+    {file && <span class="file"><Icon name="file" size={13} /><span class="name">{file}</span></span>}
     <span class="spacer" />
     <button type="button" class="copy-btn" data-copy={code} aria-label={`Copy ${file ?? "code"}`}>
       <span class="idle"><Icon name="copy" size={13} /></span>
