@@ -11,7 +11,6 @@ import ModuleCard from "../components/ModuleCard.astro";
 import ModuleSpec from "../components/ModuleSpec.astro";
 import { pageOf } from "../lib/modules";
 import { sample } from "../lib/samples";
-import { SITE } from "../lib/site";
 import Base from "./Base.astro";
 
 type Props = { module: string };
@@ -20,25 +19,11 @@ const { module } = Astro.props;
 const page = pageOf(module);
 const hasSections = Astro.slots.has("default");
 const examples = hasSections ? [] : page.examples.map((example) => ({ ...example, code: sample(example.file, example.region) }));
-
-const jsonLd = [
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareSourceCode",
-    name: `semola/${module}`,
-    description: page.description,
-    codeRepository: `${SITE.repo}/tree/main/src/lib/${module}`,
-    programmingLanguage: "TypeScript",
-    license: "https://opensource.org/licenses/MIT",
-    version: SITE.version,
-  },
-];
 ---
 <Base
   title={page.seoTitle}
   description={page.description}
   breadcrumbs={[{ name: "Modules", path: "/modules" }, { name: `semola/${module}`, path: `/modules/${module}` }]}
-  jsonLd={jsonLd}
 >
   <header class="module-hero">
     <div class="glow" aria-hidden="true"></div>

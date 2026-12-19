@@ -18,19 +18,6 @@ const { assembled, lean } = STACKS;
 const jsonLd = [
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareSourceCode",
-    name: "Semola",
-    description: SITE.description,
-    codeRepository: SITE.repo,
-    programmingLanguage: "TypeScript",
-    runtimePlatform: ["Bun", "Node.js"],
-    license: "https://opensource.org/licenses/MIT",
-    version: SITE.version,
-    url: SITE.url,
-    targetProduct: { "@type": "SoftwareApplication", name: "semola", applicationCategory: "DeveloperApplication", operatingSystem: "Any" },
-  },
-  {
-    "@context": "https://schema.org",
     "@type": "WebSite",
     name: "Semola",
     url: SITE.url,

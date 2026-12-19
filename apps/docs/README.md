@@ -55,10 +55,10 @@ Each file starts with `recordedAt` and `semola`, and the site prints both next t
 
 ```
 src/pages        routes; /docs/[...slug] renders ../docs/*.md
-src/components   Nav, Footer, Search, CodeBlock, Terminal, demos (LeakDemo, CrashDemo, Footprint)
+src/components   Nav, Footer, Search, CodeBlock, Terminal, Footprint, the demos (DemoFrame and *Demo)
 src/layouts      Base (head, SEO, JSON-LD), Docs, Module
 src/styles       tokens.css (OKLCH, type, space), global.css, code.css, prose.css
-src/scripts      site.ts (theme, copy, search, tabs, shortcuts) and twoslash.ts (type hovers)
+src/scripts      site.ts (theme, copy, search, tabs, shortcuts), twoslash.ts (type hovers)
 src/data         recorded JSON, written by `bun run record`; do not edit by hand
 examples         compiled, tested sample sources
 scripts          record (measure-*, build-artifacts, capture-transcripts), csp

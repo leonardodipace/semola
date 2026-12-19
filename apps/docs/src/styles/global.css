@@ -549,11 +549,10 @@ kbd {
 }
 
 /* Long sections below the fold skip layout and paint until they come near the
-   viewport (this keeps mobile TBT low on home and the module pages, whose highlighted
-   code is a large DOM; the changelog has none and renders in full). Until a
-   section renders, the browser uses the estimate below for its content height
-   (padding not included), so each kind gets its measured mean content height
-   at three widths (1440, 768, 375; iteration 8). A single 900 px guess made the scrollbar jump by up to 3,000 px. */
+   viewport, which keeps mobile TBT low on pages with a lot of highlighted code.
+   Until a section renders, the browser uses the estimate below for its content
+   height (padding not included): the measured mean for each kind of section.
+   One guess for all made the scrollbar jump by up to 3,000 px. */
 .defer {
   content-visibility: auto;
   contain-intrinsic-size: auto var(--ci-l, 900px);
