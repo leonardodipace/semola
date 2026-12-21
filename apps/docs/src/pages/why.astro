@@ -1,15 +1,9 @@
 ---
-import Footprint from "../components/Footprint.astro";
 import Icon from "../components/Icon.astro";
 import InstallCommand from "../components/InstallCommand.astro";
-import bundles from "../data/bundles.json";
 import Base from "../layouts/Base.astro";
 import { npm } from "../lib/npm";
-import { bundleOf, kb, SITE, STACKS } from "../lib/site";
-
-const queueSize = bundleOf("queue").gzipBytes;
-const sizes = [...bundles.modules].sort((a, b) => b.gzipBytes - a.gzipBytes);
-const largest = sizes[0]!.gzipBytes;
+import { SITE } from "../lib/site";
 
 const oneDefinition = [
   { thing: "Request validation", assembled: "Zod schema in the route", semola: "Route schema" },
@@ -35,19 +29,17 @@ const adopt = [
     text: "On Bun, the Redis client and SQL driver are built in. Elsewhere, pass ioredis, node-redis or Valkey GLIDE for Redis, and <code>pg</code>, postgres.js or <code>node:sqlite</code> for the ORM.",
   },
 ];
-
-const { assembled, lean } = STACKS;
 ---
 <Base
   title="Why one package instead of a dependency tree"
-  description="What installing semola adds compared with Hono, Zod, BullMQ, Drizzle and Inngest, how one type system replaces several schemas and what each module adds to your bundle."
+  description="What installing semola adds compared with Hono, Zod, BullMQ, Drizzle and Inngest, how one type system replaces several schemas and how each module stays out of your bundle until you import it."
   ogTitle="One package with no dependencies, compared with the stack it replaces"
   breadcrumbs={[{ name: "Why Semola", path: "/why" }]}
 >
   <header class="page-hero container">
     <span class="eyebrow">Why Semola</span>
     <h1 class="h-display">One package with no dependencies, compared with the stack it replaces.</h1>
-    <p class="lead">A typical TypeScript backend installs {lean.packageCount} to {assembled.packageCount} packages, depending on the workflow engine. Semola does the same jobs in one package, with one set of types.</p>
+    <p class="lead">A typical TypeScript backend assembles a router, a validator, a job queue, an ORM and a workflow engine, each with its own dependencies. Semola does the same jobs in one package, with one set of types.</p>
   </header>
 
   <div class="container">
@@ -57,7 +49,6 @@ const { assembled, lean } = STACKS;
         <h2 class="h-section" id="footprint-title">One package in <code>node_modules</code>.</h2>
         <p class="lead">Every package you install runs with full access to your server. Semola's <code>package.json</code> lists no dependencies, so installing it adds one package.</p>
       </div>
-      <Footprint detailed />
       {npm.provenance && <p class="note">Semola {npm.version} on npm carries <a href="https://docs.npmjs.com/generating-provenance-statements">provenance</a> from the repository's publish workflow. <code>npm audit signatures</code> verifies it.</p>}
     </section>
 
@@ -87,26 +78,8 @@ const { assembled, lean } = STACKS;
       <div class="head section-head">
         <span class="eyebrow"><span class="idx">03</span>Imports</span>
         <h2 class="h-section" id="bundles-title">One import path per module.</h2>
-        <p class="lead">Each module is its own entry point. Import only <code>semola/queue</code> and your bundle carries {kb(queueSize)} of Semola, gzipped. None of the ORM, none of the router.</p>
+        <p class="lead">Each module is its own entry point. Import only <code>semola/queue</code> and your bundle carries the queue: none of the ORM, none of the router.</p>
       </div>
-      <div class="table-wrap">
-        <table class="sizes">
-          <caption class="sr-only">Minified and gzipped size of each module bundled alone</caption>
-          <thead>
-            <tr><th scope="col">Module</th><th scope="col" class="min right">Minified</th><th scope="col" class="right">Gzipped</th></tr>
-          </thead>
-          <tbody>
-            {sizes.map((module) => (
-              <tr>
-                <th scope="row"><a class="mono" href={module.name.replace("semola/", "/modules/")}>{module.name}</a></th>
-                <td class="tnum mono num min right">{kb(module.bytes)}</td>
-                <td class="gz"><div class="size-cell"><span class="bar" style={`--w: ${Math.max(1.5, (module.gzipBytes / largest) * 100)}%`} /><span class="tnum mono num">{kb(module.gzipBytes)}</span></div></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p class="note">Each module bundled alone with every export imported, then minified and gzipped. Named imports tree-shake further.</p>
     </section>
 
     <section class="section defer short" id="adopt" aria-labelledby="adopt-title">
@@ -221,26 +194,6 @@ const { assembled, lean } = STACKS;
     font-weight: 500;
   }
 
-  .num {
-    white-space: nowrap;
-  }
-
-  .right {
-    text-align: right;
-  }
-
-
-  .sizes .gz {
-    width: 55%;
-  }
-
-  .sizes a:hover {
-    text-decoration: underline;
-    text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
-    text-underline-offset: 0.22em;
-  }
-
-
   .adopt {
     list-style: none;
     padding: 0;
@@ -307,10 +260,6 @@ const { assembled, lean } = STACKS;
   }
 
   @media (max-width: 640px) {
-    .sizes .min {
-      display: none;
-    }
-
     th,
     td {
       padding-inline: var(--space-4);

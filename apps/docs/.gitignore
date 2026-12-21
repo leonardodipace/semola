@@ -1,8 +1,4 @@
 .astro
 .wrangler
-# Local Worker secrets from wrangler dev.
 .dev.vars*
-# Screenshots.
 qa/
-# Temporary bundles from scripts/measure-bundles.ts.
-.bundles-*

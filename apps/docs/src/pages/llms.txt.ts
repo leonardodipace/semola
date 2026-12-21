@@ -52,7 +52,7 @@ ${reference}
 
 ## Optional
 
-- [Why Semola](${SITE.url}/why): install footprint, where each type comes from and bundle size per module.
+- [Why Semola](${SITE.url}/why): one package instead of a dependency tree, where each type comes from and one import path per module.
 - [Releases](${SITE.releases}): new features, improvements and fixes in each release.
 - [Source](${SITE.repo}): the repository on GitHub.
 `;

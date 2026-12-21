@@ -1,12 +1,7 @@
 ---
 import Icon from "../components/Icon.astro";
-import source from "../data/source.json";
 import Base from "../layouts/Base.astro";
-import { mb, SITE, STACKS } from "../lib/site";
-
-const { assembled, lean, semolaNode: nodeStack } = STACKS;
-const lines = (name: string) => source.modules.find((module) => module.name === name)!.code.toLocaleString("en-US");
-const total = (Math.round(source.total / 1000) * 1000).toLocaleString("en-US");
+import { SITE } from "../lib/site";
 ---
 <Base
   title="Manifesto"
@@ -23,8 +18,7 @@ const total = (Math.round(source.total / 1000) * 1000).toLocaleString("en-US");
     <section aria-labelledby="m1">
       <h2 id="m1"><span class="n" aria-hidden="true">01</span>A dependency is a standing decision.</h2>
       <p>A package keeps changing after you install it: new releases, new maintainers, new dependencies. Installing it means accepting all of that in advance.</p>
-      <p>The <a href="/why#footprint">assembled stack</a> installs {assembled.packageCount} packages, or {lean.packageCount} without the workflow engine. Each one is a review on every update.</p>
-      <p>On Node, Semola with ioredis and pg is {nodeStack.packageCount} packages and {mb(nodeStack.bytes)}, against {lean.packageCount} and {mb(lean.bytes)}. Every other package comes with a database client you chose.</p>
+      <p>An <a href="/why">assembled stack</a> installs a router, a validator, a queue, an ORM and a workflow engine, each with dependencies of its own. Every one of them is a review on every update.</p>
       <p>Semola has no runtime dependencies. Updating it is one package, one changelog and one review.</p>
     </section>
 
@@ -38,19 +32,18 @@ const total = (Math.round(source.total / 1000) * 1000).toLocaleString("en-US");
 
     <section aria-labelledby="m3">
       <h2 id="m3"><span class="n" aria-hidden="true">03</span>Small enough to read.</h2>
-      <p>Semola is about {total} lines of TypeScript, not counting tests. The queue is {lines("queue")} lines and the cache is {lines("cache")}. The largest module, the ORM, is {lines("orm")}.</p>
       <p>When something surprises you, the answer is in <a href={SITE.repo}>one repository</a>, written in one style, with one set of conventions for errors, options and types.</p>
     </section>
 
     <section aria-labelledby="m4">
       <h2 id="m4"><span class="n" aria-hidden="true">04</span>Take as much as you need.</h2>
       <p>One package does not mean all or nothing. Start with the queue next to the ORM you already have, and adopt the rest when it fits.</p>
-      <p>Your bundle contains only the modules you import. The <a href="/why#bundles">size of each one</a> is listed next to the others.</p>
+      <p>Your bundle contains <a href="/why#bundles">only the modules you import</a>.</p>
     </section>
 
     <footer class="next">
       <a class="btn btn-primary" href="/docs/getting-started">Get started <Icon name="arrow" size={14} /></a>
-      <a class="btn btn-secondary" href="/why">See the numbers</a>
+      <a class="btn btn-secondary" href="/why">Compare the stacks</a>
     </footer>
   </article>
 </Base>

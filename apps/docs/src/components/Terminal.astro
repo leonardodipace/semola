@@ -1,29 +1,31 @@
 ---
-type Line = { prompt?: string; text: string };
 type Props = {
-  lines: Line[];
+  /** Lines starting with "$ " are commands. */
+  output: string;
   title?: string;
-  /** What the output is, for screen readers. */
   label: string;
   class?: string;
 };
 
-const { lines, title, class: className, label } = Astro.props;
+const { output, title, class: className, label } = Astro.props;
 
-const classify = (text: string) => {
+const toneOf = (text: string) => {
   if (/^\(pass\)|^ \d+ pass|completed$|^Listening/.test(text)) return "pass";
   if (/^\(fail\)|exit code [1-9]|^ [1-9]\d* fail/.test(text)) return "fail";
   if (/^ 0 fail|expect\(\) calls|^Ran \d+ tests|\.test\.ts:$/.test(text)) return "dim";
   return "";
 };
+
+const lines = output.split("\n");
 ---
 <figure class:list={["terminal", className]} aria-label={label}>
   {title && <figcaption class="terminal-head">{title}</figcaption>}
-  <pre tabindex="0"><code>{lines.map((line) => (
-    line.prompt
-      ? <span class="row"><span class="prompt" aria-hidden="true">{line.prompt} </span><span class="cmd">{line.text}</span>{"\n"}</span>
-      : <span class:list={["row", classify(line.text)]}>{line.text}{"\n"}</span>
-  ))}</code></pre>
+  <pre tabindex="0"><code>{lines.map((line) => {
+    if (line.startsWith("$ ")) {
+      return <span class="row"><span class="prompt" aria-hidden="true">$ </span><span class="cmd">{line.slice(2)}</span>{"\n"}</span>;
+    }
+    return <span class:list={["row", toneOf(line)]}>{line}{"\n"}</span>;
+  })}</code></pre>
 </figure>
 
 <style>

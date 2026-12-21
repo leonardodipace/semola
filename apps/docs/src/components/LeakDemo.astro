@@ -1,5 +1,4 @@
 ---
-import artifacts from "../data/artifacts.json";
 import { highlight } from "../lib/highlight";
 import { sample } from "../lib/samples";
 import Icon from "./Icon.astro";
@@ -7,19 +6,22 @@ import Icon from "./Icon.astro";
 const code = sample("hero/leak.ts", "leak", { stripExpectError: true });
 const lines = code.split("\n");
 const line = lines.findIndex((text) => text.includes("return c.json(200, row)"));
-const character = lines[line]!.lastIndexOf(artifacts.leak.token);
-// The error token works like every other type hover: src/scripts/twoslash.ts
-// shows the <template> it names on hover, focus or tap.
+const character = lines[line]!.lastIndexOf("row");
 const html = await highlight(code, "ts", {
   decorations: [
     {
       start: { line, character },
-      end: { line, character: character + artifacts.leak.length },
+      end: { line, character: character + "row".length },
       properties: { class: "squiggle ts-hover", tabindex: "0", "data-type": "leak-error" },
     },
   ],
 });
-const [, ...why] = artifacts.leak.message;
+const message =
+  "Argument of type '{ readonly id: string; readonly email: string; readonly passwordHash: string; readonly createdAt: Date; }' is not assignable to parameter of type '{ readonly id: string; readonly email: string; readonly passwordHash: never; readonly createdAt: never; }'.";
+const reasons = [
+  { depth: 1, text: "Types of property 'passwordHash' are incompatible." },
+  { depth: 2, text: "Type 'string' is not assignable to type 'never'." },
+];
 ---
 <div class="code">
   <div class="code-head">
@@ -30,11 +32,10 @@ const [, ...why] = artifacts.leak.message;
     <div class="ts-error">
       <div class="ts-error-head">
         <span class="ts-error-dot" aria-hidden="true"></span>
-        <span>ts({artifacts.leak.code})</span>
-        <span class="ts-error-version">tsc {artifacts.typescript}</span>
+        <span>ts(2345)</span>
       </div>
-      <p class="ts-error-main">{artifacts.leak.message[0]}</p>
-      {why.map((text) => <p class="ts-error-why" style={`--depth: ${text.match(/^ */)![0].length / 2}`}>{text.trim()}</p>)}
+      <p class="ts-error-main">{message}</p>
+      {reasons.map((reason) => <p class="ts-error-why" style={`--depth: ${reason.depth}`}>{reason.text}</p>)}
     </div>
   </template>
 </div>

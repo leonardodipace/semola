@@ -3,29 +3,16 @@ import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
 import LeakDemo from "../../components/LeakDemo.astro";
 import Terminal from "../../components/Terminal.astro";
-import artifacts from "../../data/artifacts.json";
-import transcripts from "../../data/transcripts.json";
 import Module from "../../layouts/Module.astro";
-import { sample } from "../../lib/samples";
+import { HERO_TEST_OUTPUT } from "../../lib/output";
+import { raw, sample } from "../../lib/samples";
 
 const route = sample("hero/api.ts", "route");
 const client = sample("hero/client.ts", "client");
 const test = sample("hero/api.test.ts", "test");
 const middleware = sample("modules/api-middleware.ts", "middleware");
 const runtime = sample("modules/api-runtime.ts", "runtime");
-const openapi = JSON.stringify(
-  {
-    openapi: artifacts.openapi.openapi,
-    info: artifacts.openapi.info,
-    paths: {
-      [artifacts.openapi.path]: {
-        get: { ...artifacts.openapi.operation, responses: { 200: (artifacts.openapi.operation.responses as Record<string, unknown>)["200"] } },
-      },
-    },
-  },
-  null,
-  2,
-);
+const openapi = raw("examples/hero/openapi.json");
 ---
 <Module module="api">
   <Feature title="The route's schemas type the handler." id="route">
@@ -41,13 +28,13 @@ const openapi = JSON.stringify(
 
   <Feature title="A client without a code generator." id="client">
     <p><code>ApiClient</code> takes the route objects themselves. Its methods, inputs and return types come from the same schemas the server validates against.</p>
-    <p>Rename a field on the server and every caller that reads it fails to compile. Type <code>client.users.</code> and the editor offers <code>{artifacts.completions.join(", ")}</code>.</p>
+    <p>Rename a field on the server and every caller that reads it fails to compile. Type <code>client.users.</code> and the editor offers <code>create, get</code>.</p>
     <CodeBlock slot="demo" code={client} file="client.ts" />
   </Feature>
 
   <Feature title="OpenAPI from the same schemas." id="openapi">
-    <p><code>api.getOpenApiSpec()</code> returns an OpenAPI {artifacts.openapi.openapi} document. Point Swagger UI, Scalar or a client generator at it, including one for a browser.</p>
-    <p>It works with Zod 4, ArkType and the built-in schema. This is the document for the <code>GET /users/:id</code> route above, trimmed to its 200 response.</p>
+    <p><code>api.getOpenApiSpec()</code> returns an OpenAPI 3.1 document. Point Swagger UI, Scalar or a client generator at it, including one for a browser.</p>
+    <p>It works with Zod 4, ArkType and the built-in schema. This is the document for the <code>GET /users/:id</code> route above.</p>
     <CodeBlock slot="demo" code={openapi} lang="json" file="openapi.json" capped />
   </Feature>
 
@@ -60,7 +47,7 @@ const openapi = JSON.stringify(
     <p><code>api.fetch</code> takes a <code>Request</code> and returns a <code>Response</code>, so tests call it directly and nothing listens on a socket.</p>
     <div slot="demo" class="stack">
       <CodeBlock code={test} file="api.test.ts" />
-      <Terminal lines={transcripts.heroTest} title="bun test" label="Output of bun test for the example" />
+      <Terminal output={HERO_TEST_OUTPUT} title="bun test" label="Output of bun test for the example" />
     </div>
   </Feature>
 

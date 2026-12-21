@@ -518,13 +518,6 @@
   color: var(--danger);
 }
 
-.ts-error-version {
-  margin-left: auto;
-  padding-left: var(--space-4);
-  font-size: var(--text-2xs);
-  color: var(--text-3);
-}
-
 .ts-error-dot {
   width: 6px;
   height: 6px;

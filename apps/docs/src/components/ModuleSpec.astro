@@ -1,6 +1,6 @@
 ---
 import { importLine, pageOf } from "../lib/modules";
-import { bundleOf, kb, MODULES } from "../lib/site";
+import { MODULES } from "../lib/site";
 import Icon from "./Icon.astro";
 import ModuleGlyph from "./ModuleGlyph.astro";
 
@@ -9,7 +9,6 @@ type Props = { module: string };
 const { module } = Astro.props;
 const page = pageOf(module);
 const info = MODULES.find((item) => item.name === module)!;
-const size = kb(bundleOf(module).gzipBytes);
 const line = importLine(module);
 
 const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
@@ -41,10 +40,6 @@ const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.
     <div class="chip">
       <dt>Needs</dt>
       <dd>{page.requires ?? "No services"}</dd>
-    </div>
-    <div class="chip quiet">
-      <dt>Size</dt>
-      <dd class="mono tnum">{size}<span class="unit"> gzip</span></dd>
     </div>
   </dl>
 </aside>
@@ -163,19 +158,6 @@ const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.
   .chip dd {
     color: var(--text);
     font-weight: 500;
-  }
-
-  .chip.quiet {
-    background: none;
-  }
-
-  .chip.quiet dd {
-    color: var(--text-2);
-    font-weight: 400;
-  }
-
-  .unit {
-    color: var(--text-3);
   }
 
   /* Phones: keep the whole import line in view. */

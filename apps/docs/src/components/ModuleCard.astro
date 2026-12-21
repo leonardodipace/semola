@@ -5,7 +5,7 @@
   glyph lights up with the card on hover and focus.
 */
 import { pageOf } from "../lib/modules";
-import { bundleOf, kb, MODULES } from "../lib/site";
+import { MODULES } from "../lib/site";
 import Icon from "./Icon.astro";
 import ModuleGlyph from "./ModuleGlyph.astro";
 
@@ -14,13 +14,11 @@ type Props = { name: string; variant?: "card" | "row" };
 const { name, variant = "card" } = Astro.props;
 const info = MODULES.find((module) => module.name === name)!;
 const requires = pageOf(name).requires ?? "No services";
-const size = kb(bundleOf(name).gzipBytes);
 ---
 {variant === "card" ? (
   <a class="mcard glyph-host" href={info.page}>
     <span class="top">
       <ModuleGlyph name={name} />
-      <span class="size mono tnum"><span class="sr-only">Size, minified and gzipped: </span>{size}</span>
     </span>
     <h3 class="name mono">semola/{name}</h3>
     <span class="summary">{info.summary}</span>
@@ -36,7 +34,6 @@ const size = kb(bundleOf(name).gzipBytes);
       <span class="line">
         <span class="name mono">semola/{name}</span>
         <Icon name="arrow" size={12} class="go" />
-        <span class="size mono tnum"><span class="sr-only">Size, minified and gzipped: </span>{size}</span>
       </span>
       <span class="summary">{info.summary}</span>
     </span>
@@ -91,11 +88,6 @@ const size = kb(bundleOf(name).gzipBytes);
     align-items: flex-start;
     justify-content: space-between;
     margin-bottom: var(--space-3);
-  }
-
-  .mcard .size {
-    font-size: var(--text-2xs);
-    color: var(--text-3);
   }
 
   .mcard .name {
@@ -182,12 +174,6 @@ const size = kb(bundleOf(name).gzipBytes);
   .mrow:hover :global(.go),
   .mrow:focus-visible :global(.go) {
     opacity: 1;
-  }
-
-  .mrow .size {
-    margin-left: auto;
-    font-size: var(--text-2xs);
-    color: var(--text-3);
   }
 
   .mrow .summary {

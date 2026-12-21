@@ -1,7 +1,3 @@
-import artifacts from "../data/artifacts.json";
-import bundles from "../data/bundles.json";
-import footprint from "../data/footprint.json";
-import transcripts from "../data/transcripts.json";
 import { npm } from "./npm";
 
 const REPO = "https://github.com/leonardodipace/semola";
@@ -69,22 +65,8 @@ export const MODULES: ModuleInfo[] = MODULE_LIST.map((module) => ({ ...module, p
 
 export const GROUPS = ["HTTP and jobs", "Data and auth", "Utilities"] as const;
 
-export const bundleOf = (name: string) => {
-  const entry = bundles.modules.find((module) => module.name === `semola/${name}`);
-  if (!entry) throw new Error(`No bundle size for semola/${name}`);
-  return entry;
-};
-
-export const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
-export const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 2 : 0)} MB`;
-
 export const formatDate = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-
-// Numbers recorded against another release fail the build: bump the pin, then run `bun run record`.
-for (const [file, data] of Object.entries({ artifacts, bundles, footprint, transcripts })) {
-  if (data.semola !== npm.version) throw new Error(`src/data/${file}.json was recorded with semola ${data.semola}, the site pins ${npm.version}`);
-}
 
 // The module list is written by hand for its copy, so check it against the
 // published package: a new or removed subpath export fails the build.
@@ -140,16 +122,3 @@ export const countWord = (count: number, capital = false) => {
 };
 export const MODULE_COUNT_WORD = countWord(MODULES.length);
 export const MODULE_COUNT_TITLE = countWord(MODULES.length, true);
-
-const stack = (id: string) => {
-  const found = footprint.stacks.find((item) => item.id === id);
-  if (!found) throw new Error(`No footprint stack ${id}`);
-  return found;
-};
-/** The install footprints compared on the site, from src/data/footprint.json. */
-export const STACKS = {
-  semola: stack("semola"),
-  semolaNode: stack("semola-node"),
-  assembled: stack("assembled"),
-  lean: stack("assembled-no-workflow"),
-};

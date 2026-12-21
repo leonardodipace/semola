@@ -1,6 +1,5 @@
 ---
 import CrashDemo from "../components/CrashDemo.astro";
-import Footprint from "../components/Footprint.astro";
 import HeroShowcase from "../components/HeroShowcase.astro";
 import Icon from "../components/Icon.astro";
 import InstallCommand from "../components/InstallCommand.astro";
@@ -9,10 +8,9 @@ import RuntimeMatrix from "../components/RuntimeMatrix.astro";
 import Toolkit from "../components/Toolkit.astro";
 import Base from "../layouts/Base.astro";
 import { npm } from "../lib/npm";
-import { formatDate, MODULE_COUNT_TITLE, SITE, STACKS } from "../lib/site";
+import { formatDate, MODULE_COUNT_TITLE, SITE } from "../lib/site";
 
 const releasedOn = formatDate(npm.publishedAt);
-const { assembled, lean } = STACKS;
 
 const jsonLd = [
   {
@@ -73,24 +71,10 @@ const jsonLd = [
     </div>
   </section>
 
-  <section class="section major defer" id="footprint" aria-labelledby="footprint-title">
-    <div class="container">
-      <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/why#footprint"><span class="idx">02</span>Footprint<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="footprint-title">Nothing underneath it you didn't choose.</h2>
-        <p class="lead">
-          Semola installs as one package. Doing the same jobs with single-purpose libraries installs {lean.packageCount} to
-          {assembled.packageCount} packages.
-        </p>
-      </div>
-      <div data-reveal><Footprint /></div>
-    </div>
-  </section>
-
   <section class="section band major defer" id="durability" aria-labelledby="durability-title">
     <div class="container">
       <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/modules/workflow#recovery"><span class="idx">03</span>Durability<Icon name="arrow" size={12} class="go" /></a>
+        <a class="eyebrow" href="/modules/workflow#recovery"><span class="idx">02</span>Durability<Icon name="arrow" size={12} class="go" /></a>
         <h2 class="h-section" id="durability-title">Kill the process. The workflow picks up where it died.</h2>
         <p class="lead">
           Each step's result is saved to Redis before the next one starts. If the process dies, another one
@@ -104,7 +88,7 @@ const jsonLd = [
   <section class="section defer" id="modules" aria-labelledby="modules-title">
     <div class="container">
       <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/modules"><span class="idx">04</span>Modules<Icon name="arrow" size={12} class="go" /></a>
+        <a class="eyebrow" href="/modules"><span class="idx">03</span>Modules<Icon name="arrow" size={12} class="go" /></a>
         <h2 class="h-section" id="modules-title">{MODULE_COUNT_TITLE} modules, loaded only when imported.</h2>
         <p class="lead">
           Each module is its own subpath, from <code>semola/api</code> to <code>semola/prompts</code>. Start with one and
@@ -118,7 +102,7 @@ const jsonLd = [
   <section class="section quiet defer" id="runtimes" aria-labelledby="runtimes-title">
     <div class="container">
       <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/docs/getting-started#on-node"><span class="idx">05</span>Runtimes<Icon name="arrow" size={12} class="go" /></a>
+        <a class="eyebrow" href="/docs/getting-started#on-node"><span class="idx">04</span>Runtimes<Icon name="arrow" size={12} class="go" /></a>
         <h2 class="h-section" id="runtimes-title">Optimized for Bun. Not tied to it.</h2>
         <p class="lead">
           On Bun, Semola uses the built-in server, SQL and Redis clients, so there is no driver to install.
