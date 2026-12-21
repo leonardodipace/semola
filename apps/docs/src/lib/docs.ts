@@ -6,7 +6,7 @@ type DocLink = { slug: string; href: string; title: string };
 type DocGroup = { title: string; links: DocLink[] };
 
 const GROUP_SEPARATOR = /^---(?<title>.+)---$/;
-const DOC_LINK = /\]\(\/docs\/([a-z0-9-]+)(#[^)]*)?\)/g;
+const DOC_LINK = /\]\(\/docs(?:\/([a-z0-9-]+))?(#[^)]*)?\)/g;
 const ROOT_LINK = /\]\((\/[^/)][^)]*)\)/g;
 // Indented (inside a list item), ``` or ~~~, closed by the same marker.
 const CODE_FENCE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1/gm;
@@ -58,7 +58,7 @@ export const docOrder = async () => (await docGroups()).flatMap((group) => group
 
 // A reader of a .md file or llms-full.txt can only follow absolute links, and reference pages link to their Markdown twins.
 const absoluteLinks = (prose: string) => {
-  const withTwins = prose.replace(DOC_LINK, (_, slug: string, hash = "") => `](${twinUrlOf(slug)}${hash})`);
+  const withTwins = prose.replace(DOC_LINK, (_, slug = "index", hash = "") => `](${twinUrlOf(slug)}${hash})`);
 
   return withTwins.replace(ROOT_LINK, (_, path: string) => `](${SITE.url}${path})`);
 };
