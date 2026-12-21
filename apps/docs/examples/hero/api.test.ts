@@ -1,9 +1,9 @@
 import { beforeAll, expect, test } from "bun:test";
-import { applyMigrations } from "semola/orm";
 import { db } from "./db.js";
 
 beforeAll(async () => {
-  await applyMigrations({ migrationsDir: `${import.meta.dir}/migrations`, db });
+  // A project creates tables with generated migrations (see /modules/orm). One statement does it here.
+  await db.$raw.unsafe("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT NOT NULL)");
 });
 
 // #region test
