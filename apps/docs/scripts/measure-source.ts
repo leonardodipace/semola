@@ -41,6 +41,8 @@ if (modules.length < 10) throw new Error(`measure-source: expected the semola mo
 const total = modules.reduce((sum, module) => sum + module.code, 0);
 const data = {
   ...recorded(),
+  // The counts come from this checkout, so they carry its version, not the pinned release's.
+  semola: JSON.parse(readFileSync(join(root, "..", "..", "package.json"), "utf8")).version as string,
   method: "Non-blank, non-comment lines in src/lib/<module> for each module the package exports, excluding tests and fixtures.",
   total,
   modules,

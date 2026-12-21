@@ -137,5 +137,3 @@ document.addEventListener("keydown", (event) => {
   next.focus();
   next.scrollIntoView({ block: "nearest", inline: "nearest" });
 });
-
-export {};

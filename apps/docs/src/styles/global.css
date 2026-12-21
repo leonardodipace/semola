@@ -203,7 +203,9 @@ a.eyebrow:hover {
 
 a.eyebrow .go {
   color: var(--text-4);
-  transition: transform var(--duration-2) var(--ease-out), color var(--duration-1) var(--ease-out);
+  transition:
+    transform var(--duration-2) var(--ease-out),
+    color var(--duration-1) var(--ease-out);
 }
 
 a.eyebrow:hover .go,
@@ -259,7 +261,9 @@ a.eyebrow:focus-visible .go {
 
 .mono {
   font-family: var(--font-mono);
-  font-feature-settings: "calt" 0, "liga" 0;
+  font-feature-settings:
+    "calt" 0,
+    "liga" 0;
 }
 
 .tnum {
@@ -318,7 +322,9 @@ a.eyebrow:focus-visible .go {
   text-decoration-color: color-mix(in oklch, var(--text) 35%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.22em;
-  transition: text-decoration-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+  transition:
+    text-decoration-color var(--duration-1) var(--ease-out),
+    color var(--duration-1) var(--ease-out);
 }
 
 :where(p, dd, figcaption, td) a:not([class]):hover,
@@ -386,7 +392,9 @@ a.eyebrow:focus-visible .go {
   height: 2rem;
   border-radius: var(--radius-full);
   color: var(--text-3);
-  transition: background-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+  transition:
+    background-color var(--duration-1) var(--ease-out),
+    color var(--duration-1) var(--ease-out);
 }
 
 .icon-btn:hover {
@@ -499,7 +507,9 @@ pagefind-modal {
   transform: translate(-50%, 8px);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
 }
 
 .toast.is-shown {
@@ -589,9 +599,21 @@ pagefind-modal {
   }
 }
 
-.section.defer { --ci-l: 750px; --ci-m: 1200px; --ci-s: 1520px; }
-.section.defer.short { --ci-l: 600px; --ci-m: 740px; --ci-s: 1050px; }
-.feature.defer { --ci-l: 640px; --ci-m: 860px; --ci-s: 1050px; }
+.section.defer {
+  --ci-l: 750px;
+  --ci-m: 1200px;
+  --ci-s: 1520px;
+}
+.section.defer.short {
+  --ci-l: 600px;
+  --ci-m: 740px;
+  --ci-s: 1050px;
+}
+.feature.defer {
+  --ci-l: 640px;
+  --ci-m: 860px;
+  --ci-s: 1050px;
+}
 
 /* Wide screens: heading on the left, lead on the right, bottoms aligned. */
 @media (min-width: 1024px) {
@@ -639,9 +661,7 @@ pagefind-modal {
 
 /* In dark, a sunken band barely differs from the page: raise it and light its top. */
 :root:not([data-theme="light"]) .section.band {
-  background:
-    radial-gradient(60% 160px at 50% 0, color-mix(in oklch, var(--text) 5%, transparent), transparent),
-    oklch(0.17 0.004 265);
+  background: radial-gradient(60% 160px at 50% 0, color-mix(in oklch, var(--text) 5%, transparent), transparent), oklch(0.17 0.004 265);
 }
 
 .section.band + .section {

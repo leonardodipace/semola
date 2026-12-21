@@ -9,17 +9,17 @@
   /* Type. --font-sans and --font-mono come from the fonts in astro.config.mjs. */
 
   /* Modular scale, ratio 1.25 from 16px. Display sizes are fluid. */
-  --text-2xs: 0.6875rem;  /* 11 */
-  --text-xs: 0.75rem;     /* 12 */
-  --text-sm: 0.8125rem;   /* 13 */
+  --text-2xs: 0.6875rem; /* 11 */
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
   --text-base: 0.9375rem; /* 15 UI */
   --text-card-title: 0.875rem; /* 14, mono module names on every card */
-  --text-md: 1rem;        /* 16 body */
-  --text-lg: 1.125rem;    /* 18 lead */
-  --text-xl: 1.25rem;     /* 20 */
-  --text-2xl: 1.5625rem;  /* 25 */
-  --text-4xl: clamp(2rem, 1.45rem + 2.2vw, 3rem);       /* 32 → 48 */
-  --text-5xl: clamp(2.5rem, 1.6rem + 3.6vw, 4rem);       /* 40 → 64 */
+  --text-md: 1rem; /* 16 body */
+  --text-lg: 1.125rem; /* 18 lead */
+  --text-xl: 1.25rem; /* 20 */
+  --text-2xl: 1.5625rem; /* 25 */
+  --text-4xl: clamp(2rem, 1.45rem + 2.2vw, 3rem); /* 32 → 48 */
+  --text-5xl: clamp(2.5rem, 1.6rem + 3.6vw, 4rem); /* 40 → 64 */
 
   --leading-snug: 1.2;
   --leading-normal: 1.55;
@@ -45,7 +45,7 @@
   --space-24: 6rem;
 
   /* Layout */
-  --container: 76rem;        /* 1216 */
+  --container: 76rem; /* 1216 */
   --gutter: clamp(1.25rem, 0.6rem + 2.6vw, 2rem);
   --nav-height: 4rem;
 

@@ -7,5 +7,5 @@
     "moduleResolution": "Bundler",
     "resolveJsonModule": true
   },
-  "include": ["src/**/*.ts", ".astro/types.d.ts"]
+  "include": ["src/**/*.ts", "src/**/*.astro", ".astro/types.d.ts"]
 }

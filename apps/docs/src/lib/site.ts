@@ -36,8 +36,18 @@ const MODULE_LIST: Omit<ModuleInfo, "page">[] = [
   { name: "api", group: "HTTP and jobs", summary: "Typed routes, validation, OpenAPI 3.1 and a client inferred from the routes themselves." },
   { name: "queue", group: "HTTP and jobs", needs: "Redis", summary: "Background jobs with retries, backoff, timeouts and reclaim from dead workers." },
   { name: "workflow", group: "HTTP and jobs", needs: "Redis", summary: "Multi-step work with durable steps, sleeps and compensation when it fails." },
-  { name: "pubsub", group: "HTTP and jobs", needs: "Redis, or nothing in memory mode", summary: "Typed messages on a channel, over Redis or in memory for one process and tests." },
-  { name: "cron", group: "HTTP and jobs", needs: "Redis for CronDistributed, or nothing", summary: "Cron schedules in your process, through the OS scheduler on Bun, or once per tick across replicas." },
+  {
+    name: "pubsub",
+    group: "HTTP and jobs",
+    needs: "Redis, or nothing in memory mode",
+    summary: "Typed messages on a channel, over Redis or in memory for one process and tests.",
+  },
+  {
+    name: "cron",
+    group: "HTTP and jobs",
+    needs: "Redis for CronDistributed, or nothing",
+    summary: "Cron schedules in your process, through the OS scheduler on Bun, or once per tick across replicas.",
+  },
   { name: "redis", group: "HTTP and jobs", summary: "Adapters that let ioredis, node-redis and standalone Valkey GLIDE drive every Redis module." },
   { name: "orm", group: "Data and auth", needs: "SQLite or Postgres", summary: "Tables in TypeScript, typed queries and generated SQL migrations." },
   { name: "cache", group: "Data and auth", needs: "Redis", summary: "Typed values in Redis with a TTL and a key prefix." },
@@ -93,7 +103,29 @@ export const formatDate = (iso: string) =>
   }
 }
 
-const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+const NUMBER_WORDS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty",
+];
 /** A count as a word, capitalized for the start of a sentence or a title. */
 export const countWord = (count: number, capital = false) => {
   const word = NUMBER_WORDS[count] ?? String(count);

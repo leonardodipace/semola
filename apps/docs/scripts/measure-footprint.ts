@@ -40,19 +40,27 @@ const install = async (packages: string[]) => {
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   const run = Bun.spawnSync(
     // semola is installed at the version the site pins, the one the rest of the site describes.
-    [npm, "install", "--omit=dev", "--no-audit", "--no-fund", "--ignore-scripts", ...packages.map((name) => (name === "semola" ? `semola@${recorded().semola}` : name))],
+    [
+      npm,
+      "install",
+      "--omit=dev",
+      "--no-audit",
+      "--no-fund",
+      "--ignore-scripts",
+      ...packages.map((name) => (name === "semola" ? `semola@${recorded().semola}` : name)),
+    ],
     { cwd: dir, stdout: "ignore", stderr: "pipe" },
   );
-  if (run.exitCode !== 0) throw new Error(`npm install failed: ${run.stderr.toString()}`);
-
-  const lock = await Bun.file(join(dir, "package-lock.json")).json();
-  const installed = Object.keys(lock.packages).filter((key: string) => key.startsWith("node_modules/"));
-  const versions: Record<string, string> = {};
-  for (const name of packages) versions[name] = lock.packages[`node_modules/${name}`].version;
-  const bytes = dirSize(join(dir, "node_modules"));
-  rmSync(dir, { recursive: true, force: true });
-
-  return { packageCount: installed.length, bytes, versions };
+  try {
+    if (run.exitCode !== 0) throw new Error(`npm install failed: ${run.stderr.toString()}`);
+    const lock = await Bun.file(join(dir, "package-lock.json")).json();
+    const installed = Object.keys(lock.packages).filter((key: string) => key.startsWith("node_modules/"));
+    const versions: Record<string, string> = {};
+    for (const name of packages) versions[name] = lock.packages[`node_modules/${name}`].version;
+    return { packageCount: installed.length, bytes: dirSize(join(dir, "node_modules")), versions };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 const results = [];
@@ -71,7 +79,9 @@ const out = {
   ...recorded(),
   method:
     "npm install --omit=dev --ignore-scripts into an empty folder, then count every entry under node_modules in package-lock.json and sum file sizes on disk. Each package is also installed alone for the breakdown.",
-  npm: Bun.spawnSync([process.platform === "win32" ? "npm.cmd" : "npm", "--version"]).stdout.toString().trim(),
+  npm: Bun.spawnSync([process.platform === "win32" ? "npm.cmd" : "npm", "--version"])
+    .stdout.toString()
+    .trim(),
   stacks: results,
 };
 

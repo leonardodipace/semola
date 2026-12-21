@@ -2,8 +2,8 @@
 // target) and records raw and gzip bytes. Output: src/data/bundles.json
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { recorded } from "./lib/recorded.ts";
 import { gzipSync } from "node:zlib";
+import { recorded } from "./lib/recorded.ts";
 
 const pkg = await Bun.file(new URL("../node_modules/semola/package.json", import.meta.url)).json();
 // The module subpaths, the same list src/lib/site.ts checks: not "." or "./package.json".

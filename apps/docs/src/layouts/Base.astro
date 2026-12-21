@@ -20,7 +20,11 @@ type Props = {
 
 const { title, description, ogTitle, breadcrumbs = [], noindex = false, jsonLd = [] } = Astro.props;
 
-const path = Astro.url.pathname.replace(/\.html$/, "").replace(/\/index$/, "").replace(/\/$/, "") || "/";
+const path =
+  Astro.url.pathname
+    .replace(/\.html$/, "")
+    .replace(/\/index$/, "")
+    .replace(/\/$/, "") || "/";
 const canonical = new URL(path, SITE.url).href.replace(/\/$/, path === "/" ? "/" : "");
 const ogImage = new URL("/og.png", SITE.url).href;
 const fullTitle = path === "/" ? title : `${title} · Semola`;

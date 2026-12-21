@@ -5,8 +5,7 @@ import { MODULES } from "../../lib/site";
 
 // The pages in RICH_PAGES have their own files with extra sections.
 // Every other module renders from lib/modules.ts.
-export const getStaticPaths = () =>
-  MODULES.filter((module) => !RICH_PAGES.includes(module.name)).map((module) => ({ params: { slug: module.name } }));
+export const getStaticPaths = () => MODULES.filter((module) => !RICH_PAGES.includes(module.name)).map((module) => ({ params: { slug: module.name } }));
 
 const { slug } = Astro.params;
 ---

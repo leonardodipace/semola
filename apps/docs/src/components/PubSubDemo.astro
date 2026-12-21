@@ -62,7 +62,11 @@ const status = lines([
 ]);
 
 // The payload in the publish() call changes just before each publish.
-const sent = messages.map((message, index) => ({ ...message, from: index === 0 ? 0 : message.at - 0.4, to: messages[index + 1] && messages[index + 1]!.at - 0.4 }));
+const sent = messages.map((message, index) => ({
+  ...message,
+  from: index === 0 ? 0 : message.at - 0.4,
+  to: messages[index + 1] && messages[index + 1]!.at - 0.4,
+}));
 
 const received = messages.map((message, index) => ({ ...message, from: message.delivered, to: messages[index + 1]?.delivered }));
 

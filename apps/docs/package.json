@@ -6,7 +6,7 @@
     "dev": "astro dev",
     "build": "astro build --force && bun scripts/search-index.ts",
     "preview": "astro preview",
-    "check": "astro sync && tsc -p tsconfig.json && tsc -p tsconfig.src.json",
+    "check": "astro check --tsconfig tsconfig.src.json && tsc -p tsconfig.json",
     "test": "bun test examples",
     "record": "bun scripts/measure-source.ts && bun scripts/build-artifacts.ts && bun scripts/capture-transcripts.ts && bun scripts/measure-bundles.ts && bun scripts/measure-footprint.ts"
   },
@@ -19,6 +19,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
     "@shikijs/twoslash": "^4.6.1",
     "@types/bun": "^1.4.5",
     "ioredis": "^6.1.1",

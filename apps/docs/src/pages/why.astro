@@ -3,8 +3,8 @@ import Footprint from "../components/Footprint.astro";
 import Icon from "../components/Icon.astro";
 import InstallCommand from "../components/InstallCommand.astro";
 import bundles from "../data/bundles.json";
-import { npm } from "../lib/npm";
 import Base from "../layouts/Base.astro";
+import { npm } from "../lib/npm";
 import { bundleOf, kb, SITE, STACKS } from "../lib/site";
 
 const queueSize = bundleOf("queue").gzipBytes;

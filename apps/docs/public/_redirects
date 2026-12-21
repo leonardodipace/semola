@@ -8,3 +8,5 @@
 /llms.mdx/docs/content.md /docs.md 301
 /llms.mdx/docs/:slug /docs/:slug.md 301
 /llms.mdx/docs /docs.md 301
+# Its per-page share cards; the site has one.
+/og/* /og.png 301

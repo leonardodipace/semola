@@ -41,4 +41,3 @@ export const STARTERS = [
     docs: { href: "/docs/orm#quick-start", text: "ORM quick start" },
   },
 ];
-

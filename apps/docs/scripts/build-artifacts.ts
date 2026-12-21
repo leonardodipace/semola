@@ -4,8 +4,8 @@
 // generated from the hero route. Fails if any of them stops being true.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { recorded } from "./lib/recorded.ts";
 import ts from "typescript";
+import { recorded } from "./lib/recorded.ts";
 
 const root = join(import.meta.dir, "..");
 const hero = join(root, "examples/hero");

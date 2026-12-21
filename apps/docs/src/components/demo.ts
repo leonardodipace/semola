@@ -50,4 +50,6 @@ const follow = (wire: string, prefix: string) => {
 
 /** Style for a rider that leaves at `start` along a wire, given for the wide and the narrow layout. */
 export const ride = (start: number, wide: string, narrow: string, seconds?: number) =>
-  [`--at: ${Number(start.toFixed(3))}s`, seconds === undefined ? "" : `--d: ${seconds}s`, ...follow(wide, "w"), ...follow(narrow, "n")].filter(Boolean).join("; ");
+  [`--at: ${Number(start.toFixed(3))}s`, seconds === undefined ? "" : `--d: ${seconds}s`, ...follow(wide, "w"), ...follow(narrow, "n")]
+    .filter(Boolean)
+    .join("; ");

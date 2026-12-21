@@ -21,7 +21,6 @@ const moves = [
   { from: "retry", to: "inflight", when: "The retry is due. A worker claims it like a new job." },
   { from: "inflight", to: "jobs", when: "The deadline passed and nobody acknowledged it, because the worker died. Any worker puts it back." },
 ];
-
 ---
 <Module module="queue">
   <Feature title="A queue is one constructor." id="usage">

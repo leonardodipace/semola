@@ -9,18 +9,14 @@ import Terminal from "./Terminal.astro";
 const route = sample("hero/api.ts", "route");
 const client = sample("hero/client.ts", "client");
 const test = sample("hero/api.test.ts", "test");
-const openapi = JSON.stringify(
-  { paths: { [artifacts.openapi.path]: { get: artifacts.openapi.operation } } },
-  null,
-  2,
-);
+const openapi = JSON.stringify({ paths: { [artifacts.openapi.path]: { get: artifacts.openapi.operation } } }, null, 2);
 
 // The hero's samples always carry type hovers: a sample that stops
 // compiling fails the build instead of quietly losing them.
 const defineLine = route.split("\n").findIndex((line) => line.includes("defineRoute")) + 1;
-const routeHtml = await highlight(route, "ts", { highlightLines: [defineLine], twoslash: "strict" });
-const clientHtml = await highlight(client, "ts", { twoslash: "strict" });
-const testHtml = await highlight(test, "ts", { twoslash: "strict" });
+const routeHtml = await highlight(route, "ts", { highlightLines: [defineLine] });
+const clientHtml = await highlight(client, "ts");
+const testHtml = await highlight(test, "ts");
 const openapiHtml = await highlight(openapi, "json");
 
 const tabs = [

@@ -14,7 +14,15 @@ const test = sample("hero/api.test.ts", "test");
 const middleware = sample("modules/api-middleware.ts", "middleware");
 const runtime = sample("modules/api-runtime.ts", "runtime");
 const openapi = JSON.stringify(
-  { openapi: artifacts.openapi.openapi, info: artifacts.openapi.info, paths: { [artifacts.openapi.path]: { get: { ...artifacts.openapi.operation, responses: { 200: (artifacts.openapi.operation.responses as Record<string, unknown>)["200"] } } } } },
+  {
+    openapi: artifacts.openapi.openapi,
+    info: artifacts.openapi.info,
+    paths: {
+      [artifacts.openapi.path]: {
+        get: { ...artifacts.openapi.operation, responses: { 200: (artifacts.openapi.operation.responses as Record<string, unknown>)["200"] } },
+      },
+    },
+  },
   null,
   2,
 );

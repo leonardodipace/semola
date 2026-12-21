@@ -1,9 +1,9 @@
 ---
+import { readdirSync } from "node:fs";
 import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
 import Module from "../../layouts/Module.astro";
 import { raw, sample } from "../../lib/samples";
-import { readdirSync } from "node:fs";
 
 const tables = sample("modules/orm-queries.ts", "tables");
 const queries = sample("modules/orm-queries.ts", "queries");
@@ -23,7 +23,6 @@ const clients = [
   { client: "pg", db: "Postgres", pass: "fromPg(new pg.Pool(…))" },
   { client: "postgres.js", db: "Postgres", pass: "fromPostgresJs(postgres(url))" },
 ];
-
 ---
 <Module module="orm">
   <Feature title="Columns, keys and relations in one place." id="tables">

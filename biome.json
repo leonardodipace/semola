@@ -6,7 +6,12 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!!**/dist", "!!**/apps/docs"]
+    "includes": [
+      "**",
+      "!!**/dist",
+      "!!apps/docs/src/data",
+      "!!apps/docs/examples/**/migrations"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -53,5 +58,49 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/docs/**"],
+      "formatter": {
+        "lineWidth": 160
+      },
+      "linter": {
+        "rules": {
+          "style": {
+            "useNamingConvention": "off",
+            "useFilenamingConvention": "off",
+            "noNonNullAssertion": "off",
+            "useConsistentMemberAccessibility": "off"
+          },
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/docs/**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
+          },
+          "style": {
+            "useImportType": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/docs/examples/**"],
+      "formatter": {
+        "enabled": false
+      },
+      "assist": {
+        "enabled": false
+      }
+    }
+  ]
 }

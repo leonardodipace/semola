@@ -29,6 +29,9 @@ export const docGroups = async () => {
     if (!title) throw new Error(`docs/meta.json: "${page}" has no docs/${page}.md`);
     group.links.push({ slug: page, href: hrefOf(page), title });
   }
+  const listed = new Set(meta.pages);
+  const unlisted = [...titles.keys()].filter((slug) => !listed.has(slug));
+  if (unlisted.length) throw new Error(`docs/meta.json does not list: ${unlisted.join(", ")}`);
   return groups;
 };
 

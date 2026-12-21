@@ -13,7 +13,10 @@ type Line = { text: string };
 const { first, second } = transcripts.crash;
 const steps = ["reserve-stock", "charge-card", "print-label", "notify-customer"];
 const pidOf = (lines: Line[]) => lines.map((line) => line.text.match(/\[pid (\d+)\]/)?.[1]).find(Boolean)!;
-const crashedAt = [...first].reverse().find((line) => /\] [a-z-]+$/.test(line.text))?.text.split("] ")[1];
+const crashedAt = [...first]
+  .reverse()
+  .find((line) => /\] [a-z-]+$/.test(line.text))
+  ?.text.split("] ")[1];
 const crash = Math.max(0, steps.indexOf(crashedAt!));
 const position = (index: number) => (index + 0.5) / steps.length;
 

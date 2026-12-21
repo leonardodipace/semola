@@ -39,19 +39,21 @@ const trimBlank = (list: Line[]) => {
 
 const tests = (dir: string, label: string) => {
   const { output } = run([bun, "test", dir]);
-  return [{ prompt: "$", text: `bun test ${label}` }, ...trimBlank(lines(output.replace(/\\/g, "/").replace(/^examples\/[a-z]+\//gm, "")))];
+  return [{ prompt: "$", text: `bun test ${label}` }, ...trimBlank(lines(output.replace(/^examples[\\/][a-z]+[\\/]/gm, "")))];
 };
 
-const crash = () => {
+const crash = async () => {
   const executionId = `order-${Date.now()}`;
   const first = run([bun, "examples/crash/fulfil.ts"], { CRASH: "1", EXECUTION_ID: executionId }, true);
+  if (first.exitCode !== 1) throw new Error(`CRASH=1 run exited ${first.exitCode}, expected 1\n${first.output}`);
   const second = run([bun, "examples/crash/fulfil.ts"], { EXECUTION_ID: executionId });
+  // Remove what the sample's workflow (fulfil-order) left in Redis, from this run or any earlier one.
+  const redis = new Bun.RedisClient(process.env.REDIS_URL ?? "redis://localhost:6379");
+  const keys = await redis.send("KEYS", ["workflow:fulfil-order*"]);
+  if (Array.isArray(keys) && keys.length > 0) await redis.send("DEL", keys as string[]);
+  redis.close();
   return {
-    first: [
-      { prompt: "$", text: "CRASH=1 bun fulfil.ts" },
-      ...trimBlank(lines(first.output)),
-      { text: `exit code ${first.exitCode}` },
-    ],
+    first: [{ prompt: "$", text: "CRASH=1 bun fulfil.ts" }, ...trimBlank(lines(first.output)), { text: `exit code ${first.exitCode}` }],
     second: [{ prompt: "$", text: "bun fulfil.ts" }, ...trimBlank(lines(second.output))],
   };
 };
@@ -60,7 +62,7 @@ const transcripts = {
   ...recorded(),
   bun: Bun.version,
   heroTest: tests("examples/hero", "api.test.ts"),
-  crash: crash(),
+  crash: await crash(),
 };
 
 await Bun.write(outFile, `${JSON.stringify(transcripts, null, 2)}\n`);

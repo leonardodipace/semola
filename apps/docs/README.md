@@ -11,7 +11,7 @@ bun install
 bun run build      # read the latest version from npm, build, index the pages for search
 bun run preview    # serve dist/ on http://localhost:4321 (without the _headers rules)
 bun run dev        # Astro dev server
-bun run check      # type-check samples, scripts and pages (no network)
+bun run check      # type-check samples, scripts, pages and components (no network)
 bun run test       # run every sample's tests
 ```
 
@@ -33,7 +33,7 @@ Every sample the site authors is a region of a file under `examples/`:
 // #endregion
 ```
 
-Pages read them with `sample(file, region)` from `src/lib/samples.ts`, so a sample cannot exist without a file that `tsc` and `bun test` check. The samples run against the `semola` release pinned in `apps/docs/package.json` from npm, not the library source in this repository, so a library change reaches the site once it is released and the pin is bumped. CI type-checks them (`bun run check`); run `bun run test` before bumping the pin.
+Pages read them with `sample(file, region)` from `src/lib/samples.ts`, so a sample cannot exist without a file that `tsc` and `bun test` check. The samples run against the `semola` release pinned in `apps/docs/package.json` from npm, not the library source in this repository, so a library change reaches the site once it is released and the pin is bumped. CI type-checks and runs them against that pin (`bun run check`, `bun run test`, with Redis and Postgres); run both before bumping it.
 
 The reference pages at `/docs/<module>` render the library's own `docs/*.md` unchanged. Their code is maintained with the library, not compiled by this site.
 
@@ -75,4 +75,4 @@ Cloudflare Workers Builds deploys the `semola` Worker (semo.la) on every push to
 | Build command | `bun run build` |
 | Deploy command | `npx wrangler deploy` |
 | Preview command | `npx wrangler preview` |
-| Build variable | `BUN_VERSION=1.4.5`, matching CI |
+| Build variable | `BUN_VERSION=1.4.5`, the version the CI website job uses |

@@ -7,8 +7,8 @@ import InstallCommand from "../components/InstallCommand.astro";
 import ModuleGrid from "../components/ModuleGrid.astro";
 import RuntimeMatrix from "../components/RuntimeMatrix.astro";
 import Toolkit from "../components/Toolkit.astro";
-import { npm } from "../lib/npm";
 import Base from "../layouts/Base.astro";
+import { npm } from "../lib/npm";
 import { formatDate, MODULE_COUNT_TITLE, SITE, STACKS } from "../lib/site";
 
 const releasedOn = formatDate(npm.publishedAt);

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 // Second samples on the module pages. modules.test.ts covers the first ones.
 
@@ -15,10 +15,8 @@ test("cron distributed computes the next tick", async () => {
 });
 
 test("errors: ok and err return narrowed tuples", async () => {
-  const log = console.log;
-  console.log = () => {};
-  const { findUser } = await import("./errors-results.js");
-  console.log = log;
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  const { findUser } = await import("./errors-results.js").finally(() => log.mockRestore());
   expect(findUser("u_1")).toEqual([null, { id: "u_1", email: "ada@example.com" }]);
   const [error] = findUser("u_2");
   expect(error?.type).toBe("NotFoundError");

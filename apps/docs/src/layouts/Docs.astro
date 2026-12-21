@@ -21,7 +21,13 @@ const index = order.findIndex((link) => link.slug === slug);
 const prev = order[index - 1];
 const next = order[index + 1];
 const toc = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
-const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "Docs", path: "/docs" }, { name: title, path: `/docs/${slug}` }];
+const crumbs =
+  slug === "index"
+    ? [{ name: "Docs", path: "/docs" }]
+    : [
+        { name: "Docs", path: "/docs" },
+        { name: title, path: `/docs/${slug}` },
+      ];
 ---
 <Base title={slug === "index" ? "Docs" : title} description={description} breadcrumbs={crumbs}>
   <div class="docs container">
@@ -124,7 +130,7 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
   // the reader is in it with the keyboard.
   const toc = document.querySelector<HTMLElement>(".toc");
   const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
-  const targets = links.map((link) => document.getElementById(link.hash.slice(1)));
+  const targets = links.map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1))));
   let marked = links[0];
   marked?.setAttribute("aria-current", "true");
   const update = () => {

@@ -1,23 +1,13 @@
 // All of the site's interactivity, in one small module. No framework.
+import { mightThrow, mightThrowSync } from "semola/errors";
 
 const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector<T & Element>(selector) as T | null;
 const $$ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => [...root.querySelectorAll(selector)] as T[];
 
 // Storage access can throw (blocked storage, sandboxed iframes, some private
 // modes). Reads then return null and writes are skipped.
-const readStorage = (key: string) => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-
-const writeStorage = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {}
-};
+const readStorage = (key: string) => mightThrowSync(() => localStorage.getItem(key))[1] ?? null;
+const writeStorage = (key: string, value: string) => mightThrowSync(() => localStorage.setItem(key, value));
 
 /* Toast */
 let toastTimer: number | undefined;
@@ -27,7 +17,10 @@ const grainMark = `<svg class="toast-mark" width="29" height="16" viewBox="0 0 3
   [18, 11.4, 4.95, 3.3, 12],
   [12.9, 5.1, 4.95, 3.3, -24],
 ]
-  .map(([cx, cy, rx, ry, r]) => `<g class="drop"><g transform="rotate(${r} ${cx} ${cy})"><ellipse class="shade" cx="${cx! + 0.6}" cy="${cy! + 0.6}" rx="${rx}" ry="${ry}"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/></g></g>`)
+  .map(
+    ([cx, cy, rx, ry, r]) =>
+      `<g class="drop"><g transform="rotate(${r} ${cx} ${cy})"><ellipse class="shade" cx="${cx! + 0.6}" cy="${cy! + 0.6}" rx="${rx}" ry="${ry}"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/></g></g>`,
+  )
   .join("")}</svg>`;
 
 // A short copied value (a command) is shown in mono, as it is everywhere else on the site.
@@ -74,9 +67,8 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", (event) =
 
 /* Copy */
 const copy = async (text: string) => {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
+  const [error] = await mightThrow(navigator.clipboard.writeText(text));
+  if (error) {
     toast("Copy failed. Select the text to copy it");
     return false;
   }
@@ -168,19 +160,28 @@ matchMedia("(min-width: 861px)").addEventListener("change", (event) => {
   if (event.matches) menu?.close();
 });
 
-/* Search: Pagefind's modal over the index `pagefind --site dist` writes after the build.
+/* Search: Pagefind's modal over the index scripts/search-index.ts writes after the build.
    Its script and styles load on first use. */
 const PAGEFIND = "/pagefind/pagefind-component-ui";
-let searchUi: Promise<unknown> | undefined;
+const loadSearch = async () => {
+  const styles = Object.assign(document.createElement("link"), { rel: "stylesheet", href: `${PAGEFIND}.css` });
+  const styled = new Promise((resolve, reject) => {
+    styles.onload = resolve;
+    styles.onerror = reject;
+  });
+  document.head.append(styles);
+  const [error, loaded] = await mightThrow(Promise.all([styled, import(/* @vite-ignore */ `${PAGEFIND}.js`)]));
+  if (!error) return loaded;
+  // A failed load takes its stylesheet with it, so a retry does not add a second one.
+  styles.remove();
+  throw error;
+};
+let searchUi: ReturnType<typeof loadSearch> | undefined;
 const openSearch = async () => {
   menu?.close();
-  searchUi ??= Promise.all([
-    new Promise((resolve, reject) => document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: `${PAGEFIND}.css`, onload: resolve, onerror: reject }))),
-    import(/* @vite-ignore */ `${PAGEFIND}.js`),
-  ]);
-  try {
-    await searchUi;
-  } catch {
+  searchUi ??= loadSearch();
+  const [error] = await mightThrow(searchUi);
+  if (error) {
     // Not built yet (astro dev) or offline: the next open tries again.
     searchUi = undefined;
     toast("Search could not load");
@@ -191,13 +192,7 @@ const openSearch = async () => {
 for (const trigger of $$("[data-search-open]")) trigger.addEventListener("click", () => void openSearch());
 
 // A malformed escape such as %E0%A4%A makes decodeURIComponent throw; keep the raw text.
-const safeDecode = (text: string) => {
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text;
-  }
-};
+const safeDecode = (text: string) => mightThrowSync(() => decodeURIComponent(text))[1] ?? text;
 
 /* Tabs (WAI-ARIA tabs pattern, manual activation on click, automatic on arrows) */
 for (const list of $$("[role=tablist]")) {
@@ -288,5 +283,3 @@ if (revealables.length) {
   // without forcing a synchronous layout per element here.
   for (const element of revealables) observer.observe(element);
 }
-
-export {};

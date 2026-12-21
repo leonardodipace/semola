@@ -11,8 +11,16 @@ const checkout = sample("modules/workflow.ts", "workflow");
 const sleep = sample("modules/workflow-sleep.ts", "sleep");
 
 const more = [
-  { name: "Cancel and resume", text: "Cancel a running execution, or resume a failed one from the step that failed.", href: "/docs/workflow#cancel-an-execution" },
-  { name: "Events for metrics", text: "Hooks on every start, retry, completion and failure, ready for your metrics.", href: "/docs/workflow#emit-metrics-from-events" },
+  {
+    name: "Cancel and resume",
+    text: "Cancel a running execution, or resume a failed one from the step that failed.",
+    href: "/docs/workflow#cancel-an-execution",
+  },
+  {
+    name: "Events for metrics",
+    text: "Hooks on every start, retry, completion and failure, ready for your metrics.",
+    href: "/docs/workflow#emit-metrics-from-events",
+  },
   { name: "List executions", text: "Find executions by workflow name, status or both.", href: "/docs/workflow#list-executions" },
   { name: "Retention", text: "Keep finished executions for a time or a count. The default is 24 hours.", href: "/docs/workflow#keep-terminal-history" },
 ];

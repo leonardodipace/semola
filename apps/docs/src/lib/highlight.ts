@@ -21,13 +21,8 @@ const getHighlighter = () => {
   return highlighter;
 };
 
-/* Type hovers -------------------------------------------------------------
-   twoslash renders each hover's type next to its token. The transformer below
-   moves every distinct type into a <template> after the block, keyed by a
-   hash, and leaves `data-type="<hash>"` on the token. Template content is not
-   part of the page's DOM, so a long sample does not add thousands of nodes,
-   the types are not read aloud mid-code and copying code does not copy them.
-   `src/scripts/twoslash.ts` shows a template next to its token. */
+// Each distinct hover type goes into a <template> keyed by a hash, outside the page's DOM, so a
+// long sample adds no nodes and the types are neither read aloud nor copied with the code.
 
 const hovers = createTransformerFactory(
   () => {
@@ -181,43 +176,30 @@ const twoslashTransformers = (result: TwoslashReturn): ShikiTransformer[] => [
 type HighlightOptions = {
   decorations?: DecorationItem[];
   highlightLines?: number[];
-  /**
-   * Type hovers for samples read with `sample()` that use `semola`, directly
-   * or through a sibling file (`./api.js`). `"auto"` (the default) falls back
-   * to plain highlighting with a console warning if the sample does not
-   * compile; `"strict"` throws instead.
-   */
-  twoslash?: "auto" | "strict";
 };
 
 const USES_SEMOLA = /from "(semola(\/[\w-]+)?|\.\.?\/[^"]+)"/;
 
-const compile = async (code: string, lang: string, options: HighlightOptions) => {
-  const mode = options.twoslash ?? "auto";
+// Type hovers for TypeScript samples read with sample() that use semola, directly or through a
+// sibling file (./api.js). A sample that does not compile fails the build.
+const compile = async (code: string, lang: string) => {
   if (lang !== "ts") return undefined;
   const source = sampleSource(code);
-  if (!source || !USES_SEMOLA.test([...source.before, code].join("\n"))) {
-    if (mode === "strict") throw new Error("highlight: strict type hovers need a sample() that imports semola");
-    return undefined;
-  }
-  try {
-    // Loaded on first use: astro.config.mjs imports this module for the theme.
-    const { runTwoslash } = await import("./twoslash");
-    return runTwoslash(source);
-  } catch (error) {
-    if (mode === "strict") throw error;
-    console.warn(`[highlight] examples/${source.file}: no type hovers, plain highlighting instead.\n${String(error)}`);
-    return undefined;
-  }
+  if (!source || !USES_SEMOLA.test([...source.before, code].join("\n"))) return undefined;
+  // Loaded on first use: astro.config.mjs imports this module for the theme.
+  const { runTwoslash } = await import("./twoslash");
+  return runTwoslash(source);
 };
+
+const SHIKI_LANGS: Record<string, string> = { ts: "typescript", sh: "shellscript" };
 
 export const highlight = async (code: string, lang: string, options: HighlightOptions = {}) => {
   const shiki = await getHighlighter();
   const highlighted = new Set(options.highlightLines ?? []);
-  const twoslash = await compile(code, lang, options);
+  const twoslash = await compile(code, lang);
 
   return shiki.codeToHtml(code, {
-    lang: lang === "ts" ? "typescript" : lang === "sh" ? "shellscript" : lang,
+    lang: SHIKI_LANGS[lang] ?? lang,
     theme: "semola",
     decorations: options.decorations,
     transformers: [

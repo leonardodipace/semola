@@ -11,7 +11,7 @@ export const fulfil = defineWorkflow<{ orderId: string }, { shipped: true }>({
   name: "fulfil-order",
   redis,
   lockTTL: 2_000,
-  handler: async ({ input, step }) => {
+  handler: async ({ step }) => {
     await step("reserve-stock", async () => log("reserve-stock"));
     await step("charge-card", async () => log("charge-card"));
     await step("print-label", async () => {

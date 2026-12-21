@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 
 const waitFor = async (check: () => boolean, timeoutMs = 10_000) => {
   const started = Date.now();
@@ -8,12 +8,20 @@ const waitFor = async (check: () => boolean, timeoutMs = 10_000) => {
   }
 };
 
+// Samples with fixed queue names or execution ids clear the previous run's keys first.
+const clearKeys = async (pattern: string) => {
+  const { redis } = await import("./redis-client.js");
+  const keys = await redis.send("KEYS", [pattern]);
+  if (Array.isArray(keys) && keys.length > 0) await redis.send("DEL", keys as string[]);
+};
+
 const stops: Array<() => unknown> = [];
 afterAll(async () => {
   for (const stop of stops) await stop();
 });
 
 test("queue retries a failing job, then delivers it", async () => {
+  await clearKeys("queue:welcome-emails*");
   const { delivered, emails } = await import("./queue.js");
   stops.push(() => emails.stop());
   await waitFor(() => delivered.length === 1);
@@ -21,10 +29,7 @@ test("queue retries a failing job, then delivers it", async () => {
 });
 
 test("workflow fails with the registered error and undoes both steps", async () => {
-  // The sample uses a fixed execution id, so clear the previous run's keys first.
-  const { redis } = await import("./redis-client.js");
-  const keys = await redis.send("KEYS", ["workflow:checkout*"]);
-  if (Array.isArray(keys) && keys.length > 0) await redis.send("DEL", keys as string[]);
+  await clearKeys("workflow:checkout*");
   const { CardDeclinedError, checkout, ledger, run } = await import("./workflow.js");
   stops.push(() => checkout.stop());
   expect(run.status).toBe("failed");
@@ -75,8 +80,16 @@ test("errors: mightThrow turns failures into tuples", async () => {
 });
 
 test("logging writes prefixed lines", async () => {
-  const { log } = await import("./logging.js");
-  expect(log).toBeDefined();
+  const info = spyOn(console, "info").mockImplementation(() => {});
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await import("./logging.js");
+    expect(String(info.mock.calls[0])).toContain("invoice sent");
+    expect(String(warn.mock.calls[0])).toContain("payment retry scheduled");
+  } finally {
+    info.mockRestore();
+    warn.mockRestore();
+  }
 });
 
 test("otel runs disabled without a collector", async () => {
@@ -90,9 +103,10 @@ test("cli validates and coerces options", async () => {
   expect(seen).toEqual(["invoices 500 true"]);
 });
 
-test("prompts module loads", async () => {
+// select() and confirm() need a terminal, so this only loads the sample; prompts-runtime.ts runs prompts for real.
+test("prompts sample loads", async () => {
   const { askDeploy } = await import("./prompts.js");
-  expect(typeof askDeploy).toBe("function");
+  expect(askDeploy).toBeFunction();
 });
 
 test("extra retries until the call succeeds", async () => {
@@ -101,7 +115,7 @@ test("extra retries until the call succeeds", async () => {
 });
 
 test("redis adapter wraps ioredis for any Redis module", async () => {
-  const { redis, sessions } = await import("./redis.js");
+  const { sessions } = await import("./redis.js");
   await sessions.set("s_1", { userId: "u_1" });
   expect(await sessions.get("s_1")).toEqual({ userId: "u_1" });
 });
@@ -119,10 +133,8 @@ test("api middleware: 401 without a valid token, typed userId with one", async (
 test("api default export is a fetch handler, and onError hides thrown errors", async () => {
   const runtime = await import("./api-runtime.js");
   expect(typeof runtime.default.fetch).toBe("function");
-  const log = console.error;
-  console.error = () => {};
-  const res = await runtime.handle(new Request("http://test/boom"));
-  console.error = log;
+  const error = spyOn(console, "error").mockImplementation(() => {});
+  const res = await Promise.resolve(runtime.handle(new Request("http://test/boom"))).finally(() => error.mockRestore());
   expect(res.status).toBe(500);
   expect(await res.text()).toBe('{"message":"Internal server error"}');
 });

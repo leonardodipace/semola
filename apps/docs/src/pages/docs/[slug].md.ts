@@ -1,5 +1,5 @@
-import type { APIRoute, GetStaticPaths } from "astro";
 import { type CollectionEntry, getCollection } from "astro:content";
+import type { APIRoute, GetStaticPaths } from "astro";
 import { markdownOf } from "../../lib/docs";
 
 // Each reference page as Markdown, for tools and language models.

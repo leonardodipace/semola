@@ -54,7 +54,9 @@
   font-size: 0.8125rem;
   line-height: 1.7;
   tab-size: 2;
-  font-feature-settings: "calt" 0, "liga" 0;
+  font-feature-settings:
+    "calt" 0,
+    "liga" 0;
   color: var(--code-fg);
   background: transparent;
 }
@@ -139,7 +141,9 @@
   font-family: var(--font-sans);
   font-size: var(--text-xs);
   color: var(--text-3);
-  transition: color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  transition:
+    color var(--duration-1) var(--ease-out),
+    background-color var(--duration-1) var(--ease-out);
 }
 
 .copy-btn:hover {
@@ -229,18 +233,30 @@
 }
 
 @keyframes edge-fade-r {
-  from { --edge-r: 2.5rem; }
-  to { --edge-r: 0px; }
+  from {
+    --edge-r: 2.5rem;
+  }
+  to {
+    --edge-r: 0px;
+  }
 }
 
 @keyframes edge-fade-l {
-  from { --edge-l: 0px; }
-  to { --edge-l: 2.5rem; }
+  from {
+    --edge-l: 0px;
+  }
+  to {
+    --edge-l: 2.5rem;
+  }
 }
 
 @keyframes edge-fade-b {
-  from { --edge-b: 4rem; }
-  to { --edge-b: 0px; }
+  from {
+    --edge-b: 4rem;
+  }
+  to {
+    --edge-b: 0px;
+  }
 }
 
 /* Longhands only, and the timeline in its own rule: a minifier that folds these into the
@@ -252,8 +268,7 @@
     --gut: 0px;
     mask-image:
       linear-gradient(to right, #000 var(--gut), transparent var(--gut), #000 calc(var(--gut) + var(--edge-l))),
-      linear-gradient(to right, #000 calc(100% - var(--edge-r)), transparent),
-      linear-gradient(to bottom, #000 calc(100% - var(--edge-b)), transparent);
+      linear-gradient(to right, #000 calc(100% - var(--edge-r)), transparent), linear-gradient(to bottom, #000 calc(100% - var(--edge-b)), transparent);
     mask-composite: intersect;
     animation-name: edge-fade-l, edge-fade-r, edge-fade-b;
     animation-duration: auto;
@@ -317,7 +332,9 @@
   box-shadow: var(--shadow-sm);
   font-size: var(--text-xs);
   color: var(--text-2);
-  transition: color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
+  transition:
+    color var(--duration-1) var(--ease-out),
+    background-color var(--duration-1) var(--ease-out);
 }
 
 .expand-btn:hover {
@@ -383,7 +400,9 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   line-height: 1.6;
-  font-feature-settings: "calt" 0, "liga" 0;
+  font-feature-settings:
+    "calt" 0,
+    "liga" 0;
   color: var(--code-fg);
   text-align: left;
   scrollbar-width: thin;
@@ -433,13 +452,27 @@
   }
 }
 
-.ts-popup .k { color: var(--shiki-token-keyword); }
-.ts-popup .s { color: var(--shiki-token-string); }
-.ts-popup .f { color: var(--shiki-token-function); }
-.ts-popup .c { color: var(--shiki-token-constant); }
-.ts-popup .p { color: var(--shiki-token-parameter); }
-.ts-popup .m { color: var(--shiki-token-comment); }
-.ts-popup .u { color: var(--shiki-token-punctuation); }
+.ts-popup .k {
+  color: var(--shiki-token-keyword);
+}
+.ts-popup .s {
+  color: var(--shiki-token-string);
+}
+.ts-popup .f {
+  color: var(--shiki-token-function);
+}
+.ts-popup .c {
+  color: var(--shiki-token-constant);
+}
+.ts-popup .p {
+  color: var(--shiki-token-parameter);
+}
+.ts-popup .m {
+  color: var(--shiki-token-comment);
+}
+.ts-popup .u {
+  color: var(--shiki-token-punctuation);
+}
 
 /* The doc comment's first paragraph, when the declaration has one. */
 .ts-popup .twoslash-popup-docs {

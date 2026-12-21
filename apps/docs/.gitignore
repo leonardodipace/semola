@@ -4,3 +4,5 @@
 .dev.vars*
 # Screenshots.
 qa/
+# Temporary bundles from scripts/measure-bundles.ts.
+.bundles-*

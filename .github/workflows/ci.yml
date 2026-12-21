@@ -27,10 +27,6 @@ jobs:
       - name: Run lint
         run: bun run check
 
-      - name: Type-check the website
-        working-directory: apps/docs
-        run: bun install --frozen-lockfile && bun run check
-
   test:
     runs-on: ubuntu-latest
     services:
@@ -73,3 +69,53 @@ jobs:
 
       - name: Run tests
         run: bun test
+
+  website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/docs
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      REDIS_URL: redis://localhost:6379
+      POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type-check samples, scripts and pages
+        run: bun run check
+
+      - name: Run the samples against the pinned semola release
+        run: bun run test
+
+      - name: Build the site
+        run: bun run build

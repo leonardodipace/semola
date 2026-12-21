@@ -1,5 +1,6 @@
-import { defineCollection, z } from "astro:content";
+import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
+import { z } from "astro/zod";
 
 // The reference lives with the library in /docs and is rendered here as-is.
 // docs/getting-started.md is a short note for readers of the repository: the site's

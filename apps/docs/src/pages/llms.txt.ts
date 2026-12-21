@@ -1,5 +1,5 @@
-import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
+import type { APIRoute } from "astro";
 import { docOrder } from "../lib/docs";
 import { MODULES, SITE } from "../lib/site";
 
