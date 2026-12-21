@@ -11,11 +11,8 @@ const page = pageOf(module);
 const info = MODULES.find((item) => item.name === module)!;
 const line = importLine(module);
 
-const joinWithAnd = (items: string[]) => {
-  if (items.length < 2) return items.join("");
-
-  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
-};
+// "a, b and c", without the Oxford comma.
+const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
 ---
 <aside class="spec" aria-label={`semola/${module} at a glance`}>
   <div class="spec-head">
@@ -39,7 +36,7 @@ const joinWithAnd = (items: string[]) => {
   <dl class="chips">
     <div class="chip">
       <dt>Runs on</dt>
-      <dd>{joinWithAnd(page.runtimes)}</dd>
+      <dd>{list.format(page.runtimes)}</dd>
     </div>
     <div class="chip">
       <dt>Needs</dt>

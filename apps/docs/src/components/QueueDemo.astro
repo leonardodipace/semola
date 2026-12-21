@@ -1,7 +1,7 @@
 ---
 // Every move matches src/lib/queue/store.ts, so keep the two in step.
 import DemoFrame from "./DemoFrame.astro";
-import { at, bar, lines, ride } from "./demo";
+import { at, lines, ride } from "./demo";
 
 const LOOP = 20;
 
@@ -231,7 +231,7 @@ const summary =
           </span>
           <span class="track">
             {worker.runs.map((run) => (
-              <span {...bar("fill", run.from + 0.04, run.until - run.from - 0.04, run.scale ?? 1, run.to)} />
+              <span class="fill grow o" style={`--in: ${run.from + 0.04}s; --d: ${run.until - run.from - 0.04}s; --to: ${run.scale ?? 1}; --out: ${run.to}s`} />
             ))}
             {worker.runs.filter((run) => run.end !== "ok").map((run) => (
               <span {...at("fill bad", run.until, run.to, `--to: ${run.scale}`)} />
@@ -335,11 +335,7 @@ const summary =
     background: var(--demo-bg);
   }
 
-  .key {
-    font-size: var(--text-xs);
-    color: var(--text);
-  }
-
+  .key,
   .call {
     font-size: var(--text-xs);
     color: var(--text);
@@ -375,7 +371,8 @@ const summary =
     border-radius: var(--radius-xs);
   }
 
-  .chip svg {
+  .chip svg,
+  .badge svg {
     fill: none;
     stroke: currentColor;
     stroke-width: 1.75;
@@ -438,14 +435,6 @@ const summary =
     background: var(--demo-bg);
     border: 1px solid var(--line-strong);
     border-radius: 50%;
-  }
-
-  .badge svg {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 
   .states .bad {
@@ -547,10 +536,6 @@ const summary =
     }
   }
 
-  .done .slots {
-    gap: 6px;
-  }
-
   .done .slot {
     width: 2.4rem;
   }
@@ -558,8 +543,6 @@ const summary =
   .sample {
     position: relative;
     inset: auto;
-    top: auto;
-    right: auto;
     width: 18px;
     height: 14px;
   }

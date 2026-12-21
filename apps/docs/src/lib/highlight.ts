@@ -1,25 +1,15 @@
 import { createHash } from "node:crypto";
 import { createTransformerFactory, rendererRich } from "@shikijs/twoslash/core";
-import type { Element, ElementContent, Root } from "hast";
-import { createCssVariablesTheme, createHighlighter, type DecorationItem, type ShikiTransformer } from "shiki";
+import type { Element, ElementContent, Properties, Root } from "hast";
+import { createHighlighter, type DecorationItem, type ShikiTransformer } from "shiki";
 import { sampleSource } from "./samples";
+import { cssVariablesTheme } from "./shiki";
+import { runTwoslash } from "./twoslash";
 
-export const cssVariablesTheme = createCssVariablesTheme({
-  name: "semola",
-  variablePrefix: "--shiki-",
-  fontStyle: true,
+const highlighter = await createHighlighter({
+  themes: [cssVariablesTheme],
+  langs: ["typescript", "json", "shellscript", "sql", "text"],
 });
-
-let highlighter: ReturnType<typeof createHighlighter> | undefined;
-
-const getHighlighter = () => {
-  highlighter ??= createHighlighter({
-    themes: [cssVariablesTheme],
-    langs: ["typescript", "json", "shellscript", "sql", "text"],
-  });
-
-  return highlighter;
-};
 
 // Runtime typings (process.env) carry pages of Markdown that a popup has no room for.
 const firstParagraph = (docs: string) => {
@@ -51,7 +41,7 @@ const hovers = createTransformerFactory(
 const hasClass = (node: ElementContent, name: string) => {
   if (node.type !== "element") return false;
 
-  const value = node.properties.className ?? node.properties.class;
+  const value = node.properties.class;
   if (Array.isArray(value)) return value.map(String).includes(name);
 
   return String(value ?? "")
@@ -168,7 +158,6 @@ const compact = (nodes: ElementContent[]) => {
 
     if (node.tagName === "pre") {
       delete node.properties.tabindex;
-      delete node.properties.tabIndex;
       delete node.properties.style;
     }
 
@@ -249,41 +238,38 @@ const typesToTemplates: ShikiTransformer = {
 type HighlightOptions = {
   decorations?: DecorationItem[];
   highlightLines?: number[];
+  /** Attributes for each line, first line first. */
+  lineProperties?: Properties[];
 };
 
 const USES_SEMOLA = /from "(semola(\/[\w-]+)?|\.\.?\/[^"]+)"/;
 
 // A TypeScript sample read with sample() that uses semola, directly or through a sibling file, gets type hovers.
-const typeHovers = async (code: string, lang: string) => {
+const typeHovers = (code: string, lang: string) => {
   if (lang !== "ts") return [];
 
   const source = sampleSource(code);
   if (!source) return [];
   if (!USES_SEMOLA.test([...source.before, code].join("\n"))) return [];
 
-  // Loaded on first use: astro.config.mjs imports this module for the theme.
-  const { runTwoslash } = await import("./twoslash");
   const result = runTwoslash(source);
 
   return [hovers({ twoslasher: () => result, langs: ["ts"], throws: true }), typesToTemplates];
 };
 
-const SHIKI_LANGS: Record<string, string> = { ts: "typescript", sh: "shellscript" };
-
-export const highlight = async (code: string, lang: string, options: HighlightOptions = {}) => {
-  const shiki = await getHighlighter();
+export const highlight = (code: string, lang: string, options: HighlightOptions = {}) => {
   const highlighted = new Set(options.highlightLines ?? []);
-  const hoverTransformers = await typeHovers(code, lang);
 
-  return shiki.codeToHtml(code, {
-    lang: SHIKI_LANGS[lang] ?? lang,
+  return highlighter.codeToHtml(code, {
+    lang,
     theme: "semola",
     decorations: options.decorations,
     transformers: [
-      ...hoverTransformers,
+      ...typeHovers(code, lang),
       {
         line(node, line) {
           if (highlighted.has(line)) this.addClassToHast(node, "is-highlighted");
+          Object.assign(node.properties, options.lineProperties?.[line - 1]);
         },
         pre(node) {
           delete node.properties.style;

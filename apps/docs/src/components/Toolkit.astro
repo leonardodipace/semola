@@ -1,5 +1,4 @@
 ---
-import { highlight } from "../lib/highlight";
 import { sample } from "../lib/samples";
 import { countWord, MODULES } from "../lib/site";
 import CodeBlock from "./CodeBlock.astro";
@@ -59,17 +58,14 @@ lines.forEach((line, index) => {
   }
 });
 
-const lineOpening = (names: Set<string>) => {
-  if (names.size === 0) return `<span class="line">`;
+const lineProperties = tags.map((names) => {
+  if (names.size === 0) return {};
 
-  return `<span class="line" data-m="${[...names].join(" ")}">`;
-};
-
-let row = 0;
-const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () => lineOpening(tags[row++]!));
+  return { "data-m": [...names].join(" ") };
+});
 ---
 <div class="toolkit">
-  <CodeBlock code={code} file="orders.ts" html={html} />
+  <CodeBlock code={code} file="orders.ts" lineProperties={lineProperties} />
 
   <div class="side">
     <ol class="used">

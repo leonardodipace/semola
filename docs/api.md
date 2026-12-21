@@ -1,6 +1,6 @@
 ---
 title: API
-description: Build typed HTTP APIs on Bun, Node, Deno, and Cloudflare Workers with Semola - routes, middleware, groups, and OpenAPI
+description: "Build typed HTTP APIs on Bun, Node, Deno, and Cloudflare Workers with Semola: routes, middleware, groups, and OpenAPI"
 ---
 
 Build HTTP APIs with validated requests and responses. Schemas use any [Standard Schema](https://standardschema.dev/) library ([`semola/schema`](/docs/schema), Zod, Valibot, ArkType, …). OpenAPI comes from the same route definitions when their schemas also implement Standard JSON Schema, as `semola/schema`, Zod 4 and ArkType do.

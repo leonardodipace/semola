@@ -1,5 +1,4 @@
 ---
-import { RUNTIME_INTERFACES } from "../lib/runtimes";
 import { sample } from "../lib/samples";
 import CodeBlock from "./CodeBlock.astro";
 
@@ -13,11 +12,24 @@ const validators = [
 // Most readers arrive with Zod, so its tab opens first.
 const SELECTED = "zod";
 
-const tabStateOf = (id: string) => {
-  if (id === SELECTED) return { "aria-selected": "true", tabindex: 0 } as const;
-
-  return { "aria-selected": "false", tabindex: -1 } as const;
-};
+// What each module talks to instead of a runtime, Bun's own first.
+const runtimes = [
+  {
+    title: "HTTP",
+    modules: ["api"],
+    targets: [{ name: "Bun.serve", native: true }, { name: "Node 22.3+" }, { name: "Deno" }, { name: "Cloudflare Workers" }],
+  },
+  {
+    title: "SQL",
+    modules: ["orm"],
+    targets: [{ name: "Bun.SQL", native: true }, { name: "node:sqlite" }, { name: "pg" }, { name: "postgres.js" }],
+  },
+  {
+    title: "Redis",
+    modules: ["queue", "workflow", "cache", "pubsub", "cron"],
+    targets: [{ name: "Bun.RedisClient", native: true }, { name: "ioredis" }, { name: "node-redis" }, { name: "Valkey GLIDE" }],
+  },
+];
 ---
 <div class="works">
   <div class="validators">
@@ -28,7 +40,7 @@ const tabStateOf = (id: string) => {
           role="tab"
           id={`works-tab-${validator.id}`}
           aria-controls={`works-panel-${validator.id}`}
-          {...tabStateOf(validator.id)}
+          aria-selected={validator.id === SELECTED}
         >
           {validator.label}
         </button>
@@ -53,7 +65,7 @@ const tabStateOf = (id: string) => {
 
   <div class="services">
     <ul class="rows">
-      {RUNTIME_INTERFACES.map((item) => (
+      {runtimes.map((item) => (
         <li>
           <div class="area">
             <span class="name">{item.title}</span>

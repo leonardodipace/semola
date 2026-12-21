@@ -1,0 +1,11 @@
+---
+// Renders text whose `backticked` parts are code, the way Markdown does.
+type Props = { text: string };
+
+const parts = Astro.props.text.split("`");
+---
+{parts.map((part, index) => {
+  if (index % 2 === 1) return <code>{part}</code>;
+
+  return part;
+})}

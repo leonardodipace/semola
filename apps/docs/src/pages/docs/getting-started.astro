@@ -1,6 +1,7 @@
 ---
 import CodeBlock from "../../components/CodeBlock.astro";
 import Icon from "../../components/Icon.astro";
+import InlineCode from "../../components/InlineCode.astro";
 import InstallCommand from "../../components/InstallCommand.astro";
 import ModuleGlyph from "../../components/ModuleGlyph.astro";
 import Docs from "../../layouts/Docs.astro";
@@ -16,12 +17,6 @@ const headings = [
   { depth: 2, slug: "on-node", text: "On Node" },
   { depth: 2, slug: "next", text: "Next steps" },
 ];
-
-const tabStateOf = (index: number) => {
-  if (index === 0) return { "aria-selected": "true", tabindex: 0 } as const;
-
-  return { "aria-selected": "false", tabindex: -1 } as const;
-};
 ---
 <Docs
   title="Get started"
@@ -52,7 +47,7 @@ const tabStateOf = (index: number) => {
           class="glyph-host"
           id={`start-tab-${starter.id}`}
           aria-controls={`start-panel-${starter.id}`}
-          {...tabStateOf(index)}
+          aria-selected={index === 0}
         >
           <ModuleGlyph name={starter.id} size="sm" />
           <span class="pick-text">
@@ -65,11 +60,11 @@ const tabStateOf = (index: number) => {
 
     {starters.map((starter, index) => (
       <div class="panel" role="tabpanel" id={`start-panel-${starter.id}`} aria-labelledby={`start-tab-${starter.id}`} hidden={index !== 0}>
-        <p set:html={starter.lead} />
+        <p><InlineCode text={starter.lead} /></p>
         <CodeBlock code={sample(`start/${starter.file}`, starter.region)} file={starter.file} />
         <p class="run">
           <span class="run-cmd"><span class="dollar" aria-hidden="true">$</span><code>bun {starter.file}</code></span>
-          <span set:html={starter.run} />
+          <span><InlineCode text={starter.run} /></span>
         </p>
         <p class="more"><a href={starter.docs.href}>{starter.docs.text}<Icon name="arrow" size={12} /></a></p>
       </div>
@@ -91,14 +86,10 @@ const tabStateOf = (index: number) => {
   </p>
 
   <h2 id="next">Next steps</h2>
-  <ul class="next">
-    <li>
-      <a class="next-card primary" href="/docs">
-        <span class="next-title">Read the docs<Icon name="arrow" size={13} /></span>
-        <span class="next-text">Guides and the full reference for all {MODULES.length} modules.</span>
-      </a>
-    </li>
-  </ul>
+  <a class="next-card" href="/docs">
+    <span class="next-title">Read the docs<Icon name="arrow" size={13} /></span>
+    <span class="next-text">Guides and the full reference for all {MODULES.length} modules.</span>
+  </a>
   <p>Or open a module page for its examples and what it needs to run.</p>
   <div class="module-groups">
     {GROUPS.map((group) => (
@@ -229,11 +220,6 @@ const tabStateOf = (index: number) => {
     font-weight: 500;
   }
 
-  .next {
-    list-style: none;
-    padding: 0;
-  }
-
   .next-card {
     display: grid;
     gap: var(--space-1);
@@ -241,7 +227,7 @@ const tabStateOf = (index: number) => {
     border: 1px solid color-mix(in oklch, var(--accent) 45%, transparent);
     border-radius: var(--radius-lg);
     background: var(--surface-1);
-    text-decoration: none !important;
+    text-decoration: none;
     transition: border-color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
   }
 
@@ -298,17 +284,17 @@ const tabStateOf = (index: number) => {
     border: 1px solid var(--line);
     border-radius: var(--radius-full);
     background: var(--surface-1);
-    color: var(--text-2) !important;
+    color: var(--text-2);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    text-decoration: none !important;
+    text-decoration: none;
     transition: border-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out), background-color var(--duration-1) var(--ease-out);
   }
 
   .chip:hover {
     border-color: var(--line-strong);
     background: var(--surface-2);
-    color: var(--text) !important;
+    color: var(--text);
   }
 
   @media (max-width: 720px) {

@@ -11,15 +11,15 @@ const test = sample("hero/api.test.ts", "test");
 const openapi = raw("examples/hero/openapi.json");
 
 const defineLine = route.split("\n").findIndex((line) => line.includes("defineRoute")) + 1;
-const routeHtml = await highlight(route, "ts", { highlightLines: [defineLine] });
-const clientHtml = await highlight(client, "ts");
-const testHtml = await highlight(test, "ts");
-const openapiHtml = await highlight(openapi, "json");
+const routeHtml = highlight(route, "ts", { highlightLines: [defineLine] });
+const clientHtml = highlight(client, "ts");
+const testHtml = highlight(test, "ts");
+const openapiHtml = highlight(openapi, "json");
 
 const tabs = [
-  { id: "client", label: "Typed client", selected: true, tabindex: 0 },
-  { id: "openapi", label: "OpenAPI", selected: false, tabindex: -1 },
-  { id: "test", label: "Test", selected: false, tabindex: -1 },
+  { id: "client", label: "Typed client", selected: true },
+  { id: "openapi", label: "OpenAPI", selected: false },
+  { id: "test", label: "Test", selected: false },
 ];
 ---
 <div class="showcase" role="group" aria-label="One route definition and what it produces">
@@ -44,7 +44,6 @@ const tabs = [
           id={`hero-tab-${tab.id}`}
           aria-controls={`hero-panel-${tab.id}`}
           aria-selected={tab.selected}
-          tabindex={tab.tabindex}
         >
           {tab.label}
         </button>

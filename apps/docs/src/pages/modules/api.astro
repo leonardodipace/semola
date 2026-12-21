@@ -45,10 +45,10 @@ const openapi = raw("examples/hero/openapi.json");
 
   <Feature title="Tests without a port." id="tests">
     <p><code>api.fetch</code> takes a <code>Request</code> and returns a <code>Response</code>, so tests call it directly and nothing listens on a socket.</p>
-    <div slot="demo" class="stack">
+    <Fragment slot="demo">
       <CodeBlock code={test} file="api.test.ts" />
       <Terminal output={HERO_TEST_OUTPUT} title="bun test" label="Output of bun test for the example" />
-    </div>
+    </Fragment>
   </Feature>
 
   <Feature title="A fetch handler you can serve or export." id="runtimes">
@@ -56,10 +56,3 @@ const openapi = raw("examples/hero/openapi.json");
     <CodeBlock slot="demo" code={runtime} file="server.ts" />
   </Feature>
 </Module>
-
-<style>
-  .stack {
-    display: grid;
-    gap: var(--space-4);
-  }
-</style>

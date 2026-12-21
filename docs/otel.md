@@ -1,5 +1,5 @@
 ---
-title: Otel
+title: OTel
 description: Zero-dependency OTLP/HTTP JSON traces, metrics, and logs
 ---
 

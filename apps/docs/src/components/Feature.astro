@@ -4,7 +4,7 @@ const { title, id, stack = false } = Astro.props;
 ---
 <section class:list={["feature", "defer", { stack }]} id={id} aria-labelledby={`${id}-title`}>
   <div class="text" data-reveal>
-    <h2 class="h-sub" id={`${id}-title`} set:html={title} />
+    <h2 class="h-sub" id={`${id}-title`}>{title}</h2>
     <div class="body"><slot /></div>
   </div>
   <div class="demo" data-reveal style="--reveal-index: 1"><slot name="demo" /></div>

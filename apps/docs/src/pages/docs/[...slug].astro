@@ -1,7 +1,6 @@
 ---
 import { getCollection, render } from "astro:content";
 import Docs from "../../layouts/Docs.astro";
-import { displayDescription, displayTitle } from "../../lib/docs";
 
 export const getStaticPaths = async () => {
   const entries = await getCollection("docs");
@@ -20,8 +19,8 @@ let eyebrow = "Reference";
 if (entry.id === "index") eyebrow = "Docs";
 ---
 <Docs
-  title={displayTitle(entry.data.title)}
-  description={displayDescription(entry.data.description)}
+  title={entry.data.title}
+  description={entry.data.description}
   slug={entry.id}
   headings={headings}
   editPath={`docs/${entry.id}.md`}

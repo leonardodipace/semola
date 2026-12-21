@@ -32,7 +32,7 @@ const moves = [
   <Feature title="Where a job is at any moment." id="reclaim" stack>
     <p>Three Redis keys hold every live job. Each arrow below is one Lua script, so a job is always in exactly one place, even if a process crashes mid-move.</p>
     <p>When a worker dies holding a job, its claim expires and the next worker to poll puts the job back on the list. There is nothing to clean up.</p>
-    <div slot="demo" class="flow">
+    <Fragment slot="demo">
       <QueueDemo />
       <p class="prefix">Keys under <span class="mono">queue:welcome-emails:</span></p>
       <ul class="keys" aria-label="Redis keys">
@@ -52,7 +52,7 @@ const moves = [
           </li>
         ))}
       </ol>
-    </div>
+    </Fragment>
   </Feature>
 
   <Feature title="Timeouts with an AbortSignal." id="timeouts">
@@ -63,11 +63,6 @@ const moves = [
 </Module>
 
 <style>
-  .flow {
-    display: grid;
-    gap: var(--space-4);
-  }
-
   .keys {
     list-style: none;
     padding: 0;

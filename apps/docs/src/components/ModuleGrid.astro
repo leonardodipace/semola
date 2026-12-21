@@ -1,13 +1,11 @@
 ---
-import { GROUPS, MODULES } from "../lib/site";
+import { GROUPS, groupId, MODULES } from "../lib/site";
 import ModuleCard from "./ModuleCard.astro";
-
-const idOf = (group: string) => `group-${group.replace(/\W+/g, "-")}`;
 ---
 <div class="index">
   {GROUPS.map((group) => (
-    <section class="group" aria-labelledby={idOf(group)}>
-      <h3 id={idOf(group)}>{group}</h3>
+    <section class="group" aria-labelledby={groupId(group)}>
+      <h3 id={groupId(group)}>{group}</h3>
       <ul>
         {MODULES.filter((module) => module.group === group).map((module) => (
           <li><ModuleCard name={module.name} variant="row" /></li>

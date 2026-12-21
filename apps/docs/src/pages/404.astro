@@ -76,11 +76,10 @@ import Base from "../layouts/Base.astro";
 
     const list = document.querySelector("[data-suggest-list]")!;
     for (const page of pages) {
-      const link = document.createElement("a");
-      link.href = page.url;
-      link.innerHTML = `<span class="mono"></span><span class="title"></span>`;
-      link.querySelector(".mono")!.textContent = page.url;
-      link.querySelector(".title")!.textContent = page.meta.title ?? "";
+      const url = Object.assign(document.createElement("span"), { className: "mono", textContent: page.url });
+      const title = Object.assign(document.createElement("span"), { className: "title", textContent: page.meta.title ?? "" });
+      const link = Object.assign(document.createElement("a"), { href: page.url });
+      link.append(url, title);
 
       const item = document.createElement("li");
       item.append(link);
@@ -165,10 +164,6 @@ import Base from "../layouts/Base.astro";
     letter-spacing: 0.2em;
   }
 
-  .lead {
-    color: var(--text-2);
-  }
-
   .path {
     overflow-wrap: anywhere;
   }
@@ -180,10 +175,6 @@ import Base from "../layouts/Base.astro";
     max-width: 28rem;
     margin-bottom: var(--space-3);
     text-align: left;
-  }
-
-  .suggest[hidden] {
-    display: none;
   }
 
   .suggest h2 {
@@ -225,17 +216,8 @@ import Base from "../layouts/Base.astro";
     color: var(--text-3);
   }
 
-  .btn-primary kbd {
-    border-color: transparent;
-    background: oklch(0 0 0 / 0.12);
-    color: inherit;
-  }
-
   .actions {
-    display: flex;
-    flex-wrap: wrap;
     justify-content: center;
-    gap: var(--space-3);
   }
 
   @media (max-width: 480px) {

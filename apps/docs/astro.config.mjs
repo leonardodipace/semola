@@ -1,7 +1,6 @@
 import sitemap from "@astrojs/sitemap";
 import { defineConfig, fontProviders } from "astro/config";
-import { copyButton } from "./src/lib/copy-transformer.ts";
-import { cssVariablesTheme } from "./src/lib/highlight.ts";
+import { copyButton, cssVariablesTheme } from "./src/lib/shiki.ts";
 
 const localFont = (name, cssVariable, file, weight, display, fallback) => ({
   provider: fontProviders.local(),

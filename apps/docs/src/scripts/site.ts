@@ -12,45 +12,21 @@ const readStorage = (key: string) => {
 
 const writeStorage = (key: string, value: string) => mightThrowSync(() => localStorage.setItem(key, value));
 
-const GRAINS = [
-  { cx: 7.5, cy: 12, rx: 5.4, ry: 3.45, rotation: -18 },
-  { cx: 18, cy: 11.4, rx: 4.95, ry: 3.3, rotation: 12 },
-  { cx: 12.9, cy: 5.1, rx: 4.95, ry: 3.3, rotation: -24 },
-];
-
-const grainMark = `<svg class="toast-mark" width="29" height="16" viewBox="0 0 33 18" aria-hidden="true">${GRAINS.map(
-  ({ cx, cy, rx, ry, rotation }) =>
-    `<g class="drop"><g transform="rotate(${rotation} ${cx} ${cy})"><ellipse class="shade" cx="${cx + 0.6}" cy="${cy + 0.6}" rx="${rx}" ry="${ry}"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/></g></g>`,
-).join("")}</svg>`;
-
+const toastElement = $(".toast")!;
+const toastLabel = $(".toast-label", toastElement)!;
 let toastTimer: number | undefined;
 
-const createToast = () => {
-  const element = document.createElement("div");
-  element.className = "toast";
-  element.setAttribute("role", "status");
-  element.setAttribute("aria-live", "polite");
-  document.body.append(element);
-
-  return element;
-};
-
 const toast = (message: string, value?: string) => {
-  const element = $(".toast") ?? createToast();
-  const label = document.createElement("span");
+  toastLabel.textContent = message;
+  if (value) toastLabel.append(" ", Object.assign(document.createElement("code"), { textContent: value }));
 
-  if (value) {
-    label.append(`${message} `, Object.assign(document.createElement("code"), { textContent: value }));
-  } else {
-    label.textContent = message;
-  }
-
-  element.innerHTML = grainMark;
-  element.append(label);
-  requestAnimationFrame(() => element.classList.add("is-shown"));
+  // Removing the class and forcing a layout replays the animation on a repeat copy.
+  toastElement.classList.remove("is-shown");
+  void toastElement.offsetWidth;
+  toastElement.classList.add("is-shown");
 
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => element.classList.remove("is-shown"), 1800);
+  toastTimer = window.setTimeout(() => toastElement.classList.remove("is-shown"), 1800);
 };
 
 const isLightTheme = () => document.documentElement.dataset.theme === "light";
@@ -114,11 +90,9 @@ const copy = async (text: string) => {
 };
 
 const textToCopy = (button: HTMLElement) => {
-  if (!button.hasAttribute("data-copy-block")) return button.dataset.copy ?? "";
+  if (button.hasAttribute("data-copy-block")) return button.parentElement?.querySelector("pre")?.textContent?.replace(/\n$/, "");
 
-  const block = button.parentElement?.querySelector("pre")?.textContent?.replace(/\n$/, "");
-
-  return block ?? button.dataset.copy ?? "";
+  return button.dataset.copy;
 };
 
 document.addEventListener("click", async (event) => {
@@ -133,36 +107,6 @@ document.addEventListener("click", async (event) => {
 
   button.classList.add("is-copied");
   window.setTimeout(() => button.classList.remove("is-copied"), 1600);
-});
-
-const isTransitioning = (element: Element) => element.getAnimations({ subtree: true }).some((animation) => animation instanceof CSSTransition);
-
-document.addEventListener("click", (event) => {
-  const button = (event.target as Element).closest<HTMLButtonElement>("[data-expand]");
-  if (!button) return;
-
-  const block = button.closest(".code");
-  if (!block) return;
-
-  const before = button.getBoundingClientRect().top;
-  const expanded = block.classList.toggle("is-expanded");
-  button.setAttribute("aria-expanded", String(expanded));
-
-  if (expanded) {
-    button.textContent = "Collapse";
-    return;
-  }
-
-  button.textContent = "Expand";
-
-  // Collapsing shrinks the block above the reader: keep the button under the pointer.
-  const keepButtonInPlace = () => {
-    const delta = button.getBoundingClientRect().top - before;
-    if (Math.abs(delta) > 1) window.scrollBy(0, delta);
-    if (isTransitioning(block)) requestAnimationFrame(keepButtonInPlace);
-  };
-
-  requestAnimationFrame(keepButtonInPlace);
 });
 
 const PACKAGE_MANAGERS = ["bun", "npm", "pnpm", "yarn"];
@@ -275,6 +219,12 @@ for (const trigger of $$("[data-search-open]")) trigger.addEventListener("click"
 
 const isSelected = (tab: HTMLButtonElement) => tab.getAttribute("aria-selected") === "true";
 
+// Roving tabindex: only the selected tab is in the tab order.
+const syncTabIndex = (tab: HTMLButtonElement) => {
+  if (isSelected(tab)) tab.tabIndex = 0;
+  else tab.tabIndex = -1;
+};
+
 for (const list of $$("[role=tablist]")) {
   const tabs = $$<HTMLButtonElement>("[role=tab]", list);
   const indicator = list.querySelector<HTMLElement>(".indicator");
@@ -307,9 +257,7 @@ for (const list of $$("[role=tablist]")) {
     for (const other of tabs) {
       const active = other === tab;
       other.setAttribute("aria-selected", String(active));
-
-      if (active) other.tabIndex = 0;
-      else other.tabIndex = -1;
+      syncTabIndex(other);
 
       const panel = document.getElementById(other.getAttribute("aria-controls") ?? "");
       if (panel) panel.hidden = !active;
@@ -324,6 +272,7 @@ for (const list of $$("[role=tablist]")) {
   });
 
   for (const tab of tabs) {
+    syncTabIndex(tab);
     tab.addEventListener("click", () => activate(tab));
 
     tab.addEventListener("keydown", (event) => {

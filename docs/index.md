@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: Semola replaces a stack of backend libraries with one zero-dependency TypeScript package - typed APIs, queues, ORM, workflows, and more
+description: "Semola replaces a stack of backend libraries with one zero-dependency TypeScript package: typed APIs, queues, ORM, workflows, and more"
 ---
 
 Most backends start as a pile of packages: a router, a queue, an ORM, a validator, maybe an OpenAPI generator. Types almost line up. Semola is the alternative - one TypeScript package with no runtime dependencies. Install once, import only what you need:

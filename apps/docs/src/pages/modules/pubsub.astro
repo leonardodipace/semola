@@ -1,6 +1,7 @@
 ---
 import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
+import InlineCode from "../../components/InlineCode.astro";
 import PubSubDemo from "../../components/PubSubDemo.astro";
 import Module from "../../layouts/Module.astro";
 import { examplesOf } from "../../lib/modules";
@@ -9,7 +10,7 @@ const [fanOut, memory] = examplesOf("pubsub");
 ---
 <Module module="pubsub">
   <Feature title={fanOut!.title} id="example" stack>
-    <p set:html={fanOut!.text} />
+    <p><InlineCode text={fanOut!.text} /></p>
     <div slot="demo" class="stack">
       <PubSubDemo />
       <CodeBlock code={fanOut!.code} file={fanOut!.name} />
@@ -17,7 +18,7 @@ const [fanOut, memory] = examplesOf("pubsub");
   </Feature>
 
   <Feature title={memory!.title} id="example-2">
-    <p set:html={memory!.text} />
+    <p><InlineCode text={memory!.text} /></p>
     <CodeBlock slot="demo" code={memory!.code} file={memory!.name} />
   </Feature>
 </Module>

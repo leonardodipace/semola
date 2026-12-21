@@ -6,13 +6,8 @@ import Icon from "./Icon.astro";
 const needsRedis = MODULES.filter((module) => module.needs === "Redis").map((module) => module.name);
 const mayUseRedis = MODULES.filter((module) => module.needs?.startsWith("Redis") && module.needs.includes("or nothing")).map((module) => module.name);
 
-// The words before each item of "a, b and c".
-const separatorBefore = (index: number, count: number) => {
-  if (index === 0) return "";
-  if (index === count - 1) return " and ";
-
-  return ", ";
-};
+// "a, b and c", without the Oxford comma.
+const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
 ---
 <div class="faq">
   <details open>
@@ -45,8 +40,8 @@ const separatorBefore = (index: number, count: number) => {
     <summary><span>What does it install?</span><Icon name="chevron" size={14} /></summary>
     <p>
       One package with no runtime dependencies. Modules that need a service use the one you already run: Redis for
-      {needsRedis.map((name, index) => <>{separatorBefore(index, needsRedis.length)}<code>{name}</code></>)}
-      ({mayUseRedis.map((name, index) => <>{separatorBefore(index, mayUseRedis.length)}<code>{name}</code></>)} can use
+      {list.formatToParts(needsRedis).map((part) => <>{part.type === "literal" && part.value}{part.type === "element" && <code>{part.value}</code>}</>)}
+      ({list.formatToParts(mayUseRedis).map((part) => <>{part.type === "literal" && part.value}{part.type === "element" && <code>{part.value}</code>}</>)} can use
       it too), and SQLite or Postgres for the <a href="/modules/orm">ORM</a>.
     </p>
   </details>

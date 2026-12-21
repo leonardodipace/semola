@@ -275,7 +275,7 @@ a.eyebrow:focus-visible .go {
   font-feature-settings: "calt" 0;
 }
 
-:is(.lead, .legend, .method, .note, .section-head p) code:not(pre code) {
+:is(.lead, .note, .section-head p) code:not(pre code) {
   background: none;
   padding: 0;
   color: inherit;
@@ -349,6 +349,13 @@ a.eyebrow:focus-visible .go {
   --btn-h: 2rem;
   padding-inline: var(--space-3);
   font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .icon-btn {

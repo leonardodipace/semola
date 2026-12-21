@@ -1,5 +1,11 @@
 import type { Element, Root } from "hast";
-import type { ShikiTransformer } from "shiki";
+import { createCssVariablesTheme, type ShikiTransformer } from "shiki";
+
+export const cssVariablesTheme = createCssVariablesTheme({
+  name: "semola",
+  variablePrefix: "--shiki-",
+  fontStyle: true,
+});
 
 const icon: Element = {
   type: "element",

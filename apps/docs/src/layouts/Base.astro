@@ -3,6 +3,7 @@ import { Font } from "astro:assets";
 import "../styles/global.css";
 import "../styles/code.css";
 import Footer from "../components/Footer.astro";
+import Grains from "../components/Grains.astro";
 import Nav from "../components/Nav.astro";
 import { SITE } from "../lib/site";
 
@@ -82,7 +83,6 @@ structured.push(...jsonLd);
     <script is:inline>
       (function () {
         var root = document.documentElement;
-        root.classList.add("js");
         var theme = null;
         try { theme = localStorage.getItem("theme"); } catch (e) {}
         if (theme !== "light" && theme !== "dark") {
@@ -128,6 +128,7 @@ structured.push(...jsonLd);
     </main>
     <Footer />
     <pagefind-modal></pagefind-modal>
+    <div class="toast" role="status"><Grains /><span class="toast-label"></span></div>
     <script>
       import "../scripts/site.ts";
     </script>

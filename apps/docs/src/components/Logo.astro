@@ -3,11 +3,8 @@
 import { Image } from "astro:assets";
 import logo from "../assets/logo.png";
 
-type Props = { eager?: boolean };
-const { eager = true } = Astro.props;
-
-let loading: "eager" | "lazy" = "lazy";
-if (eager) loading = "eager";
+type Props = { loading?: "eager" | "lazy" };
+const { loading = "eager" } = Astro.props;
 ---
 <Image class="logo" src={logo} width={30} height={30} widths={[60, 90]} sizes="30px" format="png" alt="" loading={loading} />
 

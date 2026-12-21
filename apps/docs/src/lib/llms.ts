@@ -63,21 +63,13 @@ ${reference}
 `;
 };
 
-// Quickstart copy only uses <code>: it becomes Markdown backticks. Any other tag fails the build.
-const plain = (html: string) => {
-  const text = html.replace(/<\/?code>/g, "`");
-  if (text.includes("<")) throw new Error(`llms-full: unexpected markup in quickstart text: ${html}`);
-
-  return text;
-};
-
 // /docs/getting-started is a site page, not a Markdown file: print its quickstarts.
 const gettingStarted = () => {
   const parts = ["# Get started", "Install with `bun add semola` (npm, pnpm and yarn work too), then pick a starting point."];
 
   for (const starter of STARTERS) {
     const code = sample(`start/${starter.file}`, starter.region);
-    parts.push(`## ${starter.label} (${starter.modules})`, plain(starter.lead), `\`\`\`ts\n${code}\n\`\`\``, plain(starter.run));
+    parts.push(`## ${starter.label} (${starter.modules})`, starter.lead, `\`\`\`ts\n${code}\n\`\`\``, starter.run);
   }
 
   return parts.join("\n\n");

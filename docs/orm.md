@@ -1,6 +1,6 @@
 ---
 title: ORM
-description: Semola ORM - typed tables, queries, and migrations for SQLite and Postgres on Bun and Node
+description: "Semola ORM: typed tables, queries, and migrations for SQLite and Postgres on Bun and Node"
 ---
 
 Define tables once, then use typed create, find, update, and delete helpers. Semola supports SQLite and Postgres on Bun and Node 22.18+, through the database client you already use.

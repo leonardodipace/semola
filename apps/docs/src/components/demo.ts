@@ -15,18 +15,6 @@ export const at = (classes: string, from: number, to?: number, style = "") => {
   return { class: className, style: styles.join("; ") };
 };
 
-export const bar = (classes: string, from: number, seconds: number, scale = 1, to?: number) => {
-  let className = `${classes} grow`;
-  const styles = [`--in: ${from}s`, `--d: ${seconds}s`, `--to: ${scale}`];
-
-  if (to !== undefined) {
-    className += " o";
-    styles.push(`--out: ${to}s`);
-  }
-
-  return { class: className, style: styles.join("; ") };
-};
-
 export const lines = <T extends { at: number }>(items: T[]) => items.map((item, index) => ({ ...item, until: items[index + 1]?.at }));
 
 const NUMBER = /-?\d+(?:\.\d+)?/g;

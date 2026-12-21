@@ -2,6 +2,7 @@
 import { getCollection, getEntry } from "astro:content";
 import { markdownOf } from "../lib/docs";
 import { llmsFullText, llmsText } from "../lib/llms";
+import InlineCode from "./InlineCode.astro";
 
 const index = await llmsText();
 const full = await llmsFullText();
@@ -35,7 +36,7 @@ const files = [
   {
     href: "/docs/queue.md",
     tag: `${twinCount} pages`,
-    text: "Every reference page, as Markdown: add <code>.md</code> to its URL.",
+    text: "Every reference page, as Markdown: add `.md` to its URL.",
     peek: peekOf(markdownOf(queue)),
   },
 ];
@@ -48,7 +49,7 @@ const files = [
           <span class="name mono">{file.href}</span>
           <span class="tag mono">{file.tag}</span>
         </span>
-        <span class="text" set:html={file.text} />
+        <span class="text"><InlineCode text={file.text} /></span>
         <span class="peek mono" aria-hidden="true">{file.peek.map((line) => <span>{line}</span>)}</span>
       </a>
     </li>

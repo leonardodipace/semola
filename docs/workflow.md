@@ -1,6 +1,6 @@
 ---
 title: Workflow
-description: Semola durable workflows - multi-step Redis jobs with resumable steps and retries
+description: "Semola durable workflows: multi-step Redis jobs with resumable steps and retries"
 ---
 
 Durable workflows on Redis. Event history, deterministic replay, inline steps, multi-replica leases, and crashed or stalled runs that any replica picks up once `lockTTL` passes.

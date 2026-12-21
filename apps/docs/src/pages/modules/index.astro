@@ -1,9 +1,7 @@
 ---
 import ModuleCard from "../../components/ModuleCard.astro";
 import Base from "../../layouts/Base.astro";
-import { GROUPS, MODULE_COUNT_TITLE, MODULE_COUNT_WORD, MODULES } from "../../lib/site";
-
-const idOf = (group: string) => `g-${group.replace(/\W+/g, "-")}`;
+import { GROUPS, groupId, MODULE_COUNT_TITLE, MODULE_COUNT_WORD, MODULES } from "../../lib/site";
 
 const blurbs: Record<(typeof GROUPS)[number], string> = {
   "HTTP and jobs": "Routes, background work, schedules and messages.",
@@ -26,9 +24,9 @@ const blurbs: Record<(typeof GROUPS)[number], string> = {
     {GROUPS.map((group) => {
       const items = MODULES.filter((module) => module.group === group);
       return (
-        <section class="group" aria-labelledby={idOf(group)}>
+        <section class="group" aria-labelledby={groupId(group)}>
           <div class="group-head">
-            <h2 id={idOf(group)}>{group}<span class="count tnum">{items.length}</span></h2>
+            <h2 id={groupId(group)}>{group}<span class="count tnum">{items.length}</span></h2>
             <p>{blurbs[group]}</p>
           </div>
           <ul class="cards">

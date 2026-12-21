@@ -110,21 +110,12 @@ const ariaCurrent = (linkSlug: string) => {
 </Base>
 
 <script>
-  import { mightThrowSync } from "semola/errors";
-
   const EDGE_PADDING = 48;
   // Anchors land at nav + 24 px.
   const READING_LINE = 120;
 
-  const scrollBehavior = (smooth: boolean) => {
-    if (!smooth) return "auto";
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return "auto";
-
-    return "smooth";
-  };
-
   // Scrolls the link's own box only: scrollIntoView would also move the window.
-  const keepInView = (link: HTMLElement, box: HTMLElement, smooth = false) => {
+  const keepInView = (link: HTMLElement, box: HTMLElement) => {
     if (box.scrollHeight <= box.clientHeight) return;
 
     const at = link.getBoundingClientRect();
@@ -132,29 +123,17 @@ const ariaCurrent = (linkSlug: string) => {
     const inView = at.top >= frame.top + EDGE_PADDING && at.bottom <= frame.bottom - EDGE_PADDING;
     if (inView) return;
 
-    box.scrollTo({
-      top: box.scrollTop + at.top - frame.top - (box.clientHeight - at.height) / 2,
-      behavior: scrollBehavior(smooth),
-    });
+    box.scrollTo({ top: box.scrollTop + at.top - frame.top - (box.clientHeight - at.height) / 2 });
   };
 
   // After load, so the page load itself forces no layout.
   const sidebar = document.querySelector<HTMLElement>(".sidebar");
   const here = sidebar?.querySelector<HTMLElement>('.sidebar-desktop [aria-current="page"]');
-  if (sidebar) {
-    if (here) window.addEventListener("load", () => requestAnimationFrame(() => keepInView(here, sidebar)), { once: true });
-  }
+  if (sidebar && here) window.addEventListener("load", () => requestAnimationFrame(() => keepInView(here, sidebar)), { once: true });
 
   const toc = document.querySelector<HTMLElement>(".toc");
   const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
-  // A malformed escape in a heading id would make decodeURIComponent throw.
-  const idOf = (link: HTMLAnchorElement) => {
-    const [, id] = mightThrowSync(() => decodeURIComponent(link.hash.slice(1)));
-
-    return id ?? link.hash.slice(1);
-  };
-
-  const targets = links.map((link) => document.getElementById(idOf(link)));
+  const targets = links.map((link) => document.getElementById(link.getAttribute("href")!.slice(1)));
   let marked = links[0];
   marked?.setAttribute("aria-current", "true");
 
@@ -188,7 +167,7 @@ const ariaCurrent = (linkSlug: string) => {
     // The TOC does not move while the reader is in it with the keyboard.
     if (toc.matches(":focus-within")) return;
 
-    keepInView(current, toc, true);
+    keepInView(current, toc);
   };
 
   let queued = false;
@@ -229,6 +208,10 @@ const ariaCurrent = (linkSlug: string) => {
     mask-image: linear-gradient(to bottom, transparent, #000 var(--space-8), #000 calc(100% - var(--space-8)), transparent);
     /* Focus scrolls a link clear of the fades. */
     scroll-padding-block: var(--space-10);
+  }
+
+  .toc {
+    scroll-behavior: smooth;
   }
 
   /* The boxes clip anything outside them, so the focus ring is drawn inside the link. */

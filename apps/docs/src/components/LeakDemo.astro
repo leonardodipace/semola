@@ -8,7 +8,7 @@ const code = sample("hero/leak.ts", "leak", { stripExpectError: true });
 const lines = code.split("\n");
 const line = lines.findIndex((text) => text.includes("return c.json(200, row)"));
 const character = lines[line]!.lastIndexOf("row");
-const html = await highlight(code, "ts", {
+const html = highlight(code, "ts", {
   decorations: [
     {
       start: { line, character },

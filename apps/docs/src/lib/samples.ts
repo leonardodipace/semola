@@ -5,7 +5,6 @@ import type { TwoslashInput } from "./twoslash";
 
 const EXAMPLES = fromSite("examples");
 const REGION_MARKER = /^\s*\/\/ #(end)?region/;
-const REGION_START = /^\s*\/\/ #region\b/;
 const REGION_END = /^\s*\/\/ #endregion\b/;
 
 type SampleOptions = {
@@ -20,9 +19,7 @@ const dedent = (lines: string[]) => {
   return lines.map((line) => line.slice(min));
 };
 
-const isRegionMarker = (line: string) => REGION_MARKER.test(line);
-
-const withoutMarkers = (lines: string[]) => lines.filter((line) => !isRegionMarker(line));
+const withoutMarkers = (lines: string[]) => lines.filter((line) => !REGION_MARKER.test(line));
 
 // Keyed by the code sample() returned; null marks code read in two different contexts, which gets no hovers.
 const sources = new Map<string, TwoslashInput | null>();
@@ -45,34 +42,14 @@ const register = (code: string, entry: TwoslashInput) => {
   sources.set(code, null);
 };
 
-const nameOf = (file: string, region?: string) => {
-  if (!region) return `examples/${file}`;
-
-  return `"${region}" in examples/${file}`;
-};
-
-// The matching #endregion, skipping any regions nested inside this one.
-const endOfRegion = (lines: string[], start: number) => {
-  let depth = 0;
-
-  return lines.findIndex((line, index) => {
-    if (index <= start) return false;
-    if (REGION_START.test(line)) depth++;
-    if (!REGION_END.test(line)) return false;
-    if (depth === 0) return true;
-
-    depth--;
-    return false;
-  });
-};
-
 const splitRegion = (all: string[], file: string, region?: string) => {
-  if (!region) return { body: all, before: [], after: [] };
+  if (!region) return { body: withoutMarkers(all), before: [], after: [] };
 
   const start = all.findIndex((line) => line.trim() === `// #region ${region}`);
   if (start === -1) throw new Error(`Region "${region}" not found in examples/${file}`);
 
-  const end = endOfRegion(all, start);
+  // Regions never nest, so the first #endregion after the start closes it.
+  const end = all.findIndex((line, index) => index > start && REGION_END.test(line));
   if (end === -1) throw new Error(`Region "${region}" in examples/${file} has no matching // #endregion`);
 
   return {
@@ -87,11 +64,11 @@ export const sample = (file: string, region?: string, options: SampleOptions = {
   const all = readFileSync(join(EXAMPLES, file), "utf8").replace(/\r/g, "").split("\n");
   const { body, before, after } = splitRegion(all, file, region);
 
-  let lines = withoutMarkers(body);
+  let lines = body;
   if (options.stripExpectError) lines = lines.filter((line) => !line.includes("@ts-expect-error"));
 
   const code = dedent(lines).join("\n").trim();
-  if (code === "") throw new Error(`Sample ${nameOf(file, region)} is empty`);
+  if (code === "") throw new Error(`Sample "${region ?? ""}" in examples/${file} is empty`);
 
   // Samples with lines removed no longer compile as shown, so they get no hovers.
   if (!options.stripExpectError) register(code, { file, before, shown: code, after });

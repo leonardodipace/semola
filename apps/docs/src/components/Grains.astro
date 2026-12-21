@@ -1,27 +1,17 @@
 ---
-// Gold is reserved for this mark and measured data.
 const grains = [
   { cx: 7.5, cy: 12, rx: 5.4, ry: 3.45, rotation: -18 },
   { cx: 18, cy: 11.4, rx: 4.95, ry: 3.3, rotation: 12 },
   { cx: 12.9, cy: 5.1, rx: 4.95, ry: 3.3, rotation: -24 },
 ];
 ---
-<svg class="grains" width="33" height="18" viewBox="0 0 33 18" aria-hidden="true">
+<svg class="toast-mark" width="29" height="16" viewBox="0 0 33 18" aria-hidden="true">
   {grains.map(({ cx, cy, rx, ry, rotation }) => (
-    <g transform={`rotate(${rotation} ${cx} ${cy})`}>
-      <ellipse class="shade" cx={cx + 0.6} cy={cy + 0.6} rx={rx} ry={ry} />
-      <ellipse cx={cx} cy={cy} rx={rx} ry={ry} />
+    <g class="drop">
+      <g transform={`rotate(${rotation} ${cx} ${cy})`}>
+        <ellipse class="shade" cx={cx + 0.6} cy={cy + 0.6} rx={rx} ry={ry} />
+        <ellipse cx={cx} cy={cy} rx={rx} ry={ry} />
+      </g>
     </g>
   ))}
 </svg>
-
-<style>
-  .grains {
-    flex: none;
-    fill: var(--brand);
-  }
-
-  .shade {
-    fill: color-mix(in oklch, var(--brand) 70%, black);
-  }
-</style>

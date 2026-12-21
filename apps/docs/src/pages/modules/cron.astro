@@ -2,6 +2,7 @@
 import CodeBlock from "../../components/CodeBlock.astro";
 import CronDemo from "../../components/CronDemo.astro";
 import Feature from "../../components/Feature.astro";
+import InlineCode from "../../components/InlineCode.astro";
 import Module from "../../layouts/Module.astro";
 import { examplesOf } from "../../lib/modules";
 
@@ -9,12 +10,12 @@ const [schedule, distributed] = examplesOf("cron");
 ---
 <Module module="cron">
   <Feature title={schedule!.title} id="example">
-    <p set:html={schedule!.text} />
+    <p><InlineCode text={schedule!.text} /></p>
     <CodeBlock slot="demo" code={schedule!.code} file={schedule!.name} />
   </Feature>
 
   <Feature title={distributed!.title} id="example-2" stack>
-    <p set:html={distributed!.text} />
+    <p><InlineCode text={distributed!.text} /></p>
     <div slot="demo" class="stack">
       <CronDemo />
       <CodeBlock code={distributed!.code} file={distributed!.name} />

@@ -120,13 +120,6 @@
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-.squiggle {
-  text-decoration: underline wavy var(--code-squiggle);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 3px;
-  text-decoration-skip-ink: none;
-}
-
 .copy-btn {
   display: inline-flex;
   align-items: center;
@@ -279,60 +272,6 @@
 .code.capped pre {
   max-height: 32rem;
   overflow-y: auto;
-  interpolate-size: allow-keywords;
-  transition: max-height 240ms var(--ease-out);
-}
-
-.code.capped.is-expanded pre {
-  max-height: max-content;
-  mask-image: none;
-}
-
-/* Reserve a band so the Expand pill sits on background, not on a line of code. */
-.code.capped:not(.is-expanded) pre {
-  padding-bottom: 56px;
-}
-
-.code.capped:not(.is-expanded)::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  z-index: 1;
-  height: 72px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--code-bg) 60%);
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-}
-
-.expand-btn {
-  position: absolute;
-  bottom: var(--space-3);
-  left: 50%;
-  z-index: 2;
-  translate: -50% 0;
-  height: 28px;
-  padding-inline: 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-full);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-sm);
-  font-size: var(--text-xs);
-  color: var(--text-2);
-  transition:
-    color var(--duration-1) var(--ease-out),
-    background-color var(--duration-1) var(--ease-out);
-}
-
-.expand-btn:hover {
-  color: var(--text);
-  background: var(--surface-hover);
-}
-
-.code.capped.is-expanded .expand-btn {
-  position: static;
-  translate: none;
-  display: block;
-  margin: 0 auto var(--space-3);
 }
 
 /* scripts/twoslash.ts puts .ts-popup on <body>, so no clipped container cuts it off. */

@@ -1,5 +1,6 @@
 ---
 import Icon from "../components/Icon.astro";
+import InlineCode from "../components/InlineCode.astro";
 import InstallCommand from "../components/InstallCommand.astro";
 import Base from "../layouts/Base.astro";
 import { npm } from "../lib/npm";
@@ -10,24 +11,9 @@ const oneDefinition = [
   { thing: "Handler types", assembled: "Inferred by @hono/zod-openapi", semola: "Route schema" },
   { thing: "OpenAPI document", assembled: "createRoute() beside the handler", semola: "Route schema" },
   { thing: "Typed client", assembled: "hono/client, from a type-only import of the app", semola: "Route handles, a runtime import of the server module" },
-  { thing: "Job payload type", assembled: "BullMQ generic, kept in sync by hand", semola: "<code>Queue</code> type parameter" },
-  { thing: "Table and row types", assembled: "Drizzle table definitions", semola: "<code>defineTable()</code>" },
-  { thing: "Workflow input and result", assembled: "Inngest event schemas", semola: "<code>defineWorkflow</code> type parameters" },
-];
-
-const adopt = [
-  {
-    title: "Start with one module",
-    text: "Run the queue next to the ORM you already have, or the ORM behind your current router. Add the rest when it fits.",
-  },
-  {
-    title: "Keep your validator",
-    text: "Routes and CLI commands accept <code>semola/schema</code> or any Standard Schema library, such as Zod, Valibot or ArkType.",
-  },
-  {
-    title: "Use the clients you run",
-    text: "On Bun, the Redis client and SQL driver are built in. Elsewhere, pass ioredis, node-redis or Valkey GLIDE for Redis, and <code>pg</code>, postgres.js or <code>node:sqlite</code> for the ORM.",
-  },
+  { thing: "Job payload type", assembled: "BullMQ generic, kept in sync by hand", semola: "`Queue` type parameter" },
+  { thing: "Table and row types", assembled: "Drizzle table definitions", semola: "`defineTable()`" },
+  { thing: "Workflow input and result", assembled: "Inngest event schemas", semola: "`defineWorkflow` type parameters" },
 ];
 ---
 <Base
@@ -66,7 +52,7 @@ const adopt = [
           </thead>
           <tbody>
             {oneDefinition.map((row) => (
-              <tr><th scope="row">{row.thing}</th><td data-label="Assembled stack">{row.assembled}</td><td class="semola" data-label="Semola" set:html={row.semola} /></tr>
+              <tr><th scope="row">{row.thing}</th><td data-label="Assembled stack">{row.assembled}</td><td class="semola" data-label="Semola"><InlineCode text={row.semola} /></td></tr>
             ))}
           </tbody>
         </table>
@@ -89,12 +75,18 @@ const adopt = [
         <p class="lead">Semola is a set of libraries, not a framework. It fits into the service you already run.</p>
       </div>
       <ul class="adopt">
-        {adopt.map((item) => (
-          <li>
-            <h3>{item.title}</h3>
-            <p set:html={item.text} />
-          </li>
-        ))}
+        <li>
+          <h3>Start with one module</h3>
+          <p>Run the queue next to the ORM you already have, or the ORM behind your current router. Add the rest when it fits.</p>
+        </li>
+        <li>
+          <h3>Keep your validator</h3>
+          <p>Routes and CLI commands accept <code>semola/schema</code> or any Standard Schema library, such as Zod, Valibot or ArkType.</p>
+        </li>
+        <li>
+          <h3>Use the clients you run</h3>
+          <p>On Bun, the Redis client and SQL driver are built in. Elsewhere, pass ioredis, node-redis or Valkey GLIDE for Redis, and <code>pg</code>, postgres.js or <code>node:sqlite</code> for the ORM.</p>
+        </li>
       </ul>
     </section>
 
@@ -235,13 +227,6 @@ const adopt = [
   .cta p {
     max-width: 44rem;
     color: var(--text-2);
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
   }
 
   @media (max-width: 860px) {

@@ -25,6 +25,8 @@ export const NAV = [
 
 export const GROUPS = ["HTTP and jobs", "Data and auth", "Utilities"] as const;
 
+export const groupId = (group: string) => `group-${group.replace(/\W+/g, "-")}`;
+
 export type ModuleInfo = {
   name: string;
   group: (typeof GROUPS)[number];
@@ -64,9 +66,6 @@ const MODULE_LIST: Omit<ModuleInfo, "page">[] = [
 ];
 
 export const MODULES: ModuleInfo[] = MODULE_LIST.map((module) => ({ ...module, page: `/modules/${module.name}` }));
-
-export const formatDate = (iso: string) =>
-  new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 type PackageJson = {
   exports: Record<string, unknown>;

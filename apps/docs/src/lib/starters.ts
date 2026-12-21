@@ -7,7 +7,7 @@ export const STARTERS = [
     file: "api.ts",
     region: "api",
     lead: "A route with a validated path parameter, served on port 3000 and called with a client typed from the route.",
-    run: "It prints the greeting and keeps serving, so <code>curl localhost:3000/hello/Ada</code> works too.",
+    run: "It prints the greeting and keeps serving, so `curl localhost:3000/hello/Ada` works too.",
     docs: { href: "/docs/api", text: "API docs" },
   },
   {
@@ -16,7 +16,7 @@ export const STARTERS = [
     modules: "queue",
     file: "jobs.ts",
     region: "jobs",
-    lead: "Enqueue a typed job and process it in the same file. Needs Redis on <code>localhost:6379</code>.",
+    lead: "Enqueue a typed job and process it in the same file. Needs Redis on `localhost:6379`.",
     run: "The worker prints the email line and keeps polling until you stop it.",
     docs: { href: "/docs/queue", text: "Queue docs" },
   },
@@ -26,8 +26,8 @@ export const STARTERS = [
     modules: "workflow",
     file: "workflow.ts",
     region: "workflow",
-    lead: "Two named steps saved in Redis as they finish, so a crashed run resumes after the last one. Needs Redis on <code>localhost:6379</code>.",
-    run: "<code>startSync()</code> waits for the run to finish, then the file prints its status and result.",
+    lead: "Two named steps saved in Redis as they finish, so a crashed run resumes after the last one. Needs Redis on `localhost:6379`.",
+    run: "`startSync()` waits for the run to finish, then the file prints its status and result.",
     docs: { href: "/docs/workflow", text: "Workflow docs" },
   },
   {

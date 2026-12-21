@@ -11,13 +11,6 @@ const ROOT_LINK = /\]\((\/[^/)][^)]*)\)/g;
 // Indented (inside a list item), ``` or ~~~, closed by the same marker.
 const CODE_FENCE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1/gm;
 
-// The reference docs are shared with the repository, so the site fixes their titles here.
-const TITLE_FIXES: Record<string, string> = { Otel: "OTel", Cli: "CLI", Api: "API", Orm: "ORM" };
-
-export const displayTitle = (title: string) => TITLE_FIXES[title] ?? title;
-
-export const displayDescription = (text: string) => text.replace(" - ", ": ");
-
 const hrefOf = (slug: string) => {
   if (slug === "index") return "/docs";
 
@@ -34,8 +27,8 @@ export const twinUrlOf = (slug: string) => {
 
 export const docGroups = async () => {
   const entries = await getCollection("docs");
-  const titles = new Map(entries.map((entry) => [entry.id, displayTitle(entry.data.title)]));
-  titles.set("index", "Introduction").set("getting-started", "Get started");
+  const titles = new Map(entries.map((entry) => [entry.id, entry.data.title]));
+  titles.set("getting-started", "Get started");
 
   const groups: DocGroup[] = [];
 
@@ -83,5 +76,4 @@ const twinLinks = (markdown: string) => {
   return output + absoluteLinks(markdown.slice(proseStart));
 };
 
-export const markdownOf = (entry: CollectionEntry<"docs">) =>
-  `# ${displayTitle(entry.data.title)}\n\n> ${displayDescription(entry.data.description)}\n\n${twinLinks(entry.body ?? "").trim()}\n`;
+export const markdownOf = (entry: CollectionEntry<"docs">) => `# ${entry.data.title}\n\n> ${entry.data.description}\n\n${twinLinks(entry.body ?? "").trim()}\n`;
