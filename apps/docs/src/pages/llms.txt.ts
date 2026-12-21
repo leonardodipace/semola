@@ -18,7 +18,7 @@ const describe = (slug: string, data: DocData) => {
 // https://llmstxt.org: a short, link-first summary for language models.
 export const GET: APIRoute = async () => {
   const docs = new Map((await getCollection("docs")).map((doc) => [doc.id, doc.data]));
-  const reference = docOrder()
+  const reference = (await docOrder())
     .map((link) => {
       const description = describe(link.slug, docs.get(link.slug));
       // The quickstart is a site page, not a library doc, so it has no Markdown twin.

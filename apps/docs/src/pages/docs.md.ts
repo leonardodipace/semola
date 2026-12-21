@@ -1,8 +1,6 @@
 import type { APIRoute } from "astro";
-import { readFileSync } from "node:fs";
-import { fromRepo } from "../lib/paths";
+import { getEntry } from "astro:content";
+import { markdownOf } from "../lib/docs";
 
-export const GET: APIRoute = () =>
-  new Response(readFileSync(fromRepo("docs", "index.md"), "utf8"), {
-    headers: { "Content-Type": "text/markdown; charset=utf-8" },
-  });
+export const GET: APIRoute = async () =>
+  new Response(markdownOf((await getEntry("docs", "index"))!), { headers: { "Content-Type": "text/markdown; charset=utf-8" } });

@@ -5,66 +5,8 @@
   a tint.
 */
 
-@font-face {
-  font-family: "Inter";
-  src: url("../fonts/inter.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("../fonts/jetbrains-mono.woff2") format("woff2");
-  font-weight: 100 800;
-  font-style: normal;
-  font-display: optional;
-}
-
-/* Metric-matched fallback so the swap to Inter does not move text. */
-@font-face {
-  font-family: "Inter Fallback";
-  src: local("Arial");
-  ascent-override: 90.44%;
-  descent-override: 22.52%;
-  line-gap-override: 0%;
-  size-adjust: 107.12%;
-}
-
-/* JetBrains Mono is monospaced (600/1000 em advance, 1020/300 ascent and
-   descent), so a fallback scaled to the same advance lays out identically.
-   One face per platform font, because each has its own advance width. */
-@font-face {
-  font-family: "JetBrains Mono Fallback";
-  src: local("Consolas");
-  size-adjust: 109.13%;
-  ascent-override: 93.47%;
-  descent-override: 27.49%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "JetBrains Mono Fallback Mac";
-  src: local("Menlo"), local("DejaVu Sans Mono");
-  size-adjust: 99.67%;
-  ascent-override: 102.34%;
-  descent-override: 30.1%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "JetBrains Mono Fallback Courier";
-  src: local("Courier New");
-  size-adjust: 99.98%;
-  ascent-override: 102.02%;
-  descent-override: 30.01%;
-  line-gap-override: 0%;
-}
-
 :root {
-  /* Type */
-  --font-sans: "Inter", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", "JetBrains Mono Fallback Mac", "JetBrains Mono Fallback Courier", ui-monospace, monospace;
+  /* Type. --font-sans and --font-mono come from the fonts in astro.config.mjs. */
 
   /* Modular scale, ratio 1.25 from 16px. Display sizes are fluid. */
   --text-2xs: 0.6875rem;  /* 11 */

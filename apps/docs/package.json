@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build --force && bun scripts/csp.ts",
+    "build": "astro build --force && bun scripts/search-index.ts",
     "preview": "astro preview",
     "check": "astro sync && tsc -p tsconfig.json && tsc -p tsconfig.src.json",
     "test": "bun test examples",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
+    "@floating-ui/dom": "^1.8.1",
     "astro": "7.5.1",
     "semola": "0.6.11",
     "shiki": "^4.6.1",
@@ -21,6 +22,7 @@
     "@shikijs/twoslash": "^4.6.1",
     "@types/bun": "^1.4.5",
     "ioredis": "^6.1.1",
+    "pagefind": "^1.6.0",
     "twoslash": "0.3.9",
     "typescript": "5.9.3"
   }

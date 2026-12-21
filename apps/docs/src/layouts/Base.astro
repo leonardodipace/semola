@@ -1,11 +1,9 @@
 ---
-import interUrl from "../fonts/inter.woff2?url";
-import monoUrl from "../fonts/jetbrains-mono.woff2?url";
+import { Font } from "astro:assets";
 import "../styles/global.css";
 import "../styles/code.css";
 import Footer from "../components/Footer.astro";
 import Nav from "../components/Nav.astro";
-import Search from "../components/Search.astro";
 import { SITE } from "../lib/site";
 
 type Crumb = { name: string; path: string };
@@ -73,8 +71,8 @@ const structured: Record<string, unknown>[] = [
       })();
     </script>
 
-    <link rel="preload" href={interUrl} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={monoUrl} as="font" type="font/woff2" crossorigin />
+    <Font cssVariable="--font-sans" preload />
+    <Font cssVariable="--font-mono" preload />
     <meta name="theme-color" content="#0e0e0d" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
@@ -103,11 +101,11 @@ const structured: Record<string, unknown>[] = [
   <body>
     <a href="#main" class="skip-link">Skip to content</a>
     <Nav />
-    <main id="main" tabindex="-1">
+    <main id="main" tabindex="-1" data-pagefind-body={noindex ? undefined : ""} data-pagefind-meta={`title:${title}`}>
       <slot />
     </main>
     <Footer />
-    <Search />
+    <pagefind-modal></pagefind-modal>
     <script>
       import "../scripts/site.ts";
     </script>

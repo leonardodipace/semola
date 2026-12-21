@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getEntry } from "astro:content";
-import { displayDescription, displayTitle, docOrder } from "../lib/docs";
+import { docOrder, markdownOf } from "../lib/docs";
 import { sample } from "../lib/samples";
 import { SITE } from "../lib/site";
 import { STARTERS } from "../lib/starters";
@@ -24,18 +24,17 @@ const gettingStarted = () => {
   return parts.join("\n\n");
 };
 
-// A reference page as Markdown: the frontmatter becomes a title and a summary line,
-// so "---" in this file only ever separates pages.
+// A reference page as Markdown, so "---" in this file only ever separates pages.
 const page = async (slug: string) => {
   if (slug === "getting-started") return gettingStarted();
   const entry = await getEntry("docs", slug);
-  if (!entry?.body) throw new Error(`llms-full: no docs/${slug}.md in the docs collection`);
-  return `# ${displayTitle(entry.data.title)}\n\n> ${displayDescription(entry.data.description)}\n\n${entry.body.trim()}`;
+  if (!entry) throw new Error(`llms-full: no docs/${slug}.md in the docs collection`);
+  return markdownOf(entry).trim();
 };
 
 // Every reference page in one file, in sidebar order, for language models.
 export const GET: APIRoute = async () => {
-  const pages = await Promise.all(docOrder().map((link) => page(link.slug)));
+  const pages = await Promise.all((await docOrder()).map((link) => page(link.slug)));
   const text = `# Semola\n\n> ${SITE.description}\n\n${pages.join("\n\n---\n\n")}\n`;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 };

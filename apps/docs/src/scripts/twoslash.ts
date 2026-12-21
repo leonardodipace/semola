@@ -1,7 +1,9 @@
 // Type hovers on code samples. Each `.ts-hover` token names a <template>
 // (`data-type`) holding the type the compiler reports for it. One popup,
-// fixed to the viewport, shows that template next to the token: on pointer
+// placed by Floating UI, shows that template next to the token: on pointer
 // hover, on keyboard focus or on tap. Arrow keys move between tokens.
+
+import { autoUpdate, computePosition, flip, hide as hideMiddleware, offset, shift, size } from "@floating-ui/dom";
 
 const popup = document.createElement("div");
 popup.className = "ts-popup";
@@ -10,33 +12,35 @@ popup.setAttribute("role", "tooltip");
 popup.hidden = true;
 
 let current: HTMLElement | undefined;
+let stopFollowing: (() => void) | undefined;
 let hideTimer = 0;
-const MARGIN = 8;
-const GAP = 6;
 
 const tokenOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>(".ts-hover") : null);
 
-const place = () => {
+// Above the token, as an editor shows it, unless only below has room; kept inside the
+// viewport, and closed once the token scrolls out of view.
+const place = async () => {
   if (!current) return;
-  const box = current.getBoundingClientRect();
-  const width = document.documentElement.clientWidth;
-  const height = innerHeight;
-  if (box.bottom < 0 || box.top > height) return hide();
-  // Measure at the left edge, so the popup's width is its own, not what is left of the row.
-  popup.style.left = "0px";
-  popup.style.maxWidth = `${Math.min(576, width - 2 * MARGIN)}px`;
-  popup.style.maxHeight = "";
-  const above = box.top - GAP - MARGIN;
-  const below = height - box.bottom - GAP - MARGIN;
-  let size = popup.offsetHeight;
-  // Above the token, as an editor shows it, unless only below has room.
-  const up = size <= above || (size > below && above > below);
-  if (size > (up ? above : below)) {
-    popup.style.maxHeight = `${Math.max(up ? above : below, 64)}px`;
-    size = popup.offsetHeight;
-  }
-  popup.style.top = `${up ? box.top - GAP - size : box.bottom + GAP}px`;
-  popup.style.left = `${Math.max(MARGIN, Math.min(box.left, width - popup.offsetWidth - MARGIN))}px`;
+  const { x, y, middlewareData } = await computePosition(current, popup, {
+    strategy: "fixed",
+    placement: "top-start",
+    middleware: [
+      offset(6),
+      flip({ padding: 8 }),
+      shift({ padding: 8 }),
+      size({
+        padding: 8,
+        apply: ({ availableWidth, availableHeight }) => {
+          popup.style.maxWidth = `min(36rem, ${availableWidth}px)`;
+          popup.style.maxHeight = `min(20rem, 60vh, ${Math.max(availableHeight, 64)}px)`;
+        },
+      }),
+      hideMiddleware(),
+    ],
+  });
+  if (middlewareData.hide?.referenceHidden) return hide();
+  popup.style.left = `${x}px`;
+  popup.style.top = `${y}px`;
 };
 
 const show = (token: HTMLElement) => {
@@ -53,13 +57,16 @@ const show = (token: HTMLElement) => {
   popup.hidden = false;
   popup.scrollTop = 0;
   token.setAttribute("aria-describedby", popup.id);
-  place();
+  stopFollowing?.();
+  stopFollowing = autoUpdate(token, popup, place);
 };
 
 const hide = () => {
   clearTimeout(hideTimer);
   current?.removeAttribute("aria-describedby");
   current = undefined;
+  stopFollowing?.();
+  stopFollowing = undefined;
   popup.hidden = true;
 };
 
@@ -130,14 +137,5 @@ document.addEventListener("keydown", (event) => {
   next.focus();
   next.scrollIntoView({ block: "nearest", inline: "nearest" });
 });
-
-addEventListener("resize", place);
-addEventListener(
-  "scroll",
-  (event) => {
-    if (current && !popup.contains(event.target as Node)) place();
-  },
-  { capture: true, passive: true },
-);
 
 export {};

@@ -1,24 +1,21 @@
-import { readFileSync } from "node:fs";
-import { fromRepo } from "./paths";
-
-type MetaFile = { title: string; pages: string[] };
+import { type CollectionEntry, getCollection } from "astro:content";
+import meta from "../../../../docs/meta.json";
 
 type DocLink = { slug: string; href: string; title: string };
 type DocGroup = { title: string; links: DocLink[] };
 
-const meta: MetaFile = JSON.parse(readFileSync(fromRepo("docs", "meta.json"), "utf8"));
-
-const titleOf = (slug: string) => {
-  if (slug === "getting-started") return "Get started";
-  if (slug === "index") return "Introduction";
-  const source = readFileSync(fromRepo("docs", `${slug}.md`), "utf8");
-  return displayTitle(source.match(/^title:\s*(.+)$/m)?.[1]?.trim() ?? slug);
-};
+// The reference docs are shared with the repository; these fix how their
+// frontmatter reads on the site without editing the files.
+const TITLE_FIXES: Record<string, string> = { Otel: "OTel", Cli: "CLI", Api: "API", Orm: "ORM" };
+export const displayTitle = (title: string) => TITLE_FIXES[title] ?? title;
+export const displayDescription = (text: string) => text.replace(" - ", ": ");
 
 export const hrefOf = (slug: string) => (slug === "index" ? "/docs" : `/docs/${slug}`);
 
 /** Sidebar groups, in the order the library's docs/meta.json declares. */
-export const docGroups = () => {
+export const docGroups = async () => {
+  const titles = new Map((await getCollection("docs")).map((entry) => [entry.id, displayTitle(entry.data.title)]));
+  titles.set("index", "Introduction").set("getting-started", "Get started");
   const groups: DocGroup[] = [];
   for (const page of meta.pages) {
     const separator = page.match(/^---(.+)---$/);
@@ -27,23 +24,16 @@ export const docGroups = () => {
       continue;
     }
     const group = groups.at(-1);
+    const title = titles.get(page);
     if (!group) throw new Error(`docs/meta.json: "${page}" comes before the first ---Group--- separator`);
-    group.links.push({ slug: page, href: hrefOf(page), title: titleOf(page) });
+    if (!title) throw new Error(`docs/meta.json: "${page}" has no docs/${page}.md`);
+    group.links.push({ slug: page, href: hrefOf(page), title });
   }
   return groups;
 };
 
-export const docOrder = () => docGroups().flatMap((group) => group.links);
+export const docOrder = async () => (await docGroups()).flatMap((group) => group.links);
 
-export const neighbors = (slug: string) => {
-  const order = docOrder();
-  const index = order.findIndex((link) => link.slug === slug);
-  if (index === -1) return { prev: undefined, next: undefined };
-  return { prev: order[index - 1], next: order[index + 1] };
-};
-
-// The reference docs are shared with the repository; these fix how their
-// frontmatter reads on the site without editing the files.
-const TITLE_FIXES: Record<string, string> = { Otel: "OTel", Cli: "CLI", Api: "API", Orm: "ORM" };
-export const displayTitle = (title: string) => TITLE_FIXES[title] ?? title;
-export const displayDescription = (text: string) => text.replace(" - ", ": ");
+/** A reference page as Markdown: the frontmatter becomes a title and a summary line. */
+export const markdownOf = (entry: CollectionEntry<"docs">) =>
+  `# ${displayTitle(entry.data.title)}\n\n> ${displayDescription(entry.data.description)}\n\n${(entry.body ?? "").trim()}\n`;

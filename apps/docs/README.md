@@ -8,7 +8,7 @@ Bun is the only runtime the site needs. Redis and Postgres are needed only for t
 
 ```sh
 bun install
-bun run build      # read the latest version from npm, build, hash inline scripts into the CSP
+bun run build      # read the latest version from npm, build, index the pages for search
 bun run preview    # serve dist/ on http://localhost:4321 (without the _headers rules)
 bun run dev        # Astro dev server
 bun run check      # type-check samples, scripts and pages (no network)
@@ -17,7 +17,7 @@ bun run test       # run every sample's tests
 
 ## What the build reads
 
-The build is one npm fetch plus `astro build`. It reads, and never rewrites, the recorded files in `src/data`.
+The build is one npm fetch, `astro build` and a Pagefind index of the output. It reads, and never rewrites, the recorded files in `src/data`.
 
 - `src/lib/npm.ts` reads the latest version, its publish date and provenance from the npm registry. A failed request fails the build. Release notes are not copied: the site links to GitHub Releases.
 - `src/lib/site.ts` reads `node_modules/semola/package.json` and fails if the module list on the site no longer matches the package's `exports`, if `dependencies` is not empty, or if the license is no longer MIT.
@@ -55,13 +55,13 @@ Each file starts with `recordedAt` and `semola`: when it was recorded and agains
 
 ```
 src/pages        routes; /docs/[...slug] renders ../docs/*.md
-src/components   Nav, Footer, Search, CodeBlock, Terminal, Footprint, the demos (DemoFrame and *Demo)
+src/components   Nav, Footer, CodeBlock, Terminal, Footprint, the demos (DemoFrame and *Demo)
 src/layouts      Base (head, SEO, JSON-LD), Docs, Module
 src/styles       tokens.css (OKLCH, type, space), global.css, code.css, prose.css
-src/scripts      site.ts (theme, copy, search, tabs, shortcuts), twoslash.ts (type hovers)
+src/scripts      site.ts (theme, copy, search loader, tabs, shortcuts), twoslash.ts (type hovers)
 src/data         recorded JSON, written by `bun run record`; do not edit by hand
 examples         compiled, tested sample sources
-scripts          record (measure-*, build-artifacts, capture-transcripts), csp
+scripts          record (measure-*, build-artifacts, capture-transcripts), search-index
 public           _headers, _redirects, icons, manifest, og.png (the share image)
 ```
 

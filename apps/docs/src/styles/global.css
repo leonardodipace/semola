@@ -455,6 +455,31 @@ kbd {
   }
 }
 
+/* Search: Pagefind's modal in the site's colors and type, in either theme. */
+pagefind-modal {
+  --pf-text: var(--text);
+  --pf-text-secondary: var(--text-2);
+  --pf-text-muted: var(--text-3);
+  --pf-background: var(--surface-1);
+  --pf-border: var(--line);
+  --pf-border-focus: var(--line-strong);
+  --pf-hover: var(--surface-hover);
+  --pf-mark: var(--text);
+  --pf-skeleton: var(--surface-2);
+  --pf-skeleton-shine: var(--surface-3);
+  --pf-scroll-shadow: var(--line);
+  --pf-outline-focus: var(--line-focus);
+  --pf-shadow-lg: var(--shadow-pop);
+  --pf-modal-backdrop: oklch(0.1 0 0 / 0.5);
+  --pf-font: var(--font-sans);
+  --pf-input-font-size: var(--text-md);
+  --pf-result-title-font-size: var(--text-sm);
+  --pf-result-excerpt-font-size: var(--text-sm);
+  --pf-border-radius: var(--radius-md);
+  --pf-modal-max-width: 40rem;
+  --pf-modal-top: 12vh;
+}
+
 /* Toast */
 .toast {
   position: fixed;

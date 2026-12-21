@@ -52,21 +52,7 @@ import Base from "../layouts/Base.astro";
 </Base>
 
 <script>
-  type Entry = { t: string; u: string };
-
-  const distance = (a: string, b: string) => {
-    const row = Array.from({ length: b.length + 1 }, (_, index) => index);
-    for (let i = 1; i <= a.length; i++) {
-      let previous = row[0]!;
-      row[0] = i;
-      for (let j = 1; j <= b.length; j++) {
-        const current = row[j]!;
-        row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1));
-        previous = current;
-      }
-    }
-    return row[b.length]!;
-  };
+  type Pagefind = { search(query: string): Promise<{ results: { data(): Promise<{ url: string; meta: { title?: string } }> }[] }> };
 
   // A bad URL can carry a malformed escape such as /100%; show it as typed.
   let decoded = location.pathname;
@@ -77,36 +63,24 @@ import Base from "../layouts/Base.astro";
   const pathElement = document.querySelector("[data-path]");
   if (pathElement) pathElement.textContent = path;
 
+  // The pages the search index finds for the last part of the address: /docs/queues finds the queue docs.
   const suggest = async () => {
-    const response = await fetch("/search.json");
-    if (!response.ok) return;
-    const entries: Entry[] = await response.json();
-    const pages = new Map<string, string>();
-    for (const entry of entries) if (!entry.u.includes("#") && !pages.has(entry.u)) pages.set(entry.u, entry.t);
-
-    const last = path.split("/").pop() ?? "";
-    const ranked = [...pages]
-      .map(([url, title]) => {
-        const whole = distance(path, url) / Math.max(path.length, url.length);
-        const tail = distance(last, url.split("/").pop() ?? "") / Math.max(last.length, 1);
-        return { url, title, tail, cost: Math.min(whole, tail) };
-      })
-      // A close whole path is not enough: a mistyped /docs/queue is near /docs/otel as a whole, but not in its last segment.
-      .filter((item) => item.cost <= 0.4 && item.tail <= 0.5 && item.url !== "/")
-      .sort((a, b) => a.cost - b.cost)
-      .slice(0, 3);
-
-    if (ranked.length === 0) return;
+    const words = path.split("/").pop()?.replace(/[-_.]+/g, " ").trim();
+    if (!words) return;
+    const pagefind: Pagefind = await import(/* @vite-ignore */ "/pagefind/pagefind.js");
+    const { results } = await pagefind.search(words);
+    const pages = (await Promise.all(results.slice(0, 4).map((result) => result.data()))).filter((page) => page.url !== "/").slice(0, 3);
+    if (pages.length === 0) return;
     const list = document.querySelector("[data-suggest-list]")!;
-    for (const item of ranked) {
-      const li = document.createElement("li");
+    for (const page of pages) {
       const link = document.createElement("a");
-      link.href = item.url;
+      link.href = page.url;
       link.innerHTML = `<span class="mono"></span><span class="title"></span>`;
-      link.querySelector(".mono")!.textContent = item.url;
-      link.querySelector(".title")!.textContent = item.title;
-      li.append(link);
-      list.append(li);
+      link.querySelector(".mono")!.textContent = page.url;
+      link.querySelector(".title")!.textContent = page.meta.title ?? "";
+      const item = document.createElement("li");
+      item.append(link);
+      list.append(item);
     }
     document.querySelector<HTMLElement>("[data-suggest]")!.hidden = false;
   };

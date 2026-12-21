@@ -1,16 +1,10 @@
 import type { APIRoute, GetStaticPaths } from "astro";
-import { readFileSync } from "node:fs";
-import { docOrder } from "../../lib/docs";
-import { fromRepo } from "../../lib/paths";
+import { type CollectionEntry, getCollection } from "astro:content";
+import { markdownOf } from "../../lib/docs";
 
-// Raw Markdown for each reference page, for tools and language models.
-export const getStaticPaths: GetStaticPaths = () =>
-  docOrder()
-    .filter((link) => link.slug !== "index" && link.slug !== "getting-started")
-    .map((link) => ({ params: { slug: link.slug } }));
+// Each reference page as Markdown, for tools and language models.
+export const getStaticPaths: GetStaticPaths = async () =>
+  (await getCollection("docs")).filter((entry) => entry.id !== "index").map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
 
-export const GET: APIRoute = ({ params }) => {
-  const slug = params.slug ?? "";
-  const markdown = readFileSync(fromRepo("docs", `${slug}.md`), "utf8");
-  return new Response(markdown, { headers: { "Content-Type": "text/markdown; charset=utf-8" } });
-};
+export const GET: APIRoute<{ entry: CollectionEntry<"docs"> }> = ({ props }) =>
+  new Response(markdownOf(props.entry), { headers: { "Content-Type": "text/markdown; charset=utf-8" } });

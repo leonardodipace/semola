@@ -1,6 +1,6 @@
 ---
 import Icon from "../components/Icon.astro";
-import { docGroups, neighbors } from "../lib/docs";
+import { docGroups } from "../lib/docs";
 import { SITE } from "../lib/site";
 import Base from "./Base.astro";
 
@@ -15,14 +15,17 @@ type Props = {
 };
 
 const { title, description, slug, headings, editPath, eyebrow } = Astro.props;
-const groups = docGroups();
-const { prev, next } = neighbors(slug);
+const groups = await docGroups();
+const order = groups.flatMap((group) => group.links);
+const index = order.findIndex((link) => link.slug === slug);
+const prev = order[index - 1];
+const next = order[index + 1];
 const toc = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
 const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "Docs", path: "/docs" }, { name: title, path: `/docs/${slug}` }];
 ---
 <Base title={slug === "index" ? "Docs" : title} description={description} breadcrumbs={crumbs}>
   <div class="docs container">
-    <aside class="sidebar" aria-label="Documentation">
+    <aside class="sidebar" aria-label="Documentation" data-pagefind-ignore>
       <details class="sidebar-mobile">
         <summary><span><span class="faint">Docs / </span>{slug === "index" ? "Introduction" : title}</span><Icon name="chevron" size={14} class="chevron" /></summary>
         <nav aria-label="Documentation, mobile">
@@ -46,12 +49,12 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
 
     <article class="doc">
       <header class="doc-head">
-        <p class="eyebrow">{eyebrow}</p>
+        <p class="eyebrow" data-pagefind-ignore>{eyebrow}</p>
         <h1>{title}</h1>
         <p class="doc-lead">{description}</p>
       </header>
       {toc.length > 0 && (
-        <details class="toc-mobile">
+        <details class="toc-mobile" data-pagefind-ignore>
           <summary><span>On this page <span class="faint">({toc.length} sections)</span></span><Icon name="chevron" size={14} class="chevron" /></summary>
           <nav aria-label="On this page">
             <ul>
@@ -65,7 +68,7 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
       <div class="prose">
         <slot />
       </div>
-      <footer class="doc-foot">
+      <footer class="doc-foot" data-pagefind-ignore>
         <nav class="pager" aria-label="Previous and next page">
           {prev ? <a class="prev" href={prev.href}><span class="faint">Previous</span><span>{prev.title}</span></a> : <span />}
           {next && <a class="next" href={next.href}><span class="faint">Next</span><span>{next.title}</span></a>}
@@ -76,7 +79,7 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
       </footer>
     </article>
 
-    <aside class="toc" aria-label="On this page">
+    <aside class="toc" aria-label="On this page" data-pagefind-ignore>
       {toc.length > 0 && (
         <>
           <p class="group-title">On this page</p>
@@ -115,96 +118,42 @@ const crumbs = slug === "index" ? [{ name: "Docs", path: "/docs" }] : [{ name: "
     window.addEventListener("load", () => requestAnimationFrame(() => keepInView(here, sidebar)), { once: true });
   }
 
-  // The current section in the TOC.
+  // The current section in the TOC: the last heading at or above the reading line
+  // (anchors land at nav + 24 px), or at the bottom of the page the last one on screen,
+  // since a short final section never reaches the line. The TOC follows along unless
+  // the reader is in it with the keyboard.
   const toc = document.querySelector<HTMLElement>(".toc");
-  const links = new Map<string, HTMLAnchorElement>();
-  for (const link of document.querySelectorAll<HTMLAnchorElement>(".toc a")) links.set(link.hash.slice(1), link);
-  // The TOC follows the page only while the reader leaves it alone: no keyboard focus in
-  // it, and no mouse movement, wheel, drag, touch or key in it for 1.5 s. A resting
-  // pointer does not count: the TOC is sticky, so it sits under a pointer left on it.
-  let handledUntil = 0;
-  const handled = () => (handledUntil = performance.now() + 1500);
-  for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) toc?.addEventListener(type, handled, { passive: true });
-  toc?.addEventListener("pointermove", (event) => event.pointerType === "mouse" && handled(), { passive: true });
-  // A follow under way stops where it is when the mouse arrives.
-  toc?.addEventListener("pointerenter", (event) => {
-    if (event.pointerType !== "mouse") return;
-    handled();
-    toc.scrollTo({ top: toc.scrollTop });
-  });
-  const focused = () => !!toc?.querySelector(":focus-visible");
-  if (links.size) {
-    const targets = [...links.keys()].map((id) => document.getElementById(id)).filter((target) => target !== null);
-    let marked: string | undefined;
-    // A follow held back while the reader used the TOC runs once they let go: on a
-    // timer, or when keyboard focus leaves, without waiting for another scroll.
-    let behind = false;
-    let retry = 0;
-    const catchUp = () => {
-      const link = marked ? links.get(marked) : undefined;
-      if (!behind || !link || !toc || focused()) return;
-      const wait = handledUntil - performance.now();
-      clearTimeout(retry);
-      if (wait > 0) {
-        retry = window.setTimeout(catchUp, wait + 50);
-        return;
-      }
-      behind = false;
-      keepInView(link, toc, true);
-    };
-    toc?.addEventListener("focusout", () => setTimeout(catchUp, 0));
-    const mark = (id: string | undefined, follow = false) => {
-      if (id !== marked) {
-        marked = id;
-        for (const [key, link] of links) {
-          if (key === id) link.setAttribute("aria-current", "true");
-          else link.removeAttribute("aria-current");
-        }
-        if (follow) behind = true;
-      }
-      catchUp();
-    };
-    // A TOC click marks its own link, and scrolling stays out of it until the jump settles.
-    let clickedUntil = 0;
-    for (const [id, link] of links) {
-      link.addEventListener("click", () => {
-        mark(id);
-        clickedUntil = performance.now() + 600;
-      });
+  const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
+  const targets = links.map((link) => document.getElementById(link.hash.slice(1)));
+  let marked = links[0];
+  marked?.setAttribute("aria-current", "true");
+  const update = () => {
+    const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+    let current = links[0];
+    for (const [index, target] of targets.entries()) {
+      const top = target?.getBoundingClientRect().top ?? Infinity;
+      if (top <= 120 || (atBottom && top < window.innerHeight)) current = links[index];
+      else break;
     }
-    // Current = the last heading at or above the reading line (anchors land at nav + 24 px).
-    // At the bottom of the page, the last heading on screen, since short final sections
-    // can never reach the line. Recomputed on every scroll, at most once a frame, so
-    // Home, End and fast scrolls never leave a stale entry lit.
-    const line = 120;
-    const update = () => {
-      if (performance.now() < clickedUntil) return;
-      let current = targets[0]?.id;
-      const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-      for (const target of targets) {
-        const top = target.getBoundingClientRect().top;
-        if (top <= line || (atBottom && top < window.innerHeight)) current = target.id;
-        else break;
-      }
-      mark(current, true);
-    };
-    let queued = false;
-    window.addEventListener(
-      "scroll",
-      () => {
-        if (queued) return;
-        queued = true;
-        requestAnimationFrame(() => {
-          queued = false;
-          update();
-        });
-      },
-      { passive: true },
-    );
-    // On load, mark the first entry without reading layout, which would force a full
-    // synchronous layout. A hash jump or a restored scroll fires a scroll event, which corrects it.
-    mark(targets[0]?.id);
-  }
+    if (!current || current === marked) return;
+    marked?.removeAttribute("aria-current");
+    current.setAttribute("aria-current", "true");
+    marked = current;
+    if (toc && !toc.matches(":focus-within")) keepInView(current, toc, true);
+  };
+  let queued = false;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        update();
+      });
+    },
+    { passive: true },
+  );
 </script>
 
 <style>
