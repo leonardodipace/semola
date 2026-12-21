@@ -73,21 +73,10 @@ const jsonLd = [
     </div>
   </section>
 
-  <section class="section defer" id="agents" aria-labelledby="agents-title">
-    <div class="container">
-      <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/llms.txt"><span class="idx">02</span>Agents<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="agents-title">Docs your agent can read.</h2>
-        <p class="lead">The same docs, in the formats coding agents look for. The site builds them from the pages you read.</p>
-      </div>
-      <div data-reveal><AgentDocs /></div>
-    </div>
-  </section>
-
   <section class="section band major defer" id="durability" aria-labelledby="durability-title">
     <div class="container">
       <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/modules/workflow#recovery"><span class="idx">03</span>Durability<Icon name="arrow" size={12} class="go" /></a>
+        <a class="eyebrow" href="/modules/workflow#recovery"><span class="idx">02</span>Durability<Icon name="arrow" size={12} class="go" /></a>
         <h2 class="h-section" id="durability-title">Kill the process. The workflow picks up where it died.</h2>
         <p class="lead">
           Each step's result is saved to Redis before the next one starts. If the process dies, another one
@@ -101,7 +90,7 @@ const jsonLd = [
   <section class="section defer" id="modules" aria-labelledby="modules-title">
     <div class="container">
       <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/modules"><span class="idx">04</span>Modules<Icon name="arrow" size={12} class="go" /></a>
+        <a class="eyebrow" href="/modules"><span class="idx">03</span>Modules<Icon name="arrow" size={12} class="go" /></a>
         <h2 class="h-section" id="modules-title">{MODULE_COUNT_TITLE} modules, loaded only when imported.</h2>
         <p class="lead">
           Each module is its own subpath, from <code>semola/api</code> to <code>semola/prompts</code>. Start with one and
@@ -115,7 +104,7 @@ const jsonLd = [
   <section class="section quiet defer" id="works-with" aria-labelledby="works-with-title">
     <div class="container">
       <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/docs/schema"><span class="idx">05</span>Works with<Icon name="arrow" size={12} class="go" /></a>
+        <a class="eyebrow" href="/docs/schema"><span class="idx">04</span>Works with<Icon name="arrow" size={12} class="go" /></a>
         <h2 class="h-section" id="works-with-title">Bring your own validator.</h2>
         <p class="lead">
           The same route with the schema library you already use. On Bun, the server, SQL and Redis clients are built
@@ -123,6 +112,17 @@ const jsonLd = [
         </p>
       </div>
       <div data-reveal><WorksWith /></div>
+    </div>
+  </section>
+
+  <section class="section defer" id="agents" aria-labelledby="agents-title">
+    <div class="container">
+      <div class="section-head" data-reveal>
+        <a class="eyebrow" href="/llms.txt"><span class="idx">05</span>Agents<Icon name="arrow" size={12} class="go" /></a>
+        <h2 class="h-section" id="agents-title">Docs your agent can read.</h2>
+        <p class="lead">The same docs, in the formats coding agents look for. The site builds them from the pages you read.</p>
+      </div>
+      <div data-reveal><AgentDocs /></div>
     </div>
   </section>
 
