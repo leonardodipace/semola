@@ -1,0 +1,138 @@
+---
+import { getCollection, getEntry } from "astro:content";
+import { markdownOf } from "../lib/docs";
+import { llmsFullText, llmsText } from "../lib/llms";
+
+const index = await llmsText();
+const full = await llmsFullText();
+const twinCount = (await getCollection("docs")).length;
+
+const queue = await getEntry("docs", "queue");
+if (!queue) throw new Error("AgentDocs: no docs/queue.md in the docs collection");
+
+const linkCount = index.split("\n").filter((line) => line.startsWith("- [")).length;
+const fullKb = Math.round(new TextEncoder().encode(full).length / 1024);
+
+const peekOf = (text: string) =>
+  text
+    .split("\n")
+    .filter((line) => line.trim())
+    .slice(0, 3);
+
+const files = [
+  {
+    href: "/llms.txt",
+    tag: `${linkCount} links`,
+    text: "The index. One line per page, so an agent can pick what to read.",
+    peek: peekOf(index),
+  },
+  {
+    href: "/llms-full.txt",
+    tag: `${fullKb} KB`,
+    text: "Everything in one file, for a prompt or a project's context.",
+    peek: peekOf(full),
+  },
+  {
+    href: "/docs/queue.md",
+    tag: `${twinCount} pages`,
+    text: "Any docs URL with <code>.md</code> on the end, as Markdown.",
+    peek: peekOf(markdownOf(queue)),
+  },
+];
+---
+<ul class="files">
+  {files.map((file) => (
+    <li>
+      <a class="file" href={file.href}>
+        <span class="top">
+          <span class="name mono">{file.href}</span>
+          <span class="tag mono">{file.tag}</span>
+        </span>
+        <span class="text" set:html={file.text} />
+        <span class="peek mono" aria-hidden="true">{file.peek.map((line) => <span>{line}</span>)}</span>
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .files {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+    padding: 0;
+    list-style: none;
+  }
+
+  .file {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: var(--space-3);
+    height: 100%;
+    padding: var(--space-5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    box-shadow: var(--highlight-top);
+    color: inherit;
+    text-decoration: none;
+    transition:
+      border-color var(--duration-2) var(--ease-out),
+      box-shadow var(--duration-2) var(--ease-out);
+  }
+
+  .file:hover,
+  .file:focus-visible {
+    border-color: color-mix(in oklch, var(--text) 22%, transparent);
+    box-shadow: var(--highlight-top), var(--shadow-md);
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .name {
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .tag {
+    flex-shrink: 0;
+    padding: 1px 8px;
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: var(--text-xs);
+  }
+
+  .text {
+    color: var(--text-2);
+    font-size: var(--text-sm);
+  }
+
+  .peek {
+    display: grid;
+    margin-top: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--bg-sunken);
+    color: var(--text-3);
+    font-size: var(--text-xs);
+    line-height: 1.7;
+  }
+
+  .peek span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 860px) {
+    .files {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
