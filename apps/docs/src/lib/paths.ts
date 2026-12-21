@@ -12,6 +12,3 @@ if (!existsSync(join(root, "astro.config.mjs"))) {
 
 /** A path inside apps/docs/. */
 export const fromSite = (...parts: string[]) => join(root, ...parts);
-
-/** A path inside the repository, such as docs/meta.json. */
-export const fromRepo = (...parts: string[]) => join(root, "..", "..", ...parts);

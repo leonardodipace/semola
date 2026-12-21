@@ -10,7 +10,7 @@ const TITLE_FIXES: Record<string, string> = { Otel: "OTel", Cli: "CLI", Api: "AP
 export const displayTitle = (title: string) => TITLE_FIXES[title] ?? title;
 export const displayDescription = (text: string) => text.replace(" - ", ": ");
 
-export const hrefOf = (slug: string) => (slug === "index" ? "/docs" : `/docs/${slug}`);
+const hrefOf = (slug: string) => (slug === "index" ? "/docs" : `/docs/${slug}`);
 
 /** Sidebar groups, in the order the library's docs/meta.json declares. */
 export const docGroups = async () => {
