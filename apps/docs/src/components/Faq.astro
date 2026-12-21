@@ -1,14 +1,70 @@
 ---
-import { FAQ } from "../lib/faq";
+import { npm } from "../lib/npm";
+import { MODULES, SITE } from "../lib/site";
 import Icon from "./Icon.astro";
+
+const needsRedis = MODULES.filter((module) => module.needs === "Redis").map((module) => module.name);
+const mayUseRedis = MODULES.filter((module) => module.needs?.startsWith("Redis") && module.needs.includes("or nothing")).map((module) => module.name);
+
+// The words before each item of "a, b and c".
+const separatorBefore = (index: number, count: number) => {
+  if (index === 0) return "";
+  if (index === count - 1) return " and ";
+
+  return ", ";
+};
 ---
 <div class="faq">
-  {FAQ.map((item, index) => (
-    <details open={index === 0}>
-      <summary><span>{item.question}</span><Icon name="chevron" size={14} /></summary>
-      <p set:html={item.html} />
-    </details>
-  ))}
+  <details open>
+    <summary><span>Can I use just one module?</span><Icon name="chevron" size={14} /></summary>
+    <p>
+      Yes. Each module is its own import path, such as <code>semola/queue</code>, and an app bundles only the modules it
+      imports. <a href="/docs/getting-started#import">Start with one</a> and add others when you need them.
+    </p>
+  </details>
+
+  <details>
+    <summary><span>Does it work with Zod?</span><Icon name="chevron" size={14} /></summary>
+    <p>
+      Yes. Validation takes <a href="/docs/schema"><code>semola/schema</code></a> or any Standard Schema library, such
+      as Zod, Valibot or ArkType. OpenAPI output needs a schema that also implements Standard JSON Schema, as
+      <code>semola/schema</code>, Zod 4 and ArkType do.
+    </p>
+  </details>
+
+  <details>
+    <summary><span>Do I need Bun?</span><Icon name="chevron" size={14} /></summary>
+    <p>
+      No. Semola is built for Bun and also <a href="/docs/getting-started#on-node">runs on Node</a>:
+      <code>serve()</code> needs Node 22.3 or later, and the ORM and its CLI need Node 22.18 or later. On Node, the
+      Redis modules take ioredis, node-redis or Valkey GLIDE through <code>semola/redis</code>.
+    </p>
+  </details>
+
+  <details>
+    <summary><span>What does it install?</span><Icon name="chevron" size={14} /></summary>
+    <p>
+      One package with no runtime dependencies. Modules that need a service use the one you already run: Redis for
+      {needsRedis.map((name, index) => <>{separatorBefore(index, needsRedis.length)}<code>{name}</code></>)}
+      ({mayUseRedis.map((name, index) => <>{separatorBefore(index, mayUseRedis.length)}<code>{name}</code></>)} can use
+      it too), and SQLite or Postgres for the <a href="/modules/orm">ORM</a>.
+    </p>
+  </details>
+
+  <details>
+    <summary><span>Is it ready for production?</span><Icon name="chevron" size={14} /></summary>
+    <p>
+      Semola is pre-1.0, at v{SITE.version}. Stable versions go to npm's <code>latest</code> tag, with
+      <a href={SITE.releases}>release notes</a> on GitHub.
+      {npm.provenance && <>v{SITE.version} was published with npm provenance.</>}
+      Pin the version and read the notes before you upgrade.
+    </p>
+  </details>
+
+  <details>
+    <summary><span>Is it free?</span><Icon name="chevron" size={14} /></summary>
+    <p>Yes. Semola is MIT licensed, and the <a href={SITE.repo}>source</a> is on GitHub.</p>
+  </details>
 </div>
 
 <style>
@@ -52,18 +108,18 @@ import Icon from "./Icon.astro";
     color: var(--text-2);
   }
 
-  p :global(a) {
+  a {
     color: var(--text);
     text-decoration: underline;
     text-decoration-color: var(--line-strong);
     text-underline-offset: 3px;
   }
 
-  p :global(a:hover) {
+  a:hover {
     text-decoration-color: currentColor;
   }
 
-  p :global(code) {
+  code {
     font-family: var(--font-mono);
     font-size: 0.9em;
   }

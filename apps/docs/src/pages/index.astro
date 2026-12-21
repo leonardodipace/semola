@@ -9,7 +9,6 @@ import ModuleGrid from "../components/ModuleGrid.astro";
 import Toolkit from "../components/Toolkit.astro";
 import WorksWith from "../components/WorksWith.astro";
 import Base from "../layouts/Base.astro";
-import { FAQ_JSON_LD } from "../lib/faq";
 import { npm } from "../lib/npm";
 import { formatDate, MODULE_COUNT_TITLE, SITE } from "../lib/site";
 
@@ -22,7 +21,6 @@ const jsonLd = [
     name: "Semola",
     url: SITE.url,
   },
-  FAQ_JSON_LD,
 ];
 ---
 <Base
