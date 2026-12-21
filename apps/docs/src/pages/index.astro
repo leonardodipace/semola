@@ -134,7 +134,6 @@ const jsonLd = [
     overflow: hidden;
   }
 
-  /* Entrance: headline, lead, actions, then the product shot. */
   :global(.js) .enter {
     animation: enter 700ms var(--ease-out) both;
     animation-delay: calc(var(--enter, 0) * 80ms);
@@ -224,13 +223,11 @@ const jsonLd = [
     font-size: var(--text-xs);
   }
 
-  /* The product shot: one surface, lit from above, fading into the page. */
   .stage {
     position: relative;
     margin-top: clamp(var(--space-12), 7vw, 5.5rem);
   }
 
-  /* The light stays inside its own box, so it has no edges. */
   .stage::before {
     content: "";
     position: absolute;

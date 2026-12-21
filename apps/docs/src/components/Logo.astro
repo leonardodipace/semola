@@ -1,14 +1,15 @@
 ---
-// The Semola logo (logo.png at the repository root, at 256 px), sized by Astro for each
-// screen density. Decorative by default: it always sits next to the "semola" wordmark
-// or a labelled link.
+// Decorative: it always sits next to the "semola" wordmark or a labelled link.
 import { Image } from "astro:assets";
 import logo from "../assets/logo.png";
 
 type Props = { eager?: boolean };
 const { eager = true } = Astro.props;
+
+let loading: "eager" | "lazy" = "lazy";
+if (eager) loading = "eager";
 ---
-<Image class="logo" src={logo} width={30} height={30} widths={[60, 90]} sizes="30px" format="png" alt="" loading={eager ? "eager" : "lazy"} />
+<Image class="logo" src={logo} width={30} height={30} widths={[60, 90]} sizes="30px" format="png" alt="" loading={loading} />
 
 <style>
   .logo {

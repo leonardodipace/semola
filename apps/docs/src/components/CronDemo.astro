@@ -1,16 +1,10 @@
 ---
-/*
-  semola/cron, animated: CronDistributed on two replicas over four daily ticks.
-  At each tick both replicas fire and send SET key value PX ttl NX for that tick's
-  key. The first to arrive gets OK and runs the handler; the other gets nil and
-  skips. The key holds the tick's time, so every tick is a new race and either
-  replica can win it. Matches runIfLeader() in src/lib/cron/core/index.ts.
-*/
+// Matches runIfLeader() in src/lib/cron/core/index.ts: at each tick both replicas race SET NX on that tick's key.
 import DemoFrame from "./DemoFrame.astro";
 import { at, lines, ride } from "./demo";
 
 const LOOP = 20;
-// The clock line crosses the board at a steady 5% a second, so a tick at x% fires at x / 5 seconds.
+// Percent of the board the clock line crosses each second.
 const SPEED = 5;
 const EXPRESSION = "0 0 * * *";
 const LOCK_TTL = 300_000;
@@ -22,31 +16,38 @@ const TRAIL = [0, 0.05, 0.1];
 
 type Replica = "a" | "b";
 
-const ticks = [
-  { x: 10, day: 15, winner: "a" },
-  { x: 30, day: 16, winner: "b" },
-  { x: 50, day: 17, winner: "b" },
-  { x: 70, day: 18, winner: "a" },
-].map((tick) => {
+const OTHER: Record<Replica, Replica> = { a: "b", b: "a" };
+// A losing SET nudges the lock away from the loser's row.
+const PUSH: Record<Replica, number> = { a: 2, b: -2 };
+
+const ticks = (
+  [
+    { x: 10, day: 15, winner: "a" },
+    { x: 30, day: 16, winner: "b" },
+    { x: 50, day: 17, winner: "b" },
+    { x: 70, day: 18, winner: "a" },
+  ] as const
+).map((tick) => {
   const time = tick.x / SPEED;
-  const winner = tick.winner as Replica;
-  const loser: Replica = winner === "a" ? "b" : "a";
+  const { winner } = tick;
+  const loser = OTHER[winner];
+  const winnerSends = time + 0.08;
+  const loserSends = time + 0.28;
   const ms = Date.UTC(2026, 11, tick.day);
 
   return {
     ...tick,
-    winner,
     loser,
     time,
     label: `Dec ${tick.day}`,
     key: `cron:daily-report:${EXPRESSION}:${ms}`,
-    // The winner's SET reaches Redis first.
-    leaves: { [winner]: time + 0.08, [loser]: time + 0.28 } as Record<Replica, number>,
-    locked: time + 0.08 + RACE,
-    refused: time + 0.28 + RACE,
-    ran: time + 0.08 + RACE + RUN,
+    leaves: { [winner]: winnerSends, [loser]: loserSends } as Record<Replica, number>,
+    locked: winnerSends + RACE,
+    refused: loserSends + RACE,
+    ran: winnerSends + RACE + RUN,
   };
 });
+
 const NEXT = { x: 90, label: "Dec 19" };
 
 const name = (replica: Replica) => `replica ${replica.toUpperCase()}`;
@@ -87,14 +88,20 @@ const summary = `Two replicas run CronDistributed for daily-report, scheduled @d
       <span class="rail" style={`--y: ${ROWS.a}%`} />
       <span class="rail" style={`--y: ${ROWS.b}%`} />
 
-      {[...ticks, NEXT].map((tick) => (
-        <span class:list={["tick", { next: tick === NEXT }]} style={`--x: ${tick.x}%`}>
+      {ticks.map((tick) => (
+        <span class="tick" style={`--x: ${tick.x}%`}>
           <span class="when">
-            {tick === NEXT ? <span class="mono">next()</span> : <span>{tick.label}</span>}
-            <span class="hour">{tick === NEXT ? tick.label : "00:00"}</span>
+            <span>{tick.label}</span>
+            <span class="hour">00:00</span>
           </span>
         </span>
       ))}
+      <span class="tick next" style={`--x: ${NEXT.x}%`}>
+        <span class="when">
+          <span class="mono">next()</span>
+          <span class="hour">{NEXT.label}</span>
+        </span>
+      </span>
 
       <span class="now"><span /></span>
 
@@ -118,16 +125,18 @@ const summary = `Two replicas run CronDistributed for daily-report, scheduled @d
           {(["a", "b"] as const).map((replica) => (
             <span class="slot" style={`--x: ${tick.x}%; --y: ${ROWS[replica]}%`}>
               <span class="node" />
-              <span {...at("node fired", tick.leaves[replica], replica === tick.winner ? tick.locked : tick.refused)} />
-              {replica === tick.winner ? (
+              {replica === tick.winner && (
                 <>
+                  <span {...at("node fired", tick.leaves[replica], tick.locked)} />
                   <span {...at("node running", tick.locked, tick.ran)} />
                   <span {...at("node ran", tick.ran, undefined, "--from: scale(0.6)")}>
                     <svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.check} /></svg>
                   </span>
                 </>
-              ) : (
+              )}
+              {replica === tick.loser && (
                 <>
+                  <span {...at("node fired", tick.leaves[replica], tick.refused)} />
                   <span class="burst" style={`--in: ${tick.refused}s`} />
                   <span {...at("node skipped", tick.refused)} />
                   <span {...at("skip", tick.refused)}>skip</span>
@@ -136,7 +145,7 @@ const summary = `Two replicas run CronDistributed for daily-report, scheduled @d
             </span>
           ))}
 
-          <span class="slot bump" style={`--x: ${tick.x}%; --y: ${ROWS.lock}%; --in: ${tick.refused}s; --push: ${tick.loser === "a" ? 2 : -2}px`}>
+          <span class="slot bump" style={`--x: ${tick.x}%; --y: ${ROWS.lock}%; --in: ${tick.refused}s; --push: ${PUSH[tick.loser]}px`}>
             <span {...at("lock", tick.locked, undefined, "--from: scale(0.6)")}>
               <svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.lock} /></svg>
               {tick.winner.toUpperCase()}
@@ -213,7 +222,6 @@ const summary = `Two replicas run CronDistributed for daily-report, scheduled @d
     background: var(--line-strong);
   }
 
-  /* Ticks: a date on the axis and a faint rule down through the lanes. */
   .tick {
     position: absolute;
     left: var(--x);
@@ -249,7 +257,6 @@ const summary = `Two replicas run CronDistributed for daily-report, scheduled @d
     color: var(--text-3);
   }
 
-  /* The clock. */
   .now {
     position: absolute;
     inset: 0;
@@ -281,7 +288,6 @@ const summary = `Two replicas run CronDistributed for daily-report, scheduled @d
     }
   }
 
-  /* Each replica's node at a tick, and the lock between them. */
   .slot {
     position: absolute;
     left: var(--x);

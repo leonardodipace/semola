@@ -1,8 +1,4 @@
-// Type hovers on code samples. Each `.ts-hover` token names a <template>
-// (`data-type`) holding the type the compiler reports for it. One popup,
-// placed by Floating UI, shows that template next to the token: on pointer
-// hover, on keyboard focus or on tap. Arrow keys move between tokens.
-
+// Each `.ts-hover` token names a <template data-type> holding its compiler type, shown in one shared popup.
 import { autoUpdate, computePosition, flip, hide as hideMiddleware, offset, shift, size } from "@floating-ui/dom";
 
 const popup = document.createElement("div");
@@ -15,12 +11,15 @@ let current: HTMLElement | undefined;
 let stopFollowing: (() => void) | undefined;
 let hideTimer = 0;
 
-const tokenOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>(".ts-hover") : null);
+const tokenOf = (target: EventTarget | null) => {
+  if (!(target instanceof Element)) return null;
 
-// Above the token, as an editor shows it, unless only below has room; kept inside the
-// viewport, and closed once the token scrolls out of view.
+  return target.closest<HTMLElement>(".ts-hover");
+};
+
 const place = async () => {
   if (!current) return;
+
   const { x, y, middlewareData } = await computePosition(current, popup, {
     strategy: "fixed",
     placement: "top-start",
@@ -38,7 +37,12 @@ const place = async () => {
       hideMiddleware(),
     ],
   });
-  if (middlewareData.hide?.referenceHidden) return hide();
+
+  if (middlewareData.hide?.referenceHidden) {
+    hide();
+    return;
+  }
+
   popup.style.left = `${x}px`;
   popup.style.top = `${y}px`;
 };
@@ -46,17 +50,21 @@ const place = async () => {
 const show = (token: HTMLElement) => {
   clearTimeout(hideTimer);
   if (token === current) return;
+
   const template = document.querySelector<HTMLTemplateElement>(`template[data-type="${token.dataset.type}"]`);
   if (!template) return;
+
   current?.removeAttribute("aria-describedby");
   const opening = !current;
   current = token;
+
   if (!popup.isConnected) document.body.append(popup);
   popup.replaceChildren(template.content.cloneNode(true));
   popup.classList.toggle("is-opening", opening);
   popup.hidden = false;
   popup.scrollTop = 0;
   token.setAttribute("aria-describedby", popup.id);
+
   stopFollowing?.();
   stopFollowing = autoUpdate(token, popup, place);
 };
@@ -82,46 +90,71 @@ for (const block of document.querySelectorAll("pre.twoslash")) {
 
 document.addEventListener("pointerover", (event) => {
   if (event.pointerType === "touch") return;
+
   const token = tokenOf(event.target);
-  if (token) show(token);
-  else if (current && !popup.contains(event.target as Node)) hideSoon();
+
+  if (token) {
+    show(token);
+    return;
+  }
+
+  if (!current) return;
+  if (popup.contains(event.target as Node)) return;
+
+  hideSoon();
 });
 
 document.addEventListener("pointerout", (event) => {
-  if (event.pointerType !== "touch" && current && tokenOf(event.target) === current) hideSoon();
+  if (event.pointerType === "touch") return;
+  if (tokenOf(event.target) !== current) return;
+
+  hideSoon();
 });
 
 popup.addEventListener("pointerenter", () => clearTimeout(hideTimer));
 popup.addEventListener("pointerleave", hideSoon);
 
-// Taps, and clicks for anyone who prefers them.
 document.addEventListener("click", (event) => {
   const token = tokenOf(event.target);
-  if (token) show(token);
-  else if (!popup.contains(event.target as Node)) hide();
+
+  if (token) {
+    show(token);
+    return;
+  }
+
+  if (!popup.contains(event.target as Node)) hide();
 });
 
 document.addEventListener("focusin", (event) => {
   const token = tokenOf(event.target);
   if (!token) return;
+
   const block = token.closest("pre");
   for (const other of block?.querySelectorAll<HTMLElement>(".ts-hover[tabindex='0']") ?? []) other.tabIndex = -1;
   token.tabIndex = 0;
+
   show(token);
 });
 
 document.addEventListener("focusout", (event) => {
-  if (tokenOf(event.target) === current && !tokenOf(event.relatedTarget)) hide();
+  if (tokenOf(event.target) !== current) return;
+  if (tokenOf(event.relatedTarget)) return;
+
+  hide();
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && current) {
-    hide();
+  if (event.key === "Escape") {
+    if (current) hide();
     return;
   }
+
   const token = tokenOf(event.target);
-  const block = token?.closest("pre");
-  if (!token || !block) return;
+  if (!token) return;
+
+  const block = token.closest("pre");
+  if (!block) return;
+
   const tokens = [...block.querySelectorAll<HTMLElement>(".ts-hover")];
   const index = tokens.indexOf(token);
   const next = {
@@ -133,6 +166,7 @@ document.addEventListener("keydown", (event) => {
     End: tokens.at(-1),
   }[event.key];
   if (!next) return;
+
   event.preventDefault();
   next.focus();
   next.scrollIntoView({ block: "nearest", inline: "nearest" });

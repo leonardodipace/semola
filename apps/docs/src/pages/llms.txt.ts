@@ -1,18 +1,26 @@
 import { getCollection } from "astro:content";
 import type { APIRoute } from "astro";
-import { docOrder } from "../lib/docs";
-import { MODULES, SITE } from "../lib/site";
+import { docOrder, twinUrlOf } from "../lib/docs";
+import { MODULES, type ModuleInfo, SITE } from "../lib/site";
 
 type DocData = { description?: string } | undefined;
 
-// The quickstart and the introduction are site pages with their own summary;
-// a module page uses the module's summary, anything else its frontmatter.
+// The quickstart and the introduction are site pages with their own summary.
 const describe = (slug: string, data: DocData) => {
   if (slug === "getting-started") return "Install Semola, then run a first route, job, workflow or query.";
   if (slug === "index") return "What Semola is and which module to start with.";
+
   const module = MODULES.find((item) => item.name === slug);
   if (module) return module.summary;
+
   return data?.description;
+};
+
+const moduleLine = (module: ModuleInfo) => {
+  const line = `- [\`semola/${module.name}\`](${SITE.url}/modules/${module.name}): ${module.summary}`;
+  if (!module.needs) return line;
+
+  return `${line} Needs ${module.needs}.`;
 };
 
 // https://llmstxt.org: a short, link-first summary for language models.
@@ -20,19 +28,15 @@ export const GET: APIRoute = async () => {
   const docs = new Map((await getCollection("docs")).map((doc) => [doc.id, doc.data]));
   const reference = (await docOrder())
     .map((link) => {
+      const line = `- [${link.title}](${twinUrlOf(link.slug)})`;
       const description = describe(link.slug, docs.get(link.slug));
-      // The quickstart is a site page, not a library doc, so it has no Markdown twin.
-      let href = `${link.href}.md`;
-      if (link.slug === "getting-started") href = link.href;
-      let line = `- [${link.title}](${SITE.url}${href})`;
-      if (description) line += `: ${description}`;
-      return line;
+      if (!description) return line;
+
+      return `${line}: ${description}`;
     })
     .join("\n");
 
-  const modules = MODULES.map(
-    (module) => `- [\`semola/${module.name}\`](${SITE.url}/modules/${module.name}): ${module.summary}${module.needs ? ` Needs ${module.needs}.` : ""}`,
-  ).join("\n");
+  const modules = MODULES.map(moduleLine).join("\n");
 
   const text = `# Semola
 
@@ -56,5 +60,6 @@ ${reference}
 - [Releases](${SITE.releases}): new features, improvements and fixes in each release.
 - [Source](${SITE.repo}): the repository on GitHub.
 `;
+
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 };

@@ -19,21 +19,26 @@ const used = [
 const rest = MODULES.filter((module) => !used.some((item) => item.name === module.name));
 const restCount = countWord(rest.length, true);
 
-// Tag each line with the modules it belongs to, so hovering a module in the
-// list lights its lines: a definition block, then every line that calls it.
+// Tag each line with its modules, so hovering a module in the list lights its lines.
 const tags = lines.map(() => new Set<string>());
+
 const blocks: [RegExp, string][] = [
   [/new Queue</, "queue"],
   [/new PubSub</, "pubsub"],
   [/defineWorkflow</, "workflow"],
   [/api\.defineRoute\(/, "api"],
 ];
+
 for (const [pattern, name] of blocks) {
   const start = lines.findIndex((line) => pattern.test(line));
+  if (start === -1) throw new Error(`Toolkit: no ${pattern} block in examples/home/toolkit.ts`);
+
   const end = lines.findIndex((line, index) => index > start && line === "});");
-  if (start === -1 || end === -1) throw new Error(`Toolkit: no ${pattern} block ending in "});" in examples/home/toolkit.ts`);
-  for (let index = start; index <= end; index++) tags[index]!.add(name);
+  if (end === -1) throw new Error(`Toolkit: the ${pattern} block in examples/home/toolkit.ts does not end in "});"`);
+
+  for (const lineTags of tags.slice(start, end + 1)) lineTags.add(name);
 }
+
 const calls: [RegExp, string][] = [
   [/\breceipts\.|^type Receipt\b/, "queue"],
   [/^type Receipt\b/, "workflow"],
@@ -43,17 +48,25 @@ const calls: [RegExp, string][] = [
   [/\bobject\(|\bstring\(\)|\bemail\(\)/, "schema"],
   [/new Api\(|\bc\.(json|req)\b/, "api"],
 ];
+
 lines.forEach((line, index) => {
+  const lineTags = tags[index]!;
   const subpath = line.match(/from "semola\/(\w+)"/)?.[1];
-  if (subpath) tags[index]!.add(subpath);
-  for (const [pattern, name] of calls) if (pattern.test(line)) tags[index]!.add(name);
+  if (subpath) lineTags.add(subpath);
+
+  for (const [pattern, name] of calls) {
+    if (pattern.test(line)) lineTags.add(name);
+  }
 });
 
+const lineOpening = (names: Set<string>) => {
+  if (names.size === 0) return `<span class="line">`;
+
+  return `<span class="line" data-m="${[...names].join(" ")}">`;
+};
+
 let row = 0;
-const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () => {
-  const names = [...tags[row++]!].join(" ");
-  return names ? `<span class="line" data-m="${names}">` : `<span class="line">`;
-});
+const html = (await highlight(code, "ts")).replace(/<span class="line">/g, () => lineOpening(tags[row++]!));
 ---
 <div class="toolkit">
   <CodeBlock code={code} file="orders.ts" html={html} />

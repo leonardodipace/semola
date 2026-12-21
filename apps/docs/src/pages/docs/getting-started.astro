@@ -16,6 +16,12 @@ const headings = [
   { depth: 2, slug: "on-node", text: "On Node" },
   { depth: 2, slug: "next", text: "Next steps" },
 ];
+
+const tabStateOf = (index: number) => {
+  if (index === 0) return { "aria-selected": "true", tabindex: 0 } as const;
+
+  return { "aria-selected": "false", tabindex: -1 } as const;
+};
 ---
 <Docs
   title="Get started"
@@ -46,8 +52,7 @@ const headings = [
           class="glyph-host"
           id={`start-tab-${starter.id}`}
           aria-controls={`start-panel-${starter.id}`}
-          aria-selected={index === 0 ? "true" : "false"}
-          tabindex={index === 0 ? 0 : -1}
+          {...tabStateOf(index)}
         >
           <ModuleGlyph name={starter.id} size="sm" />
           <span class="pick-text">
@@ -124,7 +129,7 @@ const headings = [
     overflow-x: auto;
   }
 
-  /* Quickstart picker: WAI-ARIA tabs, wired by scripts/site.ts. */
+  /* WAI-ARIA tabs, wired by scripts/site.ts. */
   .picker {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

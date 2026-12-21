@@ -57,20 +57,23 @@ import Base from "../layouts/Base.astro";
   type Pagefind = { search(query: string): Promise<{ results: { data(): Promise<{ url: string; meta: { title?: string } }> }[] }> };
 
   // A bad URL can carry a malformed escape such as /100%; show it as typed.
-  const decoded = mightThrowSync(() => decodeURIComponent(location.pathname))[1] ?? location.pathname;
-  const path = decoded.replace(/\.html$/, "").replace(/\/+$/, "").toLowerCase() || "/";
+  const [, decoded] = mightThrowSync(() => decodeURIComponent(location.pathname));
+  const path = (decoded ?? location.pathname).replace(/\.html$/, "").replace(/\/+$/, "").toLowerCase() || "/";
+
   const pathElement = document.querySelector("[data-path]");
   if (pathElement) pathElement.textContent = path;
 
-  // The pages the search index finds for the last part of the address: /docs/queues finds the queue docs.
   const suggest = async () => {
     const words = path.split("/").pop()?.replace(/[-_.]+/g, " ").trim();
     if (!words) return;
+
     const bundle = "/pagefind/pagefind.js";
     const pagefind: Pagefind = await import(/* @vite-ignore */ bundle);
     const { results } = await pagefind.search(words);
-    const pages = (await Promise.all(results.slice(0, 4).map((result) => result.data()))).filter((page) => page.url !== "/").slice(0, 3);
+    const found = await Promise.all(results.slice(0, 4).map((result) => result.data()));
+    const pages = found.filter((page) => page.url !== "/").slice(0, 3);
     if (pages.length === 0) return;
+
     const list = document.querySelector("[data-suggest-list]")!;
     for (const page of pages) {
       const link = document.createElement("a");
@@ -78,14 +81,16 @@ import Base from "../layouts/Base.astro";
       link.innerHTML = `<span class="mono"></span><span class="title"></span>`;
       link.querySelector(".mono")!.textContent = page.url;
       link.querySelector(".title")!.textContent = page.meta.title ?? "";
+
       const item = document.createElement("li");
       item.append(link);
       list.append(item);
     }
+
     document.querySelector<HTMLElement>("[data-suggest]")!.hidden = false;
   };
 
-  // Without an index (astro dev) the page simply shows no suggestions.
+  // Without a Pagefind index (astro dev) there are no suggestions.
   void mightThrow(suggest());
 </script>
 

@@ -1,18 +1,11 @@
 ---
-/*
-  semola/queue, animated: three jobs go to two workers. Job 2 throws, waits out
-  its backoff in the retry set and succeeds on retry 1. Worker A dies holding
-  job 4, and once the claim expires worker B puts it back on the list and runs it.
-  Every move matches src/lib/queue/store.ts: a claim pops from the right of jobs into inflight,
-  a failure goes to retry scored by its backoff, a due retry is claimed before
-  new jobs, and a worker's poll moves an expired claim back onto jobs.
-*/
+// Every move matches src/lib/queue/store.ts, so keep the two in step.
 import DemoFrame from "./DemoFrame.astro";
 import { at, bar, lines, ride } from "./demo";
 
 const LOOP = 20;
 
-// Center to center, in a 100x100 box stretched over the stage. Wide flows left to right, narrow top to bottom.
+// Center to center, in a 100x100 box stretched over the stage.
 const paths: Record<"wide" | "narrow", Record<string, string>> = {
   wide: {
     pj: "M8 32 L30 32",
@@ -62,12 +55,12 @@ const sparks: { path: string; at: number }[] = [
 const status = lines([
   { at: 0, text: "Enqueuing 3 jobs" },
   { at: 2, text: "Workers A and B claim #1 and #2" },
-  { at: 3.45, text: "#2 threw. Retry 1 of 3 after backoff", bad: true },
+  { at: 3.45, text: "#2 threw. Retry 1 of 3 after backoff", tone: "bad" },
   { at: 6.35, text: "Backoff over. Worker B claims #2 again" },
   { at: 7.95, text: "#2 succeeded on retry 1" },
   { at: 9, text: "#4 enqueued. Worker A claims it" },
-  { at: 11.4, text: "Worker A died holding #4", bad: true },
-  { at: 12.4, text: "#4 stays claimed until its deadline", bad: true },
+  { at: 11.4, text: "Worker A died holding #4", tone: "bad" },
+  { at: 12.4, text: "#4 stays claimed until its deadline", tone: "bad" },
   { at: 13.45, text: "Deadline passed. Worker B reclaims #4" },
   { at: 16.9, text: "4 of 4 jobs done" },
 ]);
@@ -83,7 +76,7 @@ const waiting = [
 
 type Run = { job: number; from: number; until: number; to: number; end: "ok" | "fail" | "dead"; scale?: number };
 
-const workers: { key: string; name: string; states: { at: number; text: string; bad?: boolean }[]; runs: Run[] }[] = [
+const workers: { key: string; name: string; states: { at: number; text: string; tone?: string }[]; runs: Run[] }[] = [
   {
     key: "a",
     name: "Worker A",
@@ -94,7 +87,7 @@ const workers: { key: string; name: string; states: { at: number; text: string; 
       { at: 5.12, text: "Running" },
       { at: 7.05, text: "Idle" },
       { at: 10.34, text: "Running" },
-      { at: 11.4, text: "Exited", bad: true },
+      { at: 11.4, text: "Exited", tone: "bad" },
     ],
     runs: [
       { job: 1, from: 2.42, until: 3.9, to: 4.35, end: "ok" },
@@ -108,7 +101,7 @@ const workers: { key: string; name: string; states: { at: number; text: string; 
     states: [
       { at: 0, text: "Idle" },
       { at: 2.57, text: "Running" },
-      { at: 3.45, text: "Failed", bad: true },
+      { at: 3.45, text: "Failed", tone: "bad" },
       { at: 3.95, text: "Idle" },
       { at: 6.77, text: "Retry 1" },
       { at: 8.4, text: "Idle" },
@@ -124,11 +117,17 @@ const workers: { key: string; name: string; states: { at: number; text: string; 
   },
 ];
 
+const icons = {
+  check: "M4.5 8.25l2.25 2.25 4.75-5",
+  retry: "M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8",
+  reclaim: "M6.5 4L4 6.5 6.5 9M4.5 6.5h5a2.75 2.75 0 0 1 0 5.5H8",
+};
+
 const done = [
   { job: 1, from: 4.77 },
   { job: 3, from: 7.47 },
-  { job: 2, from: 8.82, badge: "retry" },
-  { job: 4, from: 16.87, badge: "reclaim" },
+  { job: 2, from: 8.82, badge: icons.retry },
+  { job: 4, from: 16.87, badge: icons.reclaim },
 ];
 
 // A node lights up as a job reaches it; the producer as it sends one.
@@ -136,6 +135,7 @@ const ARRIVAL = 0.4;
 const reaches: Record<string, string> = { ja: "a", aj: "jobs", jb: "b", rb: "b", br: "retry", ad: "done", bd: "done" };
 const flashes = (node: string) => {
   if (node === "producer") return sparks.filter((spark) => spark.path === "pj").map((spark) => spark.at);
+
   return sparks.filter((spark) => (reaches[spark.path] ?? "jobs") === node).map((spark) => spark.at + ARRIVAL);
 };
 
@@ -143,19 +143,13 @@ const DIED = 11.4;
 const RECLAIMED = 13.45;
 const BACKOFF = { from: 4.37, until: 6.35 };
 
-const icons = {
-  check: "M4.5 8.25l2.25 2.25 4.75-5",
-  retry: "M11.2 6.1A3.6 3.6 0 1 0 11.6 9M11.4 3.6v2.6H8.8",
-  reclaim: "M6.5 4L4 6.5 6.5 9M4.5 6.5h5a2.75 2.75 0 0 1 0 5.5H8",
-};
-
 const summary =
   "A producer enqueues three jobs and workers A and B claim them. Job 2 throws on worker B, waits out its backoff in the retry set, then succeeds on retry 1. Worker A dies while running job 4. When its claim expires, worker B puts job 4 back on the list, claims it and finishes it. All four jobs end up done.";
 ---
 <DemoFrame name="welcome-emails" meta="retries: 3" summary={summary} loop={LOOP} icon="M3 4.5h10M3 8h10M3 11.5h6">
   <Fragment slot="status">
     {status.map((line) => (
-      <span {...at(line.bad ? "bad" : "", line.at, line.until)}><span class="dot" />{line.text}</span>
+      <span {...at(line.tone ?? "", line.at, line.until)}><span class="dot" />{line.text}</span>
     ))}
   </Fragment>
 
@@ -219,7 +213,7 @@ const summary =
           <span class="who">{worker.name}</span>
           <span class="states">
             {lines(worker.states).map((state) => (
-              <span {...at(state.bad ? "bad" : "", state.at, state.until)}>{state.text}</span>
+              <span {...at(state.tone ?? "", state.at, state.until)}>{state.text}</span>
             ))}
           </span>
         </span>
@@ -229,7 +223,7 @@ const summary =
               <span {...at("chip live", run.from, run.to, "--from: scale(0.7)")}>
                 #{run.job}
                 <span {...at(`mark ${run.end}`, run.until, run.to)}>
-                  {run.end === "ok" ? <svg viewBox="0 0 16 16" width="16" height="16"><path d={icons.check} /></svg> : `#${run.job}`}
+                  {run.end === "ok" && <svg viewBox="0 0 16 16" width="16" height="16"><path d={icons.check} /></svg>}{run.end !== "ok" && `#${run.job}`}
                 </span>
               </span>
             ))}
@@ -262,7 +256,7 @@ const summary =
             <span {...at("chip ok", item.from, undefined, "--from: scale(0.7)")}>
               <svg viewBox="0 0 16 16" width="12" height="12"><path d={icons.check} /></svg>#{item.job}
               {item.badge && (
-                <span class="badge"><svg viewBox="0 0 16 16" width="10" height="10"><path d={icons[item.badge as "retry" | "reclaim"]} /></svg></span>
+                <span class="badge"><svg viewBox="0 0 16 16" width="10" height="10"><path d={item.badge} /></svg></span>
               )}
             </span>
           </span>
@@ -351,7 +345,6 @@ const summary =
     color: var(--text);
   }
 
-  /* Slots: dashed places a job can be in. */
   .slots {
     display: flex;
     align-items: center;
@@ -367,7 +360,6 @@ const summary =
     border-radius: var(--radius-xs);
   }
 
-  /* A job. */
   .chip {
     position: absolute;
     inset: -1px;
@@ -521,7 +513,6 @@ const summary =
     border-radius: var(--radius-xs);
   }
 
-  /* The backoff dial in the retry set. */
   .backoff {
     display: inline-flex;
     align-items: center;
@@ -564,7 +555,6 @@ const summary =
     width: 2.4rem;
   }
 
-  /* Legend samples. */
   .sample {
     position: relative;
     inset: auto;
@@ -631,7 +621,6 @@ const summary =
     }
   }
 
-  /* Phones: tighter nodes and type. */
   @container demo (max-width: 34rem) {
     .node {
       padding-inline: var(--space-2);

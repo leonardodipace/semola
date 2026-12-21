@@ -1,25 +1,19 @@
-/*
-  Semola design tokens.
-  Colors are OKLCH so lightness steps are perceptually even and contrast is
-  predictable across hues. Neutrals carry a trace of cool hue 265, too little to read as
-  a tint.
-*/
+/* Colors are OKLCH so lightness steps are perceptually even across hues. */
 
 :root {
-  /* Type. --font-sans and --font-mono come from the fonts in astro.config.mjs. */
+  /* --font-sans and --font-mono come from the fonts in astro.config.mjs. */
 
-  /* Modular scale, ratio 1.25 from 16px. Display sizes are fluid. */
-  --text-2xs: 0.6875rem; /* 11 */
-  --text-xs: 0.75rem; /* 12 */
-  --text-sm: 0.8125rem; /* 13 */
-  --text-base: 0.9375rem; /* 15 UI */
-  --text-card-title: 0.875rem; /* 14, mono module names on every card */
-  --text-md: 1rem; /* 16 body */
-  --text-lg: 1.125rem; /* 18 lead */
-  --text-xl: 1.25rem; /* 20 */
-  --text-2xl: 1.5625rem; /* 25 */
-  --text-4xl: clamp(2rem, 1.45rem + 2.2vw, 3rem); /* 32 → 48 */
-  --text-5xl: clamp(2.5rem, 1.6rem + 3.6vw, 4rem); /* 40 → 64 */
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-card-title: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5625rem;
+  --text-4xl: clamp(2rem, 1.45rem + 2.2vw, 3rem);
+  --text-5xl: clamp(2.5rem, 1.6rem + 3.6vw, 4rem);
 
   --leading-snug: 1.2;
   --leading-normal: 1.55;
@@ -30,7 +24,6 @@
   --tracking-tight: -0.011em;
   --tracking-label: 0.02em;
 
-  /* Space: 4px grid */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -44,12 +37,10 @@
   --space-20: 5rem;
   --space-24: 6rem;
 
-  /* Layout */
-  --container: 76rem; /* 1216 */
+  --container: 76rem;
   --gutter: clamp(1.25rem, 0.6rem + 2.6vw, 2rem);
   --nav-height: 4rem;
 
-  /* Radius */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -57,7 +48,6 @@
   --radius-xl: 16px;
   --radius-full: 999px;
 
-  /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-snap: cubic-bezier(0.3, 1.3, 0.5, 1);
@@ -69,9 +59,7 @@
   color-scheme: dark;
 }
 
-/* Dark: the designed-first theme. Neutrals are grey with a trace of cool
-   hue. The interface is monochrome: the wheat gold of the logo is kept for
-   data marks only (bars, dots, bullets), so it means "this is a measurement". */
+/* The logo's wheat gold is kept for data marks only, so it means "this is a measurement". */
 :root,
 :root[data-theme="dark"] {
   --bg: oklch(0.145 0.003 265);
@@ -113,7 +101,6 @@
   --scrollbar: oklch(1 0 0 / 0.14);
   --scrollbar-hover: oklch(1 0 0 / 0.24);
 
-  /* Code */
   --code-bg: oklch(0.17 0.004 265);
   --terminal-bg: var(--bg-sunken);
   --code-fg: oklch(0.9 0.008 265);

@@ -9,26 +9,29 @@ import { STARTERS } from "../lib/starters";
 const plain = (html: string) => {
   const text = html.replace(/<\/?code>/g, "`");
   if (text.includes("<")) throw new Error(`llms-full: unexpected markup in quickstart text: ${html}`);
+
   return text;
 };
 
 // /docs/getting-started is a site page, not a Markdown file: print its quickstarts.
 const gettingStarted = () => {
   const parts = ["# Get started", "Install with `bun add semola` (npm, pnpm and yarn work too), then pick a starting point."];
+
   for (const starter of STARTERS) {
-    parts.push(`## ${starter.label} (${starter.modules})`);
-    parts.push(plain(starter.lead));
-    parts.push(`\`\`\`ts\n${sample(`start/${starter.file}`, starter.region)}\n\`\`\``);
-    parts.push(plain(starter.run));
+    const code = sample(`start/${starter.file}`, starter.region);
+    parts.push(`## ${starter.label} (${starter.modules})`, plain(starter.lead), `\`\`\`ts\n${code}\n\`\`\``, plain(starter.run));
   }
+
   return parts.join("\n\n");
 };
 
 // A reference page as Markdown, so "---" in this file only ever separates pages.
 const page = async (slug: string) => {
   if (slug === "getting-started") return gettingStarted();
+
   const entry = await getEntry("docs", slug);
   if (!entry) throw new Error(`llms-full: no docs/${slug}.md in the docs collection`);
+
   return markdownOf(entry).trim();
 };
 
@@ -36,5 +39,6 @@ const page = async (slug: string) => {
 export const GET: APIRoute = async () => {
   const pages = await Promise.all((await docOrder()).map((link) => page(link.slug)));
   const text = `# Semola\n\n> ${SITE.description}\n\n${pages.join("\n\n---\n\n")}\n`;
+
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 };

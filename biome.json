@@ -6,11 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "**",
-      "!!**/dist",
-      "!!apps/docs/examples/**/migrations"
-    ]
+    "includes": ["**", "!!**/dist", "!!apps/docs/examples/**/migrations"]
   },
   "formatter": {
     "enabled": true,

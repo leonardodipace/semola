@@ -4,6 +4,7 @@ import Base from "../../layouts/Base.astro";
 import { GROUPS, MODULE_COUNT_TITLE, MODULE_COUNT_WORD, MODULES } from "../../lib/site";
 
 const idOf = (group: string) => `g-${group.replace(/\W+/g, "-")}`;
+
 const blurbs: Record<(typeof GROUPS)[number], string> = {
   "HTTP and jobs": "Routes, background work, schedules and messages.",
   "Data and auth": "Tables, caching, validation, permissions and translations.",

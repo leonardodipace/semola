@@ -4,7 +4,13 @@ import Icon from "./Icon.astro";
 import Logo from "./Logo.astro";
 
 const path = Astro.url.pathname.replace(/\.html$/, "").replace(/\/$/, "") || "/";
-const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`);
+
+const ariaCurrent = (href: string) => {
+  if (path === href) return "page";
+  if (path.startsWith(`${href}/`)) return "page";
+
+  return undefined;
+};
 ---
 <header class="nav">
   <div class="nav-inner container">
@@ -15,7 +21,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
 
     <nav aria-label="Main" class="nav-links">
       {NAV.map((item) => (
-        <a href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>{item.label}</a>
+        <a href={item.href} aria-current={ariaCurrent(item.href)}>{item.label}</a>
       ))}
     </nav>
 
@@ -47,7 +53,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
   </div>
   <nav aria-label="Mobile" class="sheet-links">
     {NAV.map((item) => (
-      <a href={item.href} aria-current={isCurrent(item.href) ? "page" : undefined}>{item.label}<Icon name="arrow" size={14} /></a>
+      <a href={item.href} aria-current={ariaCurrent(item.href)}>{item.label}<Icon name="arrow" size={14} /></a>
     ))}
     <a href={SITE.repo}>GitHub<Icon name="external" size={13} /></a>
   </nav>
@@ -178,7 +184,6 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
     }
   }
 
-  /* Mobile sheet */
   .sheet {
     width: 100%;
     max-width: 100%;
@@ -236,7 +241,6 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
     color: var(--text-3);
   }
 
-  /* The current section stays at full strength and the others step back, as in the desktop nav. */
   .sheet-links:has([aria-current]) a:not([aria-current]) {
     color: var(--text-2);
   }

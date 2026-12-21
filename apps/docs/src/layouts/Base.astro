@@ -20,14 +20,28 @@ type Props = {
 
 const { title, description, ogTitle, breadcrumbs = [], noindex = false, jsonLd = [] } = Astro.props;
 
-const path =
-  Astro.url.pathname
-    .replace(/\.html$/, "")
-    .replace(/\/index$/, "")
-    .replace(/\/$/, "") || "/";
-const canonical = new URL(path, SITE.url).href.replace(/\/$/, path === "/" ? "/" : "");
+// No trailing slash, except on the home page.
+const absoluteUrl = (path: string) => {
+  const href = new URL(path, SITE.url).href;
+  if (path === "/") return href;
+
+  return href.replace(/\/$/, "");
+};
+
+let path = Astro.url.pathname
+  .replace(/\.html$/, "")
+  .replace(/\/index$/, "")
+  .replace(/\/$/, "");
+if (path === "") path = "/";
+
+const canonical = absoluteUrl(path);
 const ogImage = new URL("/og.png", SITE.url).href;
-const fullTitle = path === "/" ? title : `${title} · Semola`;
+
+let fullTitle = `${title} · Semola`;
+if (path === "/") fullTitle = title;
+
+let pagefindBody: string | undefined = "";
+if (noindex) pagefindBody = undefined;
 
 const structured: Record<string, unknown>[] = [
   {
@@ -38,22 +52,22 @@ const structured: Record<string, unknown>[] = [
     logo: new URL("/icon-512.png", SITE.url).href,
     sameAs: [SITE.repo, SITE.npm],
   },
-  ...(breadcrumbs.length
-    ? [
-        {
-          "@context": "https://schema.org",
-          "@type": "BreadcrumbList",
-          itemListElement: [{ name: "Semola", path: "/" }, ...breadcrumbs].map((crumb, position) => ({
-            "@type": "ListItem",
-            position: position + 1,
-            name: crumb.name,
-            item: new URL(crumb.path, SITE.url).href.replace(/\/$/, crumb.path === "/" ? "/" : ""),
-          })),
-        },
-      ]
-    : []),
-  ...jsonLd,
 ];
+
+if (breadcrumbs.length > 0) {
+  structured.push({
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [{ name: "Semola", path: "/" }, ...breadcrumbs].map((crumb, position) => ({
+      "@type": "ListItem",
+      position: position + 1,
+      name: crumb.name,
+      item: absoluteUrl(crumb.path),
+    })),
+  });
+}
+
+structured.push(...jsonLd);
 ---
 <!doctype html>
 <html lang="en" data-theme="dark">
@@ -69,10 +83,13 @@ const structured: Record<string, unknown>[] = [
       (function () {
         var root = document.documentElement;
         root.classList.add("js");
-        var stored = null;
-        try { stored = localStorage.getItem("theme"); } catch (e) {}
-        if (stored !== "light" && stored !== "dark") stored = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-        root.dataset.theme = stored;
+        var theme = null;
+        try { theme = localStorage.getItem("theme"); } catch (e) {}
+        if (theme !== "light" && theme !== "dark") {
+          theme = "dark";
+          if (matchMedia("(prefers-color-scheme: light)").matches) theme = "light";
+        }
+        root.dataset.theme = theme;
       })();
     </script>
 
@@ -106,7 +123,7 @@ const structured: Record<string, unknown>[] = [
   <body>
     <a href="#main" class="skip-link">Skip to content</a>
     <Nav />
-    <main id="main" tabindex="-1" data-pagefind-body={noindex ? undefined : ""} data-title={title} data-pagefind-meta="title[data-title]">
+    <main id="main" tabindex="-1" data-pagefind-body={pagefindBody} data-title={title} data-pagefind-meta="title[data-title]">
       <slot />
     </main>
     <Footer />

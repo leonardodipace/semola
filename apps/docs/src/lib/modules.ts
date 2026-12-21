@@ -1,10 +1,4 @@
-// Content for /modules/<name>. Every module page renders through
-// layouts/Module.astro from this data: the richer pages in RICH_PAGES add their own
-// sections, the rest render their examples from here.
-//
-// Copy rules: highlights stay under about 25 words, every claim matches
-// ../../docs/<name>.md, and examples are regions of tested files in examples/.
-
+// Copy for /modules/<name>: highlights under about 25 words, every claim matching ../../docs/<name>.md.
 import { sample } from "./samples";
 import { MODULES } from "./site";
 
@@ -638,16 +632,13 @@ export const RICH_PAGES = ["api", "queue", "workflow", "orm", "pubsub", "cron"];
 export const pageOf = (name: string) => {
   const page = MODULE_PAGES[name];
   if (!page) throw new Error(`No module page content for semola/${name}`);
+
   return page;
 };
 
 export const importLine = (name: string) => `import { ${pageOf(name).imports.join(", ")} } from "semola/${name}";`;
 
-/** A module page's examples, each with its code read from examples/. */
 export const examplesOf = (name: string) => pageOf(name).examples.map((example) => ({ ...example, code: sample(example.file, example.region) }));
 
-// Every module in the package has a page.
-{
-  const missing = MODULES.filter((module) => !MODULE_PAGES[module.name]).map((module) => module.name);
-  if (missing.length > 0) throw new Error(`No module page content for ${missing.join(", ")}`);
-}
+const missingPages = MODULES.filter((module) => !MODULE_PAGES[module.name]).map((module) => module.name);
+if (missingPages.length > 0) throw new Error(`No module page content for ${missingPages.join(", ")}`);

@@ -1,9 +1,5 @@
 ---
-/*
-  A module as a link. "card" is the tile on /modules; "row" is the compact
-  line on home and in "Works with". Both carry the module's glyph, and the
-  glyph lights up with the card on hover and focus.
-*/
+// "card" is the tile on /modules; "row" is the compact line on home and in "Works with".
 import { pageOf } from "../lib/modules";
 import { MODULES } from "../lib/site";
 import Icon from "./Icon.astro";
@@ -15,7 +11,7 @@ const { name, variant = "card" } = Astro.props;
 const info = MODULES.find((module) => module.name === name)!;
 const requires = pageOf(name).requires ?? "No services";
 ---
-{variant === "card" ? (
+{variant === "card" && (
   <a class="mcard glyph-host" href={info.page}>
     <span class="top">
       <ModuleGlyph name={name} />
@@ -27,7 +23,7 @@ const requires = pageOf(name).requires ?? "No services";
       <Icon name="arrow" size={14} class="go" />
     </span>
   </a>
-) : (
+)}{variant === "row" && (
   <a class="mrow glyph-host" href={info.page}>
     <ModuleGlyph name={name} size="sm" />
     <span class="body">
@@ -41,7 +37,6 @@ const requires = pageOf(name).requires ?? "No services";
 )}
 
 <style>
-  /* Card */
   .mcard {
     position: relative;
     display: grid;
@@ -61,7 +56,6 @@ const requires = pageOf(name).requires ?? "No services";
       box-shadow var(--duration-2) var(--ease-out);
   }
 
-  /* A soft light from the glyph's corner, shown on hover. */
   .mcard::before {
     content: "";
     position: absolute;
@@ -131,7 +125,6 @@ const requires = pageOf(name).requires ?? "No services";
     transform: translateX(3px);
   }
 
-  /* Row */
   .mrow {
     display: flex;
     align-items: flex-start;

@@ -1,4 +1,3 @@
-/* Long-form text: docs reference and the essay. */
 .prose {
   font-size: var(--text-md);
   line-height: var(--leading-relaxed);
@@ -9,7 +8,6 @@
   margin-top: var(--space-5);
 }
 
-/* A code block and the output under it read as one pair. */
 .prose > :is(.code, .terminal) + :is(.code, .terminal) {
   margin-top: var(--space-3);
 }
@@ -71,8 +69,7 @@
   margin-block: var(--space-12);
 }
 
-/* Two-column tables (the docs index's "You need… / Start here") are narrow
-   enough to span the column; wider ones scroll inside a block. */
+/* Two-column tables are narrow enough to span the column; wider ones scroll inside a block. */
 .prose table:not(:has(:is(th, td):nth-child(3))) {
   display: table;
 }
@@ -133,8 +130,7 @@
   background: transparent !important;
 }
 
-/* Reference blocks have no file name, so no header bar: the copy button
-   floats top-right, as on terminals, on the code's own background. */
+/* Reference blocks have no header bar, so the copy button floats over the code. */
 .pre-copy {
   position: absolute;
   top: var(--space-2);
@@ -143,8 +139,7 @@
   background: var(--code-bg);
 }
 
-/* Phones: long first lines scroll under the button, so the code fades
-   into it instead of being cut at its edge. */
+/* Long first lines scroll under the button, so the code fades into it instead of being cut. */
 @media (max-width: 640px) {
   .pre-copy {
     box-shadow: -14px 0 10px 2px var(--code-bg);

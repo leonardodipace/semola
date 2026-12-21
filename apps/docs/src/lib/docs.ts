@@ -5,47 +5,63 @@ import { SITE } from "./site";
 type DocLink = { slug: string; href: string; title: string };
 type DocGroup = { title: string; links: DocLink[] };
 
-// The reference docs are shared with the repository; these fix how their
-// frontmatter reads on the site without editing the files.
+const GROUP_SEPARATOR = /^---(?<title>.+)---$/;
+const DOC_LINK = /\]\(\/docs\/([a-z0-9-]+)(#[^)]*)?\)/g;
+
+// The reference docs are shared with the repository, so the site fixes their titles here.
 const TITLE_FIXES: Record<string, string> = { Otel: "OTel", Cli: "CLI", Api: "API", Orm: "ORM" };
+
 export const displayTitle = (title: string) => TITLE_FIXES[title] ?? title;
+
 export const displayDescription = (text: string) => text.replace(" - ", ": ");
 
-const hrefOf = (slug: string) => (slug === "index" ? "/docs" : `/docs/${slug}`);
+const hrefOf = (slug: string) => {
+  if (slug === "index") return "/docs";
 
-/** Sidebar groups, in the order the library's docs/meta.json declares. */
+  return `/docs/${slug}`;
+};
+
+// Get started is a site page with no Markdown twin.
+export const twinUrlOf = (slug: string) => {
+  const url = `${SITE.url}${hrefOf(slug)}`;
+  if (slug === "getting-started") return url;
+
+  return `${url}.md`;
+};
+
 export const docGroups = async () => {
-  const titles = new Map((await getCollection("docs")).map((entry) => [entry.id, displayTitle(entry.data.title)]));
+  const entries = await getCollection("docs");
+  const titles = new Map(entries.map((entry) => [entry.id, displayTitle(entry.data.title)]));
   titles.set("index", "Introduction").set("getting-started", "Get started");
+
   const groups: DocGroup[] = [];
+
   for (const page of meta.pages) {
-    const separator = page.match(/^---(.+)---$/);
-    if (separator) {
-      groups.push({ title: separator[1]!, links: [] });
+    const groupTitle = page.match(GROUP_SEPARATOR)?.groups?.title;
+    if (groupTitle) {
+      groups.push({ title: groupTitle, links: [] });
       continue;
     }
+
     const group = groups.at(-1);
     const title = titles.get(page);
     if (!group) throw new Error(`docs/meta.json: "${page}" comes before the first ---Group--- separator`);
     if (!title) throw new Error(`docs/meta.json: "${page}" has no docs/${page}.md`);
+
     group.links.push({ slug: page, href: hrefOf(page), title });
   }
+
   const listed = new Set(meta.pages);
   const unlisted = [...titles.keys()].filter((slug) => !listed.has(slug));
-  if (unlisted.length) throw new Error(`docs/meta.json does not list: ${unlisted.join(", ")}`);
+  if (unlisted.length > 0) throw new Error(`docs/meta.json does not list: ${unlisted.join(", ")}`);
+
   return groups;
 };
 
 export const docOrder = async () => (await docGroups()).flatMap((group) => group.links);
 
-// Links between reference pages become absolute links to their Markdown twins, which
-// is what a reader of a .md file or llms-full.txt can follow. Get started has no twin.
-const twinLinks = (markdown: string) =>
-  markdown.replace(
-    /\]\(\/docs\/([a-z0-9-]+)(#[^)]*)?\)/g,
-    (_, slug: string, hash = "") => `](${SITE.url}/docs/${slug}${slug === "getting-started" ? "" : ".md"}${hash})`,
-  );
+// A reader of a .md file or llms-full.txt can only follow absolute links to other Markdown pages.
+const twinLinks = (markdown: string) => markdown.replace(DOC_LINK, (_, slug: string, hash = "") => `](${twinUrlOf(slug)}${hash})`);
 
-/** A reference page as Markdown: the frontmatter becomes a title and a summary line. */
 export const markdownOf = (entry: CollectionEntry<"docs">) =>
   `# ${displayTitle(entry.data.title)}\n\n> ${displayDescription(entry.data.description)}\n\n${twinLinks(entry.body ?? "").trim()}\n`;

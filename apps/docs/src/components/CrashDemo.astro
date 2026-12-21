@@ -3,13 +3,14 @@ import DemoFrame from "./DemoFrame.astro";
 import Terminal from "./Terminal.astro";
 
 type Props = {
-  /** Show both processes' terminal output under the diagram. */
   transcript?: boolean;
 };
+
 const { transcript = true } = Astro.props;
 
 const steps = ["reserve-stock", "charge-card", "print-label", "notify-customer"];
-const crash = steps.indexOf("print-label");
+const crashStep = "print-label";
+const crash = steps.indexOf(crashStep);
 const first = `$ CRASH=1 bun fulfil.ts
 [pid 7096] reserve-stock
 [pid 7096] charge-card
@@ -21,25 +22,39 @@ const second = `$ bun fulfil.ts
 [pid 4292] completed`;
 const position = (index: number) => (index + 0.5) / steps.length;
 
+const killedState = (index: number) => {
+  if (index < crash) return "done";
+  if (index === crash) return "dead";
+
+  return "idle";
+};
+
+const resumedState = (index: number) => {
+  if (index < crash) return "replay";
+
+  return "done";
+};
+
 // The HTML is the final state, which is also what reduced motion and no-JS show.
-const lanes = [
-  {
-    key: "a",
-    label: "Process A",
-    pid: 7096,
-    state: "killed",
-    progress: position(crash),
-    nodes: steps.map((_, index) => (index < crash ? "done" : index === crash ? "dead" : "idle")),
-  },
-  {
-    key: "b",
-    label: "Process B",
-    pid: 4292,
-    state: "done",
-    progress: 1,
-    nodes: steps.map((_, index) => (index < crash ? "replay" : "done")),
-  },
-];
+const processA = {
+  key: "a",
+  label: "Process A",
+  pid: 7096,
+  state: "killed",
+  progress: position(crash),
+  nodes: steps.map((_, index) => killedState(index)),
+};
+
+const processB = {
+  key: "b",
+  label: "Process B",
+  pid: 4292,
+  state: "done",
+  progress: 1,
+  nodes: steps.map((_, index) => resumedState(index)),
+};
+
+const lanes = [processA, processB];
 
 const chips = [
   { state: "idle", text: "Idle" },
@@ -49,7 +64,8 @@ const chips = [
   { state: "done", text: "Completed" },
 ];
 
-const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is killed during ${steps[crash]}. Process B claims the run, replays ${steps.slice(0, crash).join(" and ")} from history and runs ${steps.slice(crash).join(" and ")}.`;
+const beforeCrash = steps.slice(0, crash).join(" and ");
+const summary = `Process A runs ${beforeCrash}, then is killed during ${crashStep}. Process B claims the run, replays ${beforeCrash} from history and runs ${steps.slice(crash).join(" and ")}.`;
 ---
 <div class="crash-demo">
   <DemoFrame
@@ -114,13 +130,13 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
 
   {transcript && (
     <div class="terminals">
-      <Terminal output={first} title={`Process A, pid ${lanes[0]!.pid}`} label="Process A output" />
-      <Terminal output={second} title={`Process B, pid ${lanes[1]!.pid}`} label="Process B output" />
+      <Terminal output={first} title={`Process A, pid ${processA.pid}`} label="Process A output" />
+      <Terminal output={second} title={`Process B, pid ${processB.pid}`} label="Process B output" />
     </div>
   )}
 
   <p class="note">
-    <code>{steps[crash]}</code> runs on both processes, because steps are at-least-once.
+    <code>{crashStep}</code> runs on both processes, because steps are at-least-once.
     <a class="link" href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
   </p>
 </div>
@@ -134,10 +150,15 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     const crash = Number(root.dataset.crash);
     const count = Number(root.dataset.steps);
     const at = (index: number) => (index + 0.5) / count;
-    const lane = (key: string): Lane => {
+
+    const lane = (key: string) => {
       const element = root.querySelector<HTMLElement>(`[data-lane="${key}"]`)!;
-      return { root: element, track: element.querySelector<HTMLElement>(".track")!, nodes: [...element.querySelectorAll<HTMLElement>(".track .node")] };
+      const track = element.querySelector<HTMLElement>(".track")!;
+      const nodes = [...element.querySelectorAll<HTMLElement>(".track .node")];
+
+      return { root: element, track, nodes };
     };
+
     const a = lane("a");
     const b = lane("b");
 
@@ -146,52 +167,69 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
       target.track.style.setProperty("--p", String(progress));
     };
 
+    const setState = (element: HTMLElement, state: string) => () => {
+      element.dataset.state = state;
+    };
+
     const reset = () => {
       for (const target of [a, b]) {
         target.root.dataset.state = "idle";
         for (const node of target.nodes) node.dataset.state = "idle";
         move(target, 0, 0);
       }
+
       root.dataset.status = "a";
       void root.offsetWidth;
     };
 
-    // One pass of the story as [time, action] pairs, built from the step count.
-    const script = () => {
+    const storyFrames = () => {
       const frames: [number, () => void][] = [];
-      let t = 500;
+      let time = 500;
+      let pause = 0;
+
       const add = (delay: number, action: () => void) => {
-        t += delay;
-        frames.push([t, action]);
+        time += delay;
+        frames.push([time, action]);
       };
 
-      add(0, () => (a.root.dataset.state = "run"));
+      add(0, setState(a.root, "run"));
+
       for (let index = 0; index < count; index++) {
-        add(index === 0 ? 0 : 120, () => move(a, at(index), 520));
-        add(520, () => (a.nodes[index]!.dataset.state = "run"));
+        add(pause, () => move(a, at(index), 520));
+        add(520, setState(a.nodes[index]!, "run"));
         if (index === crash) break;
-        add(520, () => (a.nodes[index]!.dataset.state = "done"));
+        add(520, setState(a.nodes[index]!, "done"));
+        pause = 120;
       }
+
       add(900, () => {
         a.nodes[crash]!.dataset.state = "dead";
         a.root.dataset.state = "killed";
         root.dataset.status = "lost";
       });
-      add(700, () => (b.root.dataset.state = "wait"));
+      add(700, setState(b.root, "wait"));
       add(1400, () => {
         b.root.dataset.state = "run";
         root.dataset.status = "b";
       });
-      for (let index = 0; index < count; index++) {
-        if (index < crash) {
-          add(index === 0 ? 0 : 60, () => move(b, at(index), 240));
-          add(240, () => (b.nodes[index]!.dataset.state = "replay"));
-          continue;
-        }
-        add(index === crash ? 200 : 120, () => move(b, at(index), 520));
-        add(520, () => (b.nodes[index]!.dataset.state = "run"));
-        add(520, () => (b.nodes[index]!.dataset.state = "done"));
+
+      pause = 0;
+
+      for (let index = 0; index < crash; index++) {
+        add(pause, () => move(b, at(index), 240));
+        add(240, setState(b.nodes[index]!, "replay"));
+        pause = 60;
       }
+
+      pause = 200;
+
+      for (let index = crash; index < count; index++) {
+        add(pause, () => move(b, at(index), 520));
+        add(520, setState(b.nodes[index]!, "run"));
+        add(520, setState(b.nodes[index]!, "done"));
+        pause = 120;
+      }
+
       add(120, () => move(b, 1, 420));
       add(420, () => {
         b.root.dataset.state = "done";
@@ -202,7 +240,8 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
         root.classList.remove("is-fading");
         reset();
       });
-      return { frames, length: t + 500 };
+
+      return { frames, length: time + 500 };
     };
 
     let timers: number[] = [];
@@ -219,7 +258,7 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
       stop();
       playing = true;
       reset();
-      const { frames, length } = script();
+      const { frames, length } = storyFrames();
       for (const [time, action] of frames) timers.push(window.setTimeout(action, time));
       timers.push(window.setTimeout(play, length));
     };
@@ -227,8 +266,13 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (reduced.matches) return;
-        if (entry?.isIntersecting && !playing) play();
-        if (!entry?.isIntersecting && playing) stop();
+
+        if (entry?.isIntersecting) {
+          if (!playing) play();
+          return;
+        }
+
+        if (playing) stop();
       },
       { threshold: 0.35 },
     );
@@ -268,7 +312,6 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     animation: demo-beat 1.2s var(--ease-in-out) infinite;
   }
 
-  /* Body: step names across the top, one lane per process. */
   .board {
     --row: 3.75rem;
     display: grid;
@@ -351,7 +394,6 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     color: var(--text-3);
   }
 
-  /* Lane status chip: one label per state. */
   .chip {
     font-size: var(--text-xs);
     color: var(--text-3);
@@ -408,7 +450,6 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     }
   }
 
-  /* The track: a rail, the part already traveled, and the pulse at its head. */
   .rail,
   .fill {
     position: absolute;
@@ -476,7 +517,6 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     place-items: center;
   }
 
-  /* Nodes: idle, running, ran, killed, replayed. */
   .node {
     position: relative;
     display: grid;
@@ -567,7 +607,6 @@ const summary = `Process A runs ${steps.slice(0, crash).join(" and ")}, then is 
     stroke-dashoffset: 0;
   }
 
-  /* The kill: one ring out, once. */
   .lane[data-state="killed"] .node[data-state="dead"]::after {
     content: "";
     position: absolute;

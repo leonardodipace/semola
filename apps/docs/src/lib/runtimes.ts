@@ -1,11 +1,12 @@
-// What each module talks to instead of a runtime. RuntimeMatrix renders it on home.
-// Every entry is documented in ../../docs (api.md, orm.md, redis.md).
+// What each module talks to instead of a runtime; every entry is documented in ../../docs.
+type RuntimeTarget = { name: string; native?: boolean };
+
 type RuntimeInterface = {
   title: string;
   modules: string[];
   text: string;
   /** Bun's own first, marked native. */
-  targets: { name: string; native?: boolean }[];
+  targets: RuntimeTarget[];
 };
 
 export const RUNTIME_INTERFACES: RuntimeInterface[] = [

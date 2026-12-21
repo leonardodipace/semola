@@ -1,9 +1,4 @@
 ---
-/*
-  One template for every /modules/<name> page: hero with the spec panel,
-  highlights, the module's sections (its own, or its examples) and "Works with".
-  Content comes from lib/modules.ts.
-*/
 import CodeBlock from "../components/CodeBlock.astro";
 import Feature from "../components/Feature.astro";
 import Icon from "../components/Icon.astro";
@@ -16,8 +11,16 @@ type Props = { module: string };
 
 const { module } = Astro.props;
 const page = pageOf(module);
-const hasSections = Astro.slots.has("default");
-const examples = hasSections ? [] : examplesOf(module);
+
+// A page that passes its own sections shows them instead of its examples.
+let examples: ReturnType<typeof examplesOf> = [];
+if (!Astro.slots.has("default")) examples = examplesOf(module);
+
+const exampleId = (index: number) => {
+  if (index === 0) return "example";
+
+  return `example-${index + 1}`;
+};
 ---
 <Base
   title={page.seoTitle}
@@ -58,7 +61,7 @@ const examples = hasSections ? [] : examplesOf(module);
     <slot />
 
     {examples.map((example, index) => (
-      <Feature title={example.title} id={index === 0 ? "example" : `example-${index + 1}`}>
+      <Feature title={example.title} id={exampleId(index)}>
         <p set:html={example.text} />
         <CodeBlock slot="demo" code={example.code} file={example.name} />
       </Feature>
@@ -140,7 +143,6 @@ const examples = hasSections ? [] : examplesOf(module);
     }
   }
 
-  /* Highlights: a ruled grid, one short claim per cell. */
   /* The last row's rule doubles as the first section's top rule. */
   .highlights {
     margin-bottom: -1px;
@@ -262,7 +264,6 @@ const examples = hasSections ? [] : examplesOf(module);
     }
   }
 
-  /* Closing: the modules this one is used with. */
   .closing {
     padding-block: var(--space-12) var(--space-24);
     border-top: 1px solid var(--line);

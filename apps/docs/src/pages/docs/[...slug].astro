@@ -5,14 +5,19 @@ import { displayDescription, displayTitle } from "../../lib/docs";
 
 export const getStaticPaths = async () => {
   const entries = await getCollection("docs");
-  return entries.map((entry) => ({
-    params: { slug: entry.id === "index" ? undefined : entry.id },
-    props: { entry },
-  }));
+
+  return entries.map((entry) => {
+    if (entry.id === "index") return { params: { slug: undefined }, props: { entry } };
+
+    return { params: { slug: entry.id }, props: { entry } };
+  });
 };
 
 const { entry } = Astro.props;
 const { Content, headings } = await render(entry);
+
+let eyebrow = "Reference";
+if (entry.id === "index") eyebrow = "Docs";
 ---
 <Docs
   title={displayTitle(entry.data.title)}
@@ -20,7 +25,7 @@ const { Content, headings } = await render(entry);
   slug={entry.id}
   headings={headings}
   editPath={`docs/${entry.id}.md`}
-  eyebrow={entry.id === "index" ? "Docs" : "Reference"}
+  eyebrow={eyebrow}
 >
   <Content />
 </Docs>

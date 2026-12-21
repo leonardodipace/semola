@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { createTransformerFactory, rendererRich } from "@shikijs/twoslash/core";
 import type { Element, ElementContent, Root } from "hast";
 import { createCssVariablesTheme, createHighlighter, type DecorationItem, type ShikiTransformer } from "shiki";
-import type { TwoslashReturn } from "twoslash";
 import { sampleSource } from "./samples";
 
 export const cssVariablesTheme = createCssVariablesTheme({
@@ -18,11 +17,19 @@ const getHighlighter = () => {
     themes: [cssVariablesTheme],
     langs: ["typescript", "json", "shellscript", "sql", "text"],
   });
+
   return highlighter;
 };
 
-// Each distinct hover type goes into a <template> keyed by a hash, outside the page's DOM, so a
-// long sample adds no nodes and the types are neither read aloud nor copied with the code.
+// Runtime typings (process.env) carry pages of Markdown that a popup has no room for.
+const firstParagraph = (docs: string) => {
+  const [paragraph = ""] = docs.split(/\n\s*\n/);
+
+  return paragraph
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/`/g, "")
+    .trim();
+};
 
 const hovers = createTransformerFactory(
   () => {
@@ -30,14 +37,7 @@ const hovers = createTransformerFactory(
   },
   rendererRich({
     jsdoc: true,
-    // The first paragraph of a doc comment, as plain text. Runtime typings
-    // (process.env) carry pages of Markdown that a popup has no room for.
-    processHoverDocs: (docs) =>
-      docs
-        .split(/\n\s*\n/)[0]!
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replace(/`/g, "")
-        .trim(),
+    processHoverDocs: firstParagraph,
     hast: {
       hoverToken: { class: "ts-hover", properties: { tabindex: "-1" } },
       hoverPopup: { class: "ts-popup-source" },
@@ -48,13 +48,18 @@ const hovers = createTransformerFactory(
   }),
 );
 
-const hasClass = (node: Element, name: string) => {
+const hasClass = (node: ElementContent, name: string) => {
+  if (node.type !== "element") return false;
+
   const value = node.properties.className ?? node.properties.class;
-  return (Array.isArray(value) ? value.map(String) : String(value ?? "").split(" ")).includes(name);
+  if (Array.isArray(value)) return value.map(String).includes(name);
+
+  return String(value ?? "")
+    .split(" ")
+    .includes(name);
 };
 
-/* Token colors inside popups as one-letter classes (styled in code.css):
-   a long type is hundreds of spans, and the inline style is most of each. */
+// One-letter classes (styled in code.css): a long type is hundreds of spans, and an inline style is most of each.
 const TOKEN_CLASS: Record<string, string> = {
   keyword: "k",
   string: "s",
@@ -67,111 +72,179 @@ const TOKEN_CLASS: Record<string, string> = {
   punctuation: "u",
 };
 
+const TOKEN_STYLE = /^color:var\(--shiki-token-(?<token>[\w-]+)\)$/;
+
+// A class name, "" for plain text in the default color, or null to keep the node as it is.
 const tokenClass = (node: Element) => {
+  if (node.tagName !== "span") return null;
+
+  const properties = Object.keys(node.properties);
+  const [onlyProperty] = properties;
+  if (properties.length !== 1) return null;
+  if (onlyProperty !== "style") return null;
+
   const style = String(node.properties.style ?? "");
-  const match = style.match(/^color:var\(--shiki-token-([\w-]+)\)$/);
-  if (match) return TOKEN_CLASS[match[1]!] ?? null;
-  return style === "color:var(--shiki-foreground)" || style === "" ? "" : null;
+  const token = style.match(TOKEN_STYLE)?.groups?.token;
+  if (token) return TOKEN_CLASS[token] ?? null;
+  if (style === "") return "";
+  if (style === "color:var(--shiki-foreground)") return "";
+
+  return null;
 };
 
-/** Spans `compact` created, with their class, so a run of tokens merges into one. */
+const textOf = (node: Element) => {
+  let text = "";
+
+  for (const child of node.children) {
+    if (child.type !== "text") return null;
+    text += child.value;
+  }
+
+  return text;
+};
+
+// Spans `compact` created, with their class, so a run of tokens merges into one.
 const tokenSpans = new WeakMap<Element, string>();
 
-/**
- * Popup content is display-only: no tab stops or inline styles, and runs of
- * same-colored tokens merged into one span.
- */
-const compact = (nodes: ElementContent[]): ElementContent[] => {
+const appendText = (out: ElementContent[], value: string) => {
+  const last = out.at(-1);
+  if (last?.type === "text") {
+    last.value += value;
+    return;
+  }
+
+  out.push({ type: "text", value });
+};
+
+const appendToken = (out: ElementContent[], className: string, value: string) => {
+  const last = out.at(-1);
+  if (last?.type === "element") {
+    const [text] = last.children;
+    if (tokenSpans.get(last) === className) {
+      if (text?.type === "text") {
+        text.value += value;
+        return;
+      }
+    }
+  }
+
+  const span: Element = { type: "element", tagName: "span", properties: { className: [className] }, children: [{ type: "text", value }] };
+  tokenSpans.set(span, className);
+  out.push(span);
+};
+
+// Twoslash wraps the type in <code><pre><code>, and a <pre> may not sit inside a <code>.
+const unwrapPre = (nodes: ElementContent[]) =>
+  nodes.flatMap((child) => {
+    if (child.type !== "element") return [child];
+    if (child.tagName !== "pre") return [child];
+
+    return child.children.flatMap((inner) => {
+      if (inner.type !== "element") return [inner];
+      if (inner.tagName !== "code") return [inner];
+
+      return inner.children;
+    });
+  });
+
+// Popup content is display-only: no tab stops, no inline styles, same-colored tokens merged.
+const compact = (nodes: ElementContent[]) => {
   const out: ElementContent[] = [];
+
   for (const node of nodes) {
     if (node.type !== "element") {
       out.push(node);
       continue;
     }
+
     // JSDoc tags (@param, @example) would make a popup a manual page.
     if (hasClass(node, "twoslash-popup-docs-tags")) continue;
+
     node.children = compact(node.children);
-    // Twoslash wraps the type in <code><pre><code>…, and a <pre> may not sit inside a
-    // <code>. Keep only the outer <code>; the popup CSS keeps the whitespace.
-    if (node.tagName === "code" && hasClass(node, "twoslash-popup-code")) {
-      node.children = node.children.flatMap((child) => {
-        if (child.type !== "element" || child.tagName !== "pre") return [child];
-        return child.children.flatMap((inner) => (inner.type === "element" && inner.tagName === "code" ? inner.children : [inner]));
-      });
+
+    if (node.tagName === "code") {
+      if (hasClass(node, "twoslash-popup-code")) node.children = unwrapPre(node.children);
     }
+
     if (node.tagName === "pre") {
       delete node.properties.tabindex;
       delete node.properties.tabIndex;
       delete node.properties.style;
     }
-    // Line wrappers go too: the popup's <pre> keeps the newlines between them.
-    if (node.tagName === "span" && hasClass(node, "line")) {
-      out.push(...node.children);
-      continue;
+
+    // The popup's <pre> keeps the newlines between lines, so their wrappers can go.
+    if (node.tagName === "span") {
+      if (hasClass(node, "line")) {
+        out.push(...node.children);
+        continue;
+      }
     }
-    const props = Object.keys(node.properties);
-    const cls = node.tagName === "span" && props.length === 1 && props[0] === "style" ? tokenClass(node) : null;
-    if (cls === null) {
+
+    const className = tokenClass(node);
+    if (className === null) {
       out.push(node);
       continue;
     }
-    const text = node.children.map((child) => (child.type === "text" ? child.value : "")).join("");
-    if (node.children.some((child) => child.type !== "text")) {
+
+    const text = textOf(node);
+    if (text === null) {
       out.push(node);
       continue;
     }
-    const last = out.at(-1);
-    if (cls === "") {
-      if (last?.type === "text") last.value += text;
-      else out.push({ type: "text", value: text });
-    } else if (last && last.type === "element" && tokenSpans.get(last) === cls && last.children[0]?.type === "text") {
-      last.children[0].value += text;
-    } else {
-      const span: Element = { type: "element", tagName: "span", properties: { className: [cls] }, children: [{ type: "text", value: text }] };
-      tokenSpans.set(span, cls);
-      out.push(span);
+
+    if (className === "") {
+      appendText(out, text);
+      continue;
     }
+
+    appendToken(out, className, text);
   }
+
   return out;
 };
 
+// Each distinct hover type goes into one <template>, so its nodes are neither in the page's DOM, read aloud nor copied.
 const typesToTemplates: ShikiTransformer = {
   name: "semola:type-templates",
   root(root: Root) {
     const templates = new Map<string, Element>();
+
+    const moveToTemplate = (hover: Element) => {
+      const popup = hover.children.find((part) => hasClass(part, "ts-popup-source"));
+      if (popup?.type !== "element") return;
+
+      hover.children = hover.children.filter((part) => part !== popup);
+
+      const content = compact(popup.children);
+      const key = createHash("sha1").update(JSON.stringify(content)).digest("base64url").slice(0, 10);
+      hover.properties["data-type"] = key;
+      if (templates.has(key)) return;
+
+      templates.set(key, {
+        type: "element",
+        tagName: "template",
+        properties: { "data-type": key },
+        children: [],
+        content: { type: "root", children: content },
+      } as Element);
+    };
+
     const visit = (node: Element) => {
       for (const child of node.children) {
         if (child.type !== "element") continue;
-        if (hasClass(child, "ts-hover")) {
-          const index = child.children.findIndex((part) => part.type === "element" && hasClass(part, "ts-popup-source"));
-          if (index !== -1) {
-            const [popup] = child.children.splice(index, 1) as [Element];
-            const content = compact(popup.children);
-            const key = createHash("sha1").update(JSON.stringify(content)).digest("base64url").slice(0, 10);
-            child.properties["data-type"] = key;
-            if (!templates.has(key)) {
-              templates.set(key, {
-                type: "element",
-                tagName: "template",
-                properties: { "data-type": key },
-                children: [],
-                content: { type: "root", children: content },
-              } as Element);
-            }
-          }
-        }
+        if (hasClass(child, "ts-hover")) moveToTemplate(child);
+
         visit(child);
       }
     };
-    for (const child of root.children) if (child.type === "element") visit(child);
+
+    for (const child of root.children) {
+      if (child.type === "element") visit(child);
+    }
+
     root.children.push(...templates.values());
   },
 };
-
-const twoslashTransformers = (result: TwoslashReturn): ShikiTransformer[] => [
-  hovers({ twoslasher: () => result, langs: ["ts"], throws: true }),
-  typesToTemplates,
-];
 
 type HighlightOptions = {
   decorations?: DecorationItem[];
@@ -180,15 +253,19 @@ type HighlightOptions = {
 
 const USES_SEMOLA = /from "(semola(\/[\w-]+)?|\.\.?\/[^"]+)"/;
 
-// Type hovers for TypeScript samples read with sample() that use semola, directly or through a
-// sibling file (./api.js). A sample that does not compile fails the build.
-const compile = async (code: string, lang: string) => {
-  if (lang !== "ts") return undefined;
+// A TypeScript sample read with sample() that uses semola, directly or through a sibling file, gets type hovers.
+const typeHovers = async (code: string, lang: string) => {
+  if (lang !== "ts") return [];
+
   const source = sampleSource(code);
-  if (!source || !USES_SEMOLA.test([...source.before, code].join("\n"))) return undefined;
+  if (!source) return [];
+  if (!USES_SEMOLA.test([...source.before, code].join("\n"))) return [];
+
   // Loaded on first use: astro.config.mjs imports this module for the theme.
   const { runTwoslash } = await import("./twoslash");
-  return runTwoslash(source);
+  const result = runTwoslash(source);
+
+  return [hovers({ twoslasher: () => result, langs: ["ts"], throws: true }), typesToTemplates];
 };
 
 const SHIKI_LANGS: Record<string, string> = { ts: "typescript", sh: "shellscript" };
@@ -196,19 +273,17 @@ const SHIKI_LANGS: Record<string, string> = { ts: "typescript", sh: "shellscript
 export const highlight = async (code: string, lang: string, options: HighlightOptions = {}) => {
   const shiki = await getHighlighter();
   const highlighted = new Set(options.highlightLines ?? []);
-  const twoslash = await compile(code, lang);
+  const hoverTransformers = await typeHovers(code, lang);
 
   return shiki.codeToHtml(code, {
     lang: SHIKI_LANGS[lang] ?? lang,
     theme: "semola",
     decorations: options.decorations,
     transformers: [
-      ...(twoslash ? twoslashTransformers(twoslash) : []),
+      ...hoverTransformers,
       {
         line(node, line) {
-          if (highlighted.has(line)) {
-            this.addClassToHast(node, "is-highlighted");
-          }
+          if (highlighted.has(line)) this.addClassToHast(node, "is-highlighted");
         },
         pre(node) {
           delete node.properties.style;

@@ -11,7 +11,11 @@ const page = pageOf(module);
 const info = MODULES.find((item) => item.name === module)!;
 const line = importLine(module);
 
-const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+const joinWithAnd = (items: string[]) => {
+  if (items.length < 2) return items.join("");
+
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+};
 ---
 <aside class="spec" aria-label={`semola/${module} at a glance`}>
   <div class="spec-head">
@@ -35,7 +39,7 @@ const list = (items: string[]) => (items.length < 2 ? items.join("") : `${items.
   <dl class="chips">
     <div class="chip">
       <dt>Runs on</dt>
-      <dd>{list(page.runtimes)}</dd>
+      <dd>{joinWithAnd(page.runtimes)}</dd>
     </div>
     <div class="chip">
       <dt>Needs</dt>

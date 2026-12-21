@@ -2,7 +2,7 @@
 import Icon from "./Icon.astro";
 
 type Props = {
-  /** Show tabs for bun, npm, pnpm and yarn. Off by default: one `bun add semola` with a copy button. */
+  /** Tabs for bun, npm, pnpm and yarn instead of the single bun command. */
   managers?: boolean;
 };
 const { managers: showManagers = false } = Astro.props;
@@ -19,7 +19,7 @@ const command = managers[0]!.command;
   {showManagers && (
     <div class="pm" role="group" aria-label="Package manager">
       {managers.map((manager, index) => (
-        <button type="button" data-pm={manager.id} data-command={manager.command} aria-pressed={index === 0 ? "true" : "false"}>{manager.id}</button>
+        <button type="button" data-pm={manager.id} data-command={manager.command} aria-pressed={index === 0}>{manager.id}</button>
       ))}
     </div>
   )}

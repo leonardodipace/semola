@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { npm } from "./npm";
+import { fromSite } from "./paths";
 
 const REPO = "https://github.com/leonardodipace/semola";
 
@@ -12,7 +14,6 @@ export const SITE = {
   // The repository has no LICENSE file; package.json declares MIT, so link that.
   license: `${REPO}/blob/main/package.json`,
   version: npm.version,
-  /** The GitHub release notes for the pinned version. */
   releaseNotes: `${REPO}/releases/tag/v${npm.version}`,
 };
 
@@ -22,9 +23,11 @@ export const NAV = [
   { href: "/docs", label: "Docs" },
 ];
 
-type ModuleInfo = {
+export const GROUPS = ["HTTP and jobs", "Data and auth", "Utilities"] as const;
+
+export type ModuleInfo = {
   name: string;
-  group: "HTTP and jobs" | "Data and auth" | "Utilities";
+  group: (typeof GROUPS)[number];
   summary: string;
   page: string;
   needs?: string;
@@ -60,37 +63,37 @@ const MODULE_LIST: Omit<ModuleInfo, "page">[] = [
   { name: "extra", group: "Utilities", summary: "Retries with full-jitter backoff." },
 ];
 
-/** Every module has a page at /modules/<name>. */
 export const MODULES: ModuleInfo[] = MODULE_LIST.map((module) => ({ ...module, page: `/modules/${module.name}` }));
-
-export const GROUPS = ["HTTP and jobs", "Data and auth", "Utilities"] as const;
 
 export const formatDate = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-// The module list is written by hand for its copy, so check it against the
-// published package: a new or removed subpath export fails the build.
-{
-  const { readFileSync } = await import("node:fs");
-  const { fromSite } = await import("./paths");
-  const pkg = JSON.parse(readFileSync(fromSite("node_modules", "semola", "package.json"), "utf8")) as {
-    exports: Record<string, unknown>;
-    dependencies?: Record<string, string>;
-    license?: string;
-  };
+type PackageJson = {
+  exports: Record<string, unknown>;
+  dependencies?: Record<string, string>;
+  license?: string;
+};
+
+// The copy is written by hand, so a license, dependency or subpath export change in the package fails the build.
+const checkCopyAgainstPackage = () => {
+  const pkg: PackageJson = JSON.parse(readFileSync(fromSite("node_modules", "semola", "package.json"), "utf8"));
   if (pkg.license !== "MIT") throw new Error(`semola is now licensed ${pkg.license}. Update the copy.`);
-  // The site says the dependencies field is empty. Fail the build if it is not.
+
   const deps = Object.keys(pkg.dependencies ?? {});
   if (deps.length > 0) throw new Error(`semola now has runtime dependencies (${deps.join(", ")}). Update the copy.`);
+
   const exported = Object.keys(pkg.exports)
-    .filter((key) => key.startsWith("./") && key !== "./package.json")
+    .filter((key) => key.startsWith("./"))
+    .filter((key) => key !== "./package.json")
     .map((key) => key.slice(2))
     .sort();
   const listed = MODULES.map((module) => module.name).sort();
   if (exported.join() !== listed.join()) {
     throw new Error(`MODULES is out of date. Package exports: ${exported.join(", ")}. Listed: ${listed.join(", ")}.`);
   }
-}
+};
+
+checkCopyAgainstPackage();
 
 const NUMBER_WORDS = [
   "zero",
@@ -115,10 +118,13 @@ const NUMBER_WORDS = [
   "nineteen",
   "twenty",
 ];
-/** A count as a word, capitalized for the start of a sentence or a title. */
+
 export const countWord = (count: number, capital = false) => {
   const word = NUMBER_WORDS[count] ?? String(count);
-  return capital ? word[0]!.toUpperCase() + word.slice(1) : word;
+  if (!capital) return word;
+
+  return word.charAt(0).toUpperCase() + word.slice(1);
 };
+
 export const MODULE_COUNT_WORD = countWord(MODULES.length);
 export const MODULE_COUNT_TITLE = countWord(MODULES.length, true);

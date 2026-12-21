@@ -27,8 +27,7 @@ export default defineConfig({
     localFont("JetBrains Mono", "--font-mono", "jetbrains-mono.woff2", "100 800", "optional", "monospace"),
   ],
   security: {
-    // A <meta> policy on each page that allows its own inline scripts by hash. frame-ancestors
-    // only works as a header, so it is in public/_headers.
+    // frame-ancestors only works as a header, so it is in public/_headers.
     csp: {
       directives: ["default-src 'self'", "img-src 'self' data:", "base-uri 'self'", "form-action 'none'"],
       // Pagefind's search index is WebAssembly.

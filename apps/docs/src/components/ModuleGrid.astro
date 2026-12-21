@@ -18,8 +18,7 @@ const idOf = (group: string) => `group-${group.replace(/\W+/g, "-")}`;
 </div>
 
 <style>
-  /* Open columns under a top rule: groups of different lengths end where
-     they end, with no box to make the difference look like a gap. */
+  /* No boxes: groups of different lengths would read as gaps. */
   .index {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

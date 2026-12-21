@@ -21,24 +21,33 @@ const index = order.findIndex((link) => link.slug === slug);
 const prev = order[index - 1];
 const next = order[index + 1];
 const toc = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
-const crumbs =
-  slug === "index"
-    ? [{ name: "Docs", path: "/docs" }]
-    : [
-        { name: "Docs", path: "/docs" },
-        { name: title, path: `/docs/${slug}` },
-      ];
+
+const crumbs = [{ name: "Docs", path: "/docs" }];
+let pageTitle = title;
+let sidebarTitle = title;
+if (slug === "index") {
+  pageTitle = "Docs";
+  sidebarTitle = "Introduction";
+} else {
+  crumbs.push({ name: title, path: `/docs/${slug}` });
+}
+
+const ariaCurrent = (linkSlug: string) => {
+  if (linkSlug === slug) return "page";
+
+  return undefined;
+};
 ---
-<Base title={slug === "index" ? "Docs" : title} description={description} breadcrumbs={crumbs}>
+<Base title={pageTitle} description={description} breadcrumbs={crumbs}>
   <div class="docs container">
     <aside class="sidebar" aria-label="Documentation" data-pagefind-ignore>
       <details class="sidebar-mobile">
-        <summary><span><span class="faint">Docs / </span>{slug === "index" ? "Introduction" : title}</span><Icon name="chevron" size={14} class="chevron" /></summary>
+        <summary><span><span class="faint">Docs / </span>{sidebarTitle}</span><Icon name="chevron" size={14} class="chevron" /></summary>
         <nav aria-label="Documentation, mobile">
           {groups.map((group) => (
             <div class="group">
               <p class="group-title">{group.title}</p>
-              <ul>{group.links.map((link) => <li><a href={link.href} aria-current={link.slug === slug ? "page" : undefined}>{link.title}</a></li>)}</ul>
+              <ul>{group.links.map((link) => <li><a href={link.href} aria-current={ariaCurrent(link.slug)}>{link.title}</a></li>)}</ul>
             </div>
           ))}
         </nav>
@@ -47,7 +56,7 @@ const crumbs =
         {groups.map((group) => (
           <div class="group">
             <p class="group-title">{group.title}</p>
-            <ul>{group.links.map((link) => <li><a href={link.href} aria-current={link.slug === slug ? "page" : undefined}>{link.title}</a></li>)}</ul>
+            <ul>{group.links.map((link) => <li><a href={link.href} aria-current={ariaCurrent(link.slug)}>{link.title}</a></li>)}</ul>
           </div>
         ))}
       </nav>
@@ -76,7 +85,7 @@ const crumbs =
       </div>
       <footer class="doc-foot" data-pagefind-ignore>
         <nav class="pager" aria-label="Previous and next page">
-          {prev ? <a class="prev" href={prev.href}><span class="faint">Previous</span><span>{prev.title}</span></a> : <span />}
+          {prev && <a class="prev" href={prev.href}><span class="faint">Previous</span><span>{prev.title}</span></a>}{!prev && <span />}
           {next && <a class="next" href={next.href}><span class="faint">Next</span><span>{next.title}</span></a>}
         </nav>
         {editPath && (
@@ -101,57 +110,84 @@ const crumbs =
 </Base>
 
 <script>
-  // The sidebar and the TOC scroll inside their own boxes. Keep a link in view by
-  // scrolling its box only: scrollIntoView would also move the window.
+  const EDGE_PADDING = 48;
+  // Anchors land at nav + 24 px.
+  const READING_LINE = 120;
+
+  const scrollBehavior = (smooth: boolean) => {
+    if (!smooth) return "auto";
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return "auto";
+
+    return "smooth";
+  };
+
+  // Scrolls the link's own box only: scrollIntoView would also move the window.
   const keepInView = (link: HTMLElement, box: HTMLElement, smooth = false) => {
     if (box.scrollHeight <= box.clientHeight) return;
+
     const at = link.getBoundingClientRect();
     const frame = box.getBoundingClientRect();
-    const pad = 48;
-    if (at.top >= frame.top + pad && at.bottom <= frame.bottom - pad) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const inView = at.top >= frame.top + EDGE_PADDING && at.bottom <= frame.bottom - EDGE_PADDING;
+    if (inView) return;
+
     box.scrollTo({
       top: box.scrollTop + at.top - frame.top - (box.clientHeight - at.height) / 2,
-      behavior: smooth && !still ? "smooth" : "auto",
+      behavior: scrollBehavior(smooth),
     });
   };
 
-  // The current page in the sidebar, once the page has loaded, so the load itself
-  // forces no layout.
+  // After load, so the page load itself forces no layout.
   const sidebar = document.querySelector<HTMLElement>(".sidebar");
   const here = sidebar?.querySelector<HTMLElement>('.sidebar-desktop [aria-current="page"]');
-  if (sidebar && here) {
-    window.addEventListener("load", () => requestAnimationFrame(() => keepInView(here, sidebar)), { once: true });
+  if (sidebar) {
+    if (here) window.addEventListener("load", () => requestAnimationFrame(() => keepInView(here, sidebar)), { once: true });
   }
 
-  // The current section in the TOC: the last heading at or above the reading line
-  // (anchors land at nav + 24 px), or at the bottom of the page the last one on screen,
-  // since a short final section never reaches the line. The TOC follows along unless
-  // the reader is in it with the keyboard.
   const toc = document.querySelector<HTMLElement>(".toc");
   const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
   const targets = links.map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1))));
   let marked = links[0];
   marked?.setAttribute("aria-current", "true");
+
+  // At the bottom of the page a short final section never reaches the reading line, so being on screen counts.
+  const isReached = (top: number, atBottom: boolean) => {
+    if (top <= READING_LINE) return true;
+    if (!atBottom) return false;
+
+    return top < window.innerHeight;
+  };
+
   const update = () => {
     const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
     let current = links[0];
+
     for (const [index, target] of targets.entries()) {
       const top = target?.getBoundingClientRect().top ?? Infinity;
-      if (top <= 120 || (atBottom && top < window.innerHeight)) current = links[index];
-      else break;
+      if (!isReached(top, atBottom)) break;
+
+      current = links[index];
     }
-    if (!current || current === marked) return;
+
+    if (!current) return;
+    if (current === marked) return;
+
     marked?.removeAttribute("aria-current");
     current.setAttribute("aria-current", "true");
     marked = current;
-    if (toc && !toc.matches(":focus-within")) keepInView(current, toc, true);
+
+    if (!toc) return;
+    // The TOC does not move while the reader is in it with the keyboard.
+    if (toc.matches(":focus-within")) return;
+
+    keepInView(current, toc, true);
   };
+
   let queued = false;
   window.addEventListener(
     "scroll",
     () => {
       if (queued) return;
+
       queued = true;
       requestAnimationFrame(() => {
         queued = false;
@@ -178,8 +214,7 @@ const crumbs =
     overflow-y: auto;
     padding-block: var(--space-10);
     font-size: var(--text-sm);
-    /* A list cut off by the box fades out, so it reads as "more below". The fades sit in
-       the padding, so a list that fits, or one scrolled to its end, is never faded. */
+    /* The fades sit in the padding, so a list that fits, or one scrolled to its end, is never faded. */
     mask-image: linear-gradient(to bottom, transparent, #000 var(--space-8), #000 calc(100% - var(--space-8)), transparent);
     /* Focus scrolls a link clear of the fades. */
     scroll-padding-block: var(--space-10);

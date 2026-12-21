@@ -1,4 +1,3 @@
-/* Code surfaces: one look for every sample on the site. */
 .code {
   position: relative;
   background: var(--code-bg);
@@ -93,9 +92,7 @@
   counter-reset: line;
 }
 
-/* The gutter stays put when a block scrolls sideways, and covers the code
-   that passes under it. It spans the line's left padding, so it also carries
-   the highlighted line's marker. */
+/* The sticky gutter spans the line's left padding, so it also carries the highlighted line's marker. */
 .code.has-numbers .line::before {
   counter-increment: line;
   content: counter(line);
@@ -130,7 +127,6 @@
   text-decoration-skip-ink: none;
 }
 
-/* Copy button inside code heads */
 .copy-btn {
   display: inline-flex;
   align-items: center;
@@ -151,8 +147,7 @@
   background: var(--surface-hover);
 }
 
-/* Every copy button holds a copy icon and a check, and shows the check for a
-   moment once copied (scripts/site.ts adds .is-copied). */
+/* scripts/site.ts adds .is-copied for a moment after a copy. */
 :is([data-copy], [data-copy-block]) > span {
   display: inline-flex;
 }
@@ -170,7 +165,6 @@
   display: inline-flex;
 }
 
-/* Terminal */
 .terminal {
   background: var(--terminal-bg);
   border: 1px solid var(--line);
@@ -211,9 +205,7 @@
   color: var(--text-3);
 }
 
-/* A block that scrolls fades at the edge it scrolls toward, so the cut reads
-   as "more". Scroll-driven: the fade exists only while there is more to see,
-   and costs no script. Browsers without scroll timelines show a hard edge. */
+/* Scroll-driven edge fades; browsers without scroll timelines show a hard edge. */
 @property --edge-r {
   syntax: "<length>";
   inherits: false;
@@ -259,11 +251,8 @@
   }
 }
 
-/* Longhands only, and the timeline in its own rule: a minifier that folds these into the
-   `animation` shorthand produces a declaration Chromium rejects (animation-timeline is reset-only). */
+/* Longhands, timeline in its own rule: a minifier folds them into a shorthand Chromium rejects. */
 @supports (animation-timeline: scroll()) {
-  /* Every code surface fades at the edge it scrolls toward, and on the left
-     once scrolled, starting after the sticky gutter (--gut) when there is one. */
   :is(.code pre, .terminal pre, .prose pre) {
     --gut: 0px;
     mask-image:
@@ -287,8 +276,6 @@
   }
 }
 
-/* Evidence, not reading: long generated output scrolls inside a fixed height,
-   with an Expand pill to read it in place. */
 .code.capped pre {
   max-height: 32rem;
   overflow-y: auto;
@@ -301,8 +288,7 @@
   mask-image: none;
 }
 
-/* The collapsed block reserves a band for the pill, so it sits on code
-   background instead of on a line of code. */
+/* Reserve a band so the Expand pill sits on background, not on a line of code. */
 .code.capped:not(.is-expanded) pre {
   padding-bottom: 56px;
 }
@@ -349,9 +335,7 @@
   margin: 0 auto var(--space-3);
 }
 
-/* Type hovers. A token the compiler can describe carries a faint dotted
-   underline; src/scripts/twoslash.ts shows its type in .ts-popup, which sits
-   on <body> so no scrolling or clipped container can cut it off. */
+/* scripts/twoslash.ts puts .ts-popup on <body>, so no clipped container cuts it off. */
 .ts-hover {
   border-radius: 3px;
   text-decoration: underline dotted color-mix(in oklch, currentColor 32%, transparent);
@@ -387,8 +371,7 @@
   left: 0;
   box-sizing: border-box;
   min-width: 8rem;
-  /* A large type (an ORM row, a router) scrolls inside the popup instead of
-     covering the page. The script lowers this when the viewport has less room. */
+  /* scripts/twoslash.ts lowers this when the viewport has less room. */
   max-height: min(20rem, 60vh);
   overflow: auto;
   overscroll-behavior: contain;
@@ -434,7 +417,6 @@
   background: none;
   font: inherit;
   color: inherit;
-  /* Types keep the compiler's line breaks; a longer line scrolls sideways. */
   white-space: pre;
   overflow-wrap: normal;
 }
@@ -443,7 +425,7 @@
   display: inline;
 }
 
-/* Phones wrap instead: a sideways scroll inside a popup is easy to miss. */
+/* A sideways scroll inside a popup is easy to miss on phones. */
 @media (max-width: 640px) {
   .ts-popup code,
   .ts-popup pre {
@@ -474,7 +456,6 @@
   color: var(--shiki-token-punctuation);
 }
 
-/* The doc comment's first paragraph, when the declaration has one. */
 .ts-popup .twoslash-popup-docs {
   display: block;
   max-width: 60ch;
@@ -488,8 +469,6 @@
   white-space: normal;
 }
 
-/* A compiler error on a squiggled token (LeakDemo): the same popup, with the
-   diagnostic in place of a type. */
 .ts-hover.squiggle {
   text-decoration: underline wavy var(--code-squiggle);
   text-decoration-thickness: 1.5px;

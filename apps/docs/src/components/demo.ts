@@ -1,28 +1,37 @@
-// Timing for the parts of a DemoFrame diagram. Times are seconds from the start of a pass.
+// Times are seconds from the start of a DemoFrame pass.
 
-/** A part that appears at `from` and, when `to` is given, leaves at `to`. Without `to` it is in the last frame. */
-export const at = (classes: string, from: number, to?: number, style = "") => ({
-  class: `${classes} t${to === undefined ? "" : " o"}`,
-  style: [`--in: ${from}s`, to === undefined ? "" : `--out: ${to}s`, style].filter(Boolean).join("; "),
-});
+// Without `to` the part stays in the last frame, so it shows at rest.
+export const at = (classes: string, from: number, to?: number, style = "") => {
+  let className = `${classes} t`;
+  const styles = [`--in: ${from}s`];
 
-/** A bar that fills to `scale` over `seconds` from `from`, and leaves at `to` when given. */
-export const bar = (classes: string, from: number, seconds: number, scale = 1, to?: number) => ({
-  class: `${classes} grow${to === undefined ? "" : " o"}`,
-  style: [`--in: ${from}s`, `--d: ${seconds}s`, `--to: ${scale}`, to === undefined ? "" : `--out: ${to}s`].filter(Boolean).join("; "),
-});
+  if (to !== undefined) {
+    className += " o";
+    styles.push(`--out: ${to}s`);
+  }
 
-/** Status lines: each shows from its time until the next one starts. */
+  if (style) styles.push(style);
+
+  return { class: className, style: styles.join("; ") };
+};
+
+export const bar = (classes: string, from: number, seconds: number, scale = 1, to?: number) => {
+  let className = `${classes} grow`;
+  const styles = [`--in: ${from}s`, `--d: ${seconds}s`, `--to: ${scale}`];
+
+  if (to !== undefined) {
+    className += " o";
+    styles.push(`--out: ${to}s`);
+  }
+
+  return { class: className, style: styles.join("; ") };
+};
+
 export const lines = <T extends { at: number }>(items: T[]) => items.map((item, index) => ({ ...item, until: items[index + 1]?.at }));
 
 const NUMBER = /-?\d+(?:\.\d+)?/g;
 
-/**
- * How a rider follows one wire. A wire is "M x y L x y" or "M x y C x y x y x y" in a 100x100
- * box stretched over the stage. Moving x and y on separate layers, each eased by its own
- * axis of the curve, traces the curve exactly: for a cubic Bézier, one axis against time
- * is cubic-bezier(1/3, a, 2/3, b), where a and b are its control points scaled to 0..1.
- */
+// Easing x and y on separate layers with cubic-bezier(1/3, a, 2/3, b) traces a cubic Bezier wire exactly.
 const follow = (wire: string, prefix: string) => {
   const numbers = (wire.match(NUMBER) ?? []).map(Number);
   const [x0 = 0, y0 = 0] = numbers;
@@ -31,7 +40,8 @@ const follow = (wire: string, prefix: string) => {
   const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = numbers.slice(2, 6);
 
   const ease = (start: number, first: number, second: number, end: number) => {
-    if (!isCurve || end === start) return "linear";
+    if (!isCurve) return "linear";
+    if (end === start) return "linear";
 
     const scale = (value: number) => Number(((value - start) / (end - start)).toFixed(4));
 
@@ -48,8 +58,10 @@ const follow = (wire: string, prefix: string) => {
   ];
 };
 
-/** Style for a rider that leaves at `start` along a wire, given for the wide and the narrow layout. */
-export const ride = (start: number, wide: string, narrow: string, seconds?: number) =>
-  [`--at: ${Number(start.toFixed(3))}s`, seconds === undefined ? "" : `--d: ${seconds}s`, ...follow(wide, "w"), ...follow(narrow, "n")]
-    .filter(Boolean)
-    .join("; ");
+export const ride = (start: number, wide: string, narrow: string, seconds?: number) => {
+  const styles = [`--at: ${Number(start.toFixed(3))}s`];
+
+  if (seconds !== undefined) styles.push(`--d: ${seconds}s`);
+
+  return [...styles, ...follow(wide, "w"), ...follow(narrow, "n")].join("; ");
+};

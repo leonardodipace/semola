@@ -4,11 +4,7 @@ import { fromSite } from "./paths";
 
 const EXAMPLES = fromSite("examples").replace(/\\/g, "/");
 
-/**
- * One compiler for every sample. The virtual files sit on top of the real
- * `examples/` folder, so a region still sees the rest of its file, its
- * sibling files (`./db.js`) and the installed `semola` package.
- */
+// Virtual files sit on top of examples/, so a region still sees its whole file, its siblings and the installed semola.
 const twoslasher = createTwoslasher({
   tsModule: ts,
   vfsRoot: EXAMPLES,
@@ -30,38 +26,30 @@ const twoslasher = createTwoslasher({
 export type TwoslashInput = {
   /** Path under `examples/`, e.g. `hero/api.ts`. */
   file: string;
-  /** Lines of the file before the shown region. */
   before: string[];
-  /** The shown code, exactly as the page prints it. */
   shown: string;
-  /** Lines of the file after the shown region. */
   after: string[];
 };
 
-/**
- * Compiles a sample in the context of its whole file and returns hover
- * data for the shown part only. Throws if the compiler reports an error or
- * if the shown code differs from what twoslash would render.
- */
-export const runTwoslash = (input: TwoslashInput): TwoslashReturn => {
-  // A sibling name, so relative imports resolve from the sample's folder
-  // without shadowing the real file other samples import.
-  const parts = [`// @filename: ${input.file.replace(/\.ts$/, ".twoslash.ts")}`];
-  parts.push(...input.before, "// ---cut---", input.shown);
-  parts.push("// ---cut-after---", ...input.after);
+const cache = new Map<string, TwoslashReturn>();
 
-  const key = parts.join("\n");
-  const cached = cache.get(key);
+// Throws if the compiler reports an error or the shown code differs from what twoslash renders.
+export const runTwoslash = (input: TwoslashInput) => {
+  // A sibling name resolves relative imports from the sample's folder without shadowing the real file.
+  const filename = input.file.replace(/\.ts$/, ".twoslash.ts");
+  const code = [`// @filename: ${filename}`, ...input.before, "// ---cut---", input.shown, "// ---cut-after---", ...input.after].join("\n");
+
+  const cached = cache.get(code);
   if (cached) return cached;
 
-  const result = twoslasher(key, "ts");
+  const result = twoslasher(code, "ts");
   // cut-after keeps the newline before the marker; the page does not show it.
   result.code = result.code.replace(/\n$/, "");
   if (result.code !== input.shown) {
     throw new Error(`twoslash output for examples/${input.file} does not match the shown sample`);
   }
-  cache.set(key, result);
+
+  cache.set(code, result);
+
   return result;
 };
-
-const cache = new Map<string, TwoslashReturn>();

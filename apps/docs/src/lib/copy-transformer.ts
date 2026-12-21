@@ -1,9 +1,6 @@
 import type { Element, Root } from "hast";
 import type { ShikiTransformer } from "shiki";
 
-// Reference docs: wrap each highlighted block with its copy button at build time.
-// The button copies its block's text on click (site.ts), so the code is not
-// duplicated into an attribute.
 const icon: Element = {
   type: "element",
   tagName: "svg",
@@ -41,19 +38,23 @@ const check: Element = {
   children: [{ type: "element", tagName: "path", properties: { d: "m3 8.5 3 3 7-7" }, children: [] }],
 };
 
-const span = (className: string, child: Element): Element => ({ type: "element", tagName: "span", properties: { className: [className] }, children: [child] });
+const span = (className: string, child: Element) =>
+  ({ type: "element", tagName: "span", properties: { className: [className] }, children: [child] }) satisfies Element;
 
+// The button copies its block's text on click (scripts/site.ts), so the code is not duplicated into an attribute.
 export const copyButton: ShikiTransformer = {
   name: "semola:copy-button",
   root(root: Root) {
     const pre = root.children.find((node) => node.type === "element" && node.tagName === "pre");
-    if (!pre || pre.type !== "element") return;
+    if (pre?.type !== "element") return;
+
     const button: Element = {
       type: "element",
       tagName: "button",
       properties: { type: "button", className: ["copy-btn", "pre-copy"], ariaLabel: "Copy code", dataCopyBlock: "" },
       children: [span("idle", icon), span("done", check)],
     };
+
     root.children = [{ type: "element", tagName: "div", properties: { className: ["pre-wrap"] }, children: [pre, button] }];
   },
 };

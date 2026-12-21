@@ -1,33 +1,28 @@
 ---
-/*
-  The card around every animated diagram: a header with the name and a live
-  status line, the drawing, and a legend.
-
-  Motion is CSS only. Each moving part carries its times in seconds as
-  custom properties (see lib in demo.ts), and the keyframes below play them
-  once. The script restarts the pass every `loop` seconds while the figure is
-  on screen. Without it, offscreen and with reduced motion, the base styles
-  show the last frame of the story. Without `loop` the frame stays still and
-  the diagram runs its own story, as CrashDemo does.
-*/
+// Motion is CSS only: the script replays a pass every `loop` seconds, and at rest the styles show the last frame.
 import type { HTMLAttributes } from "astro/types";
 
 type Props = Omit<HTMLAttributes<"figure">, "class" | "style"> & {
-  /** Mono name in the header: the queue, channel or job. */
   name: string;
   meta?: string;
-  /** What the drawing shows, for screen readers. The drawing is hidden from them. */
   summary: string;
-  /** Seconds in one pass of the story. */
+  /** Seconds per pass. Without it the diagram runs its own story, as CrashDemo does. */
   loop?: number;
-  /** A 16x16 stroke icon path for the header. */
   icon: string;
   class?: string;
 };
 
 const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.props;
+
+let demo: string | undefined;
+let style: string | undefined;
+
+if (loop) {
+  demo = "";
+  style = `--loop: ${loop}s`;
+}
 ---
-<figure class:list={["demo", className]} data-demo={loop ? "" : undefined} data-loop={loop} style={loop ? `--loop: ${loop}s` : undefined} {...rest}>
+<figure class:list={["demo", className]} data-demo={demo} data-loop={loop} style={style} {...rest}>
   <figcaption class="sr-only">{summary}</figcaption>
 
   <div class="demo-head" aria-hidden="true">
@@ -47,6 +42,12 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
 <script>
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  const shouldPlay = (entry?: IntersectionObserverEntry) => {
+    if (!entry?.isIntersecting) return false;
+
+    return !reduced.matches;
+  };
+
   for (const demo of document.querySelectorAll<HTMLElement>("[data-demo]")) {
     const loop = Number(demo.dataset.loop) * 1000;
     let timer = 0;
@@ -61,12 +62,14 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     const observer = new IntersectionObserver(
       ([entry]) => {
         window.clearInterval(timer);
-        if (entry?.isIntersecting && !reduced.matches) {
-          play();
-          timer = window.setInterval(play, loop);
+
+        if (!shouldPlay(entry)) {
+          demo.removeAttribute("data-play");
           return;
         }
-        demo.removeAttribute("data-play");
+
+        play();
+        timer = window.setInterval(play, loop);
       },
       { threshold: 0.35 },
     );
@@ -87,7 +90,6 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     overflow: hidden;
   }
 
-  /* Header: the name and the status line. */
   .demo-head {
     display: flex;
     align-items: center;
@@ -171,7 +173,6 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     max-width: none;
   }
 
-  /* The pass fades out at its end and back in as it restarts, like CrashDemo. */
   .demo[data-play] .demo-body {
     animation:
       demo-wake 450ms var(--ease-out) both,
@@ -206,7 +207,6 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     gap: var(--space-2);
   }
 
-  /* Narrow: the status line goes under the name. */
   @container demo (max-width: 34rem) {
     .demo-head {
       flex-direction: column;
@@ -229,11 +229,7 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     }
   }
 
-  /*
-    Wired diagrams (queue, pub/sub): boxes on a stage, joined by hairlines.
-    :where leaves these selectors one class heavy, so each diagram's own rules
-    place and adjust its boxes.
-  */
+  /* :where keeps these one class heavy, so each diagram's own rules can place and adjust its boxes. */
   :global(:where(.demo .stage) .wires) {
     position: absolute;
     inset: 0;
@@ -254,7 +250,6 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     vector-effect: non-scaling-stroke;
   }
 
-  /* Boxes sit centered on their wires' end points. */
   :global(:where(.demo .stage) .node) {
     position: absolute;
     left: var(--x);
@@ -310,17 +305,7 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     grid-area: 1 / 1;
   }
 
-  /*
-    Timeline primitives, shared by the diagrams.
-    .t      appears at --in. It is part of the last frame, so it shows at rest.
-    .t.o    appears at --in and leaves at --out. Hidden at rest.
-            --lag delays the entrance, for lines that replace each other in place.
-    .grow   a bar that fills to --to over --d from --in.
-    .drain  a bar that empties over --d from --in.
-    .flash  lights up and fades once at --in.
-    .burst  a ring that flares once at --in.
-    .rider  a light that runs along a wire from --at.
-  */
+  /* .t appears at --in and stays in the last frame; .t.o also leaves at --out, so it is hidden at rest. */
   .demo :global(.t.o),
   .demo :global(.grow.o),
   .demo :global(.burst) {
@@ -365,7 +350,7 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     animation: demo-grow var(--d) linear var(--in) both;
   }
 
-  /* Hidden at rest like .t.o, shown while it plays until demo-out takes it away. */
+  /* Hidden at rest like .t.o, visible while the pass plays. */
   .demo[data-play] :global(.grow.o) {
     opacity: 1;
     animation:
@@ -426,8 +411,7 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     }
   }
 
-  /* Riders: a light that runs along a wire. demo.ts ride() gives each its start and its
-     wire for both layouts; x and y move on separate layers so the light follows the curve. */
+  /* x and y move on separate layers so the light follows a curved wire (see ride() in demo.ts). */
   .demo :global(.rider) {
     --x0: var(--wx0);
     --y0: var(--wy0);
@@ -447,7 +431,6 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     translate: 0 var(--y1);
   }
 
-  /* What a rider carries: a bead of light, or anything else centered on the wire. */
   .demo :global(.rider > span > *) {
     position: absolute;
     top: 0;
@@ -531,7 +514,6 @@ const { name, meta, summary, loop, icon, class: className, ...rest } = Astro.pro
     }
   }
 
-  /* The wire a rider is on glows while it passes. */
   .demo :global(.lit) {
     fill: none;
     stroke: var(--text);
