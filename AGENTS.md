@@ -51,7 +51,7 @@ Modules live in `src/lib/<name>/` and export via `semola/<name>`. Discover the c
 
 ## Code Style
 
-These rules cover the library (`src/`). The website (`apps/docs/`) is linted and formatted by Biome with the overrides in `biome.json`: its samples in `examples/` are linted but not reformatted, because their line breaks are what the pages show. Site code keeps the type rules (no `any`, no type predicates) and the error-handling rule (`mightThrow`; only the theme script inlined in `Base.astro`, which cannot import, uses `try`), but uses ternaries where Astro templates and short expressions read better, and its build scripts, `src/lib` modules, layouts and client scripts may open with a short comment on what they guarantee (for example, how `scripts/search-index.ts` names pages).
+These rules cover the library (`src/`). The website (`apps/docs/`) is linted and formatted by Biome with the overrides in `biome.json`: its samples in `examples/` are linted but not reformatted, because their line breaks are what the pages show. Site code keeps the type rules (no `any`, no type predicates) and the error-handling rule (`mightThrow`; `try` appears only as `try`/`finally` for cleanup, and in the theme script inlined in `Base.astro`, which cannot import), but uses ternaries where Astro templates and short expressions read better, and its build scripts, `src/lib` modules, layouts and client scripts may open with a short comment on what they guarantee (for example, how `scripts/search-index.ts` names pages).
 
 ### Clarity over compression
 

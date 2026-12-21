@@ -7,7 +7,7 @@
     "build": "astro build --force && bun scripts/search-index.ts",
     "preview": "astro preview",
     "check": "astro check --tsconfig tsconfig.src.json && tsc -p tsconfig.json",
-    "test": "bun test examples",
+    "test": "bun test --timeout 15000 examples",
     "record": "bun scripts/measure-source.ts && bun scripts/build-artifacts.ts && bun scripts/capture-transcripts.ts && bun scripts/measure-bundles.ts && bun scripts/measure-footprint.ts"
   },
   "dependencies": {

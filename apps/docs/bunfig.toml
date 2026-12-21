@@ -1,3 +1,0 @@
-[test]
-# Queue and workflow samples wait up to 10 s for Redis; leave them room.
-timeout = 15000

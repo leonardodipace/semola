@@ -1,5 +1,6 @@
 import { type CollectionEntry, getCollection } from "astro:content";
 import meta from "../../../../docs/meta.json";
+import { SITE } from "./site";
 
 type DocLink = { slug: string; href: string; title: string };
 type DocGroup = { title: string; links: DocLink[] };
@@ -37,6 +38,14 @@ export const docGroups = async () => {
 
 export const docOrder = async () => (await docGroups()).flatMap((group) => group.links);
 
+// Links between reference pages become absolute links to their Markdown twins, which
+// is what a reader of a .md file or llms-full.txt can follow. Get started has no twin.
+const twinLinks = (markdown: string) =>
+  markdown.replace(
+    /\]\(\/docs\/([a-z0-9-]+)(#[^)]*)?\)/g,
+    (_, slug: string, hash = "") => `](${SITE.url}/docs/${slug}${slug === "getting-started" ? "" : ".md"}${hash})`,
+  );
+
 /** A reference page as Markdown: the frontmatter becomes a title and a summary line. */
 export const markdownOf = (entry: CollectionEntry<"docs">) =>
-  `# ${displayTitle(entry.data.title)}\n\n> ${displayDescription(entry.data.description)}\n\n${(entry.body ?? "").trim()}\n`;
+  `# ${displayTitle(entry.data.title)}\n\n> ${displayDescription(entry.data.description)}\n\n${twinLinks(entry.body ?? "").trim()}\n`;
