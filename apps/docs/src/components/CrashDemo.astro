@@ -263,30 +263,36 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
       timers.push(window.setTimeout(play, length));
     };
 
+    // The last two frames fade the card and reset it; without them it ends on the final state.
+    const showFinal = () => {
+      reset();
+      for (const [, action] of storyFrames().frames.slice(0, -2)) action();
+    };
+
+    let visible = false;
+
+    const sync = () => {
+      if (visible && !reduced.matches) {
+        if (!playing) play();
+        return;
+      }
+
+      if (!playing) return;
+
+      stop();
+      // Reduced motion turned on mid-loop: show what a page that loads with it shows.
+      if (reduced.matches) showFinal();
+    };
+
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (reduced.matches) return;
-
-        if (entry?.isIntersecting) {
-          if (!playing) play();
-          return;
-        }
-
-        if (playing) stop();
+        visible = entry?.isIntersecting ?? false;
+        sync();
       },
       { threshold: 0.35 },
     );
     observer.observe(root);
-
-    // Reduced motion turned on mid-loop: show the final state, as a page that loads with it does.
-    reduced.addEventListener("change", () => {
-      if (!reduced.matches) return;
-      if (!playing) return;
-
-      stop();
-      reset();
-      for (const [, action] of storyFrames().frames.slice(0, -2)) action();
-    });
+    reduced.addEventListener("change", sync);
   }
 </script>
 

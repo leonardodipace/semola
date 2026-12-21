@@ -42,15 +42,10 @@ if (loop) {
 <script>
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  const shouldPlay = (entry?: IntersectionObserverEntry) => {
-    if (!entry?.isIntersecting) return false;
-
-    return !reduced.matches;
-  };
-
   for (const demo of document.querySelectorAll<HTMLElement>("[data-demo]")) {
     const loop = Number(demo.dataset.loop) * 1000;
     let timer = 0;
+    let visible = false;
 
     // Dropping the attribute and setting it again after a reflow restarts every animation.
     const play = () => {
@@ -59,28 +54,27 @@ if (loop) {
       demo.setAttribute("data-play", "");
     };
 
+    const sync = () => {
+      window.clearInterval(timer);
+
+      if (!visible || reduced.matches) {
+        demo.removeAttribute("data-play");
+        return;
+      }
+
+      play();
+      timer = window.setInterval(play, loop);
+    };
+
     const observer = new IntersectionObserver(
       ([entry]) => {
-        window.clearInterval(timer);
-
-        if (!shouldPlay(entry)) {
-          demo.removeAttribute("data-play");
-          return;
-        }
-
-        play();
-        timer = window.setInterval(play, loop);
+        visible = entry?.isIntersecting ?? false;
+        sync();
       },
       { threshold: 0.35 },
     );
     observer.observe(demo);
-
-    reduced.addEventListener("change", () => {
-      if (!reduced.matches) return;
-
-      window.clearInterval(timer);
-      demo.removeAttribute("data-play");
-    });
+    reduced.addEventListener("change", sync);
   }
 </script>
 

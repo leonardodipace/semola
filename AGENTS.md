@@ -179,7 +179,7 @@ bun pm version prerelease --preid beta  # later betas (npm tag beta)
 ## Documentation
 
 - New modules need a doc at `docs/<module>.md` (match existing module docs in `/docs`).
-- Each doc page needs YAML frontmatter with `title` and `description` for the website (`apps/docs/`), which renders them at `/docs/<name>` and lists them in the order of `docs/meta.json`.
+- Each doc page needs YAML frontmatter with `title` and `description` for the website (`apps/docs/`), which renders them at `/docs/<name>` and lists them in the order of `docs/meta.json`. The exception is `docs/getting-started.md`: the site builds that page from `apps/docs/examples/start`.
 - Update `docs/meta.json` sidebar order (and section separators) when adding a page.
 - Update existing docs when public API, behavior, or usage changes.
 - Skip docs only for internal refactors with no user-facing change.
