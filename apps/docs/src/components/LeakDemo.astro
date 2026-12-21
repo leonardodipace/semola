@@ -1,6 +1,7 @@
 ---
 import { highlight } from "../lib/highlight";
 import { sample } from "../lib/samples";
+import { expectedError } from "../lib/twoslash";
 import Icon from "./Icon.astro";
 
 const code = sample("hero/leak.ts", "leak", { stripExpectError: true });
@@ -16,12 +17,7 @@ const html = await highlight(code, "ts", {
     },
   ],
 });
-const message =
-  "Argument of type '{ readonly id: string; readonly email: string; readonly passwordHash: string; readonly createdAt: Date; }' is not assignable to parameter of type '{ readonly id: string; readonly email: string; readonly passwordHash: never; readonly createdAt: never; }'.";
-const reasons = [
-  { depth: 1, text: "Types of property 'passwordHash' are incompatible." },
-  { depth: 2, text: "Type 'string' is not assignable to type 'never'." },
-];
+const error = expectedError("hero/leak.ts");
 ---
 <div class="code">
   <div class="code-head">
@@ -32,10 +28,10 @@ const reasons = [
     <div class="ts-error">
       <div class="ts-error-head">
         <span class="ts-error-dot" aria-hidden="true"></span>
-        <span>ts(2345)</span>
+        <span>ts({error.code})</span>
       </div>
-      <p class="ts-error-main">{message}</p>
-      {reasons.map((reason) => <p class="ts-error-why" style={`--depth: ${reason.depth}`}>{reason.text}</p>)}
+      <p class="ts-error-main">{error.message}</p>
+      {error.reasons.map((reason) => <p class="ts-error-why" style={`--depth: ${reason.depth}`}>{reason.text}</p>)}
     </div>
   </template>
 </div>

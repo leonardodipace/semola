@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createTwoslasher, type TwoslashReturn } from "twoslash";
 import ts from "typescript";
 import { fromSite } from "./paths";
@@ -52,4 +53,26 @@ export const runTwoslash = (input: TwoslashInput) => {
   cache.set(code, result);
 
   return result;
+};
+
+// The error that a sample's @ts-expect-error line hides, as the compiler reports it.
+export const expectedError = (file: string) => {
+  const source = readFileSync(fromSite("examples", file), "utf8").replace(/\r/g, "");
+  const lines = source.split("\n").filter((line) => !line.includes("@ts-expect-error"));
+  const code = [`// @filename: ${file.replace(/\.ts$/, ".twoslash.ts")}`, ...lines].join("\n");
+
+  const { errors } = twoslasher(code, "ts", { handbookOptions: { noErrorValidation: true } });
+  const [error] = errors;
+  if (!error || errors.length > 1) {
+    throw new Error(`examples/${file} should have exactly one error without its @ts-expect-error line, found ${errors.length}`);
+  }
+
+  // Each level of the message chain is indented two more spaces.
+  const [message = "", ...reasons] = error.text.split("\n");
+
+  return {
+    code: error.code,
+    message,
+    reasons: reasons.map((text) => ({ depth: text.search(/\S/) / 2, text: text.trim() })),
+  };
 };
