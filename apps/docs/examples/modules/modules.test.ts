@@ -152,6 +152,8 @@ test("orm: relations, filters, ordering, and a transaction", async () => {
 });
 
 test("workflow sleep: first step runs, then the execution waits", async () => {
+  // Each run starts a new 12-day sleep; remove the ones earlier runs left.
+  await clearKeys("workflow:trial-reminders*");
   const { executionId, sent, trial } = await import("./workflow-sleep.js");
   stops.push(() => trial.stop());
   await waitFor(() => sent.length === 1);

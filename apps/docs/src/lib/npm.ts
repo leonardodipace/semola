@@ -23,6 +23,7 @@ const fetchRegistry = async () => {
 
 const registry = await fetchRegistry();
 const { version } = semola;
+if (!registry.time[version]) throw new Error(`semola@${version} is not on the npm registry yet`);
 
 export const npm = {
   version,

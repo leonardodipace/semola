@@ -24,8 +24,9 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      # Not `bun run check`, which writes fixes: CI fails on what it would change.
       - name: Run lint
-        run: bun run check
+        run: bunx biome ci . && bunx tsc --noEmit
 
   test:
     runs-on: ubuntu-latest

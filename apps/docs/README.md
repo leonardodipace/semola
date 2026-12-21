@@ -4,11 +4,11 @@ The website for [Semola](https://github.com/leonardodipace/semola): a static Ast
 
 ## Run it
 
-Bun is the only runtime the site needs. Redis and Postgres are needed only for the sample tests and `bun run record` (`docker run -d -p 6379:6379 redis:8-alpine` and `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine`; override with `REDIS_URL` and `POSTGRES_URL`).
+Bun is the only runtime the site needs. Redis and Postgres are needed only for the sample tests and `bun run record` (`docker run -d -p 6379:6379 redis:8-alpine` and `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine`; override with `REDIS_URL` and `POSTGRES_URL`, except in the `examples/start` samples, which connect to `localhost:6379` exactly as the Get started page shows).
 
 ```sh
 bun install
-bun run build      # read the latest version from npm, build, index the pages for search
+bun run build      # read the pinned release's date from npm, build, index the pages for search
 bun run preview    # serve dist/ on http://localhost:4321 (without the _headers rules)
 bun run dev        # Astro dev server
 bun run check      # type-check samples, scripts, pages and components (no network)
@@ -19,7 +19,7 @@ bun run test       # run every sample's tests
 
 The build is one npm fetch, `astro build` and a Pagefind index of the output. It reads, and never rewrites, the recorded files in `src/data`.
 
-- `src/lib/npm.ts` reads the latest version, its publish date and provenance from the npm registry. A failed request fails the build. Release notes are not copied: the site links to GitHub Releases.
+- `src/lib/npm.ts` takes the version from the pinned `semola` in `node_modules` and reads its publish date and provenance from the npm registry. A failed request, or a pin that is not on the registry yet, fails the build. Release notes are not copied: the site links to GitHub Releases.
 - `src/lib/site.ts` reads `node_modules/semola/package.json` and fails if the module list on the site no longer matches the package's `exports`, if `dependencies` is not empty, or if the license is no longer MIT.
 - TypeScript is pinned to 5.9.3 here, while the library builds with TypeScript 7. Twoslash hovers and `build-artifacts.ts` are built on the TypeScript 5 compiler API, so samples are checked and hovers rendered with 5.9.3.
 
