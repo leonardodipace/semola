@@ -6,7 +6,7 @@ import Icon from "./Icon.astro";
   {FAQ.map((item, index) => (
     <details open={index === 0}>
       <summary><span>{item.question}</span><Icon name="chevron" size={14} /></summary>
-      <p set:html={item.answer} />
+      <p set:html={item.html} />
     </details>
   ))}
 </div>
