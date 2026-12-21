@@ -36,22 +36,22 @@ const dirSize = (path: string): number => {
 
 const install = async (packages: string[]) => {
   const dir = mkdtempSync(join(tmpdir(), "footprint-"));
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "m", private: true }));
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const run = Bun.spawnSync(
-    // semola is installed at the version the site pins, the one the rest of the site describes.
-    [
-      npm,
-      "install",
-      "--omit=dev",
-      "--no-audit",
-      "--no-fund",
-      "--ignore-scripts",
-      ...packages.map((name) => (name === "semola" ? `semola@${recorded().semola}` : name)),
-    ],
-    { cwd: dir, stdout: "ignore", stderr: "pipe" },
-  );
   try {
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "m", private: true }));
+    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+    const run = Bun.spawnSync(
+      // semola is installed at the version the site pins, the one the rest of the site describes.
+      [
+        npm,
+        "install",
+        "--omit=dev",
+        "--no-audit",
+        "--no-fund",
+        "--ignore-scripts",
+        ...packages.map((name) => (name === "semola" ? `semola@${recorded().semola}` : name)),
+      ],
+      { cwd: dir, stdout: "ignore", stderr: "pipe" },
+    );
     if (run.exitCode !== 0) throw new Error(`npm install failed: ${run.stderr.toString()}`);
     const lock = await Bun.file(join(dir, "package-lock.json")).json();
     const installed = Object.keys(lock.packages).filter((key: string) => key.startsWith("node_modules/"));
