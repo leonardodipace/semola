@@ -15,7 +15,8 @@ const { index } = await createIndex();
 if (!index) throw new Error("pagefind: could not create an index");
 
 for (const file of new Glob("**/*.html").scanSync("dist")) {
-  await index.addHTMLFile({ url: urlOf(file), content: await Bun.file(`dist/${file}`).text() });
+  const { errors } = await index.addHTMLFile({ url: urlOf(file), content: await Bun.file(`dist/${file}`).text() });
+  if (errors.length > 0) throw new Error(`pagefind: dist/${file}: ${errors.join("\n")}`);
 }
 
 const { errors } = await index.writeFiles({ outputPath: "dist/pagefind" });

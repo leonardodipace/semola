@@ -8,7 +8,8 @@ type DocGroup = { title: string; links: DocLink[] };
 const GROUP_SEPARATOR = /^---(?<title>.+)---$/;
 const DOC_LINK = /\]\(\/docs\/([a-z0-9-]+)(#[^)]*)?\)/g;
 const ROOT_LINK = /\]\((\/[^/)][^)]*)\)/g;
-const CODE_FENCE = /(^```[\s\S]*?^```)/m;
+// Indented (inside a list item), ``` or ~~~, closed by the same marker.
+const CODE_FENCE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1/gm;
 
 // The reference docs are shared with the repository, so the site fixes their titles here.
 const TITLE_FIXES: Record<string, string> = { Otel: "OTel", Cli: "CLI", Api: "API", Orm: "ORM" };
@@ -69,12 +70,17 @@ const absoluteLinks = (prose: string) => {
   return withTwins.replace(ROOT_LINK, (_, path: string) => `](${SITE.url}${path})`);
 };
 
-// Splitting on a capture group puts the fenced code blocks at the odd indexes; code stays as written.
+// Only the prose between fenced code blocks is rewritten; code stays as written.
 const twinLinks = (markdown: string) => {
-  const parts = markdown.split(CODE_FENCE);
-  for (let index = 0; index < parts.length; index += 2) parts[index] = absoluteLinks(parts[index]!);
+  let output = "";
+  let proseStart = 0;
 
-  return parts.join("");
+  for (const fence of markdown.matchAll(CODE_FENCE)) {
+    output += absoluteLinks(markdown.slice(proseStart, fence.index)) + fence[0];
+    proseStart = fence.index + fence[0].length;
+  }
+
+  return output + absoluteLinks(markdown.slice(proseStart));
 };
 
 export const markdownOf = (entry: CollectionEntry<"docs">) =>

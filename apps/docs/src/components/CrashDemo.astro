@@ -285,8 +285,8 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
     };
 
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        visible = entry?.isIntersecting ?? false;
+      (entries) => {
+        visible = entries.at(-1)?.isIntersecting ?? false;
         sync();
       },
       { threshold: 0.35 },

@@ -67,8 +67,8 @@ if (loop) {
     };
 
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        visible = entry?.isIntersecting ?? false;
+      (entries) => {
+        visible = entries.at(-1)?.isIntersecting ?? false;
         sync();
       },
       { threshold: 0.35 },
