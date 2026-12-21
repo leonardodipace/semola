@@ -1,5 +1,7 @@
+import artifacts from "../data/artifacts.json";
 import bundles from "../data/bundles.json";
 import footprint from "../data/footprint.json";
+import transcripts from "../data/transcripts.json";
 import { npm } from "./npm";
 
 const REPO = "https://github.com/leonardodipace/semola";
@@ -78,6 +80,11 @@ export const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(bytes < 10_0
 
 export const formatDate = (iso: string) =>
   new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+// Numbers recorded against another release fail the build: bump the pin, then run `bun run record`.
+for (const [file, data] of Object.entries({ artifacts, bundles, footprint, transcripts })) {
+  if (data.semola !== npm.version) throw new Error(`src/data/${file}.json was recorded with semola ${data.semola}, the site pins ${npm.version}`);
+}
 
 // The module list is written by hand for its copy, so check it against the
 // published package: a new or removed subpath export fails the build.

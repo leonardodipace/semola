@@ -1,6 +1,7 @@
 // Runs the site's samples for real and records their terminal output in
 // src/data/transcripts.json. Needs Redis at REDIS_URL (default localhost:6379).
 import { join } from "node:path";
+import { mightThrowSync } from "semola/errors";
 import { recorded } from "./lib/recorded.ts";
 
 const root = join(import.meta.dir, "..");
@@ -44,14 +45,19 @@ const tests = (dir: string, label: string) => {
 
 const crash = async () => {
   const executionId = `order-${Date.now()}`;
-  const first = run([bun, "examples/crash/fulfil.ts"], { CRASH: "1", EXECUTION_ID: executionId }, true);
-  if (first.exitCode !== 1) throw new Error(`CRASH=1 run exited ${first.exitCode}, expected 1\n${first.output}`);
-  const second = run([bun, "examples/crash/fulfil.ts"], { EXECUTION_ID: executionId });
-  // Remove what the sample's workflow (fulfil-order) left in Redis, from this run or any earlier one.
+  const runs = () => {
+    const first = run([bun, "examples/crash/fulfil.ts"], { CRASH: "1", EXECUTION_ID: executionId }, true);
+    if (first.exitCode !== 1) throw new Error(`CRASH=1 run exited ${first.exitCode}, expected 1\n${first.output}`);
+    return { first, second: run([bun, "examples/crash/fulfil.ts"], { EXECUTION_ID: executionId }) };
+  };
+  const [error, result] = mightThrowSync(runs);
+  // Remove what the sample's workflow (fulfil-order) left in Redis, from this run or any earlier one, even when a run failed.
   const redis = new Bun.RedisClient(process.env.REDIS_URL ?? "redis://localhost:6379");
   const keys = await redis.send("KEYS", ["workflow:fulfil-order*"]);
   if (Array.isArray(keys) && keys.length > 0) await redis.send("DEL", keys as string[]);
   redis.close();
+  if (error) throw error;
+  const { first, second } = result;
   return {
     first: [{ prompt: "$", text: "CRASH=1 bun fulfil.ts" }, ...trimBlank(lines(first.output)), { text: `exit code ${first.exitCode}` }],
     second: [{ prompt: "$", text: "bun fulfil.ts" }, ...trimBlank(lines(second.output))],

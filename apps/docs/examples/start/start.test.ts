@@ -35,6 +35,11 @@ test("api: serves the route and the typed client calls it", async () => {
 });
 
 test("queue: a worker picks up the enqueued job", async () => {
+  // A job an earlier or aborted run left behind would print the same line; start clean.
+  const cleaner = new Bun.RedisClient("redis://localhost:6379");
+  const keys = await cleaner.send("KEYS", ["queue:signup-emails*"]);
+  if (Array.isArray(keys) && keys.length > 0) await cleaner.send("DEL", keys as string[]);
+  cleaner.close();
   const { emails, redis } = await import("./jobs.js");
   stops.push(async () => {
     await emails.stop();

@@ -71,7 +71,8 @@ const structured: Record<string, unknown>[] = [
         root.classList.add("js");
         var stored = null;
         try { stored = localStorage.getItem("theme"); } catch (e) {}
-        root.dataset.theme = stored || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        if (stored !== "light" && stored !== "dark") stored = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        root.dataset.theme = stored;
       })();
     </script>
 
