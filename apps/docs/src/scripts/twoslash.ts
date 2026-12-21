@@ -5,6 +5,8 @@ const popup = document.createElement("div");
 popup.className = "ts-popup";
 popup.id = "ts-popup";
 popup.setAttribute("role", "tooltip");
+// Focusable, so a click inside it (to scroll or select text) keeps it open.
+popup.tabIndex = -1;
 popup.hidden = true;
 
 let current: HTMLElement | undefined;
@@ -139,6 +141,7 @@ document.addEventListener("focusin", (event) => {
 document.addEventListener("focusout", (event) => {
   if (tokenOf(event.target) !== current) return;
   if (tokenOf(event.relatedTarget)) return;
+  if (popup.contains(event.relatedTarget as Node | null)) return;
 
   hide();
 });
