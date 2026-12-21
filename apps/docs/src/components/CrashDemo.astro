@@ -277,6 +277,16 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
       { threshold: 0.35 },
     );
     observer.observe(root);
+
+    // Reduced motion turned on mid-loop: show the final state, as a page that loads with it does.
+    reduced.addEventListener("change", () => {
+      if (!reduced.matches) return;
+      if (!playing) return;
+
+      stop();
+      reset();
+      for (const [, action] of storyFrames().frames.slice(0, -2)) action();
+    });
   }
 </script>
 

@@ -8,6 +8,7 @@ type DocGroup = { title: string; links: DocLink[] };
 const GROUP_SEPARATOR = /^---(?<title>.+)---$/;
 const DOC_LINK = /\]\(\/docs\/([a-z0-9-]+)(#[^)]*)?\)/g;
 const ROOT_LINK = /\]\((\/[^/)][^)]*)\)/g;
+const CODE_FENCE = /(^```[\s\S]*?^```)/m;
 
 // The reference docs are shared with the repository, so the site fixes their titles here.
 const TITLE_FIXES: Record<string, string> = { Otel: "OTel", Cli: "CLI", Api: "API", Orm: "ORM" };
@@ -62,10 +63,18 @@ export const docGroups = async () => {
 export const docOrder = async () => (await docGroups()).flatMap((group) => group.links);
 
 // A reader of a .md file or llms-full.txt can only follow absolute links, and reference pages link to their Markdown twins.
-const twinLinks = (markdown: string) => {
-  const withTwins = markdown.replace(DOC_LINK, (_, slug: string, hash = "") => `](${twinUrlOf(slug)}${hash})`);
+const absoluteLinks = (prose: string) => {
+  const withTwins = prose.replace(DOC_LINK, (_, slug: string, hash = "") => `](${twinUrlOf(slug)}${hash})`);
 
   return withTwins.replace(ROOT_LINK, (_, path: string) => `](${SITE.url}${path})`);
+};
+
+// Splitting on a capture group puts the fenced code blocks at the odd indexes; code stays as written.
+const twinLinks = (markdown: string) => {
+  const parts = markdown.split(CODE_FENCE);
+  for (let index = 0; index < parts.length; index += 2) parts[index] = absoluteLinks(parts[index]!);
+
+  return parts.join("");
 };
 
 export const markdownOf = (entry: CollectionEntry<"docs">) =>

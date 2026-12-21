@@ -74,6 +74,25 @@ const separatorBefore = (index: number, count: number) => {
 
   details {
     border-bottom: 1px solid var(--line);
+    interpolate-size: allow-keywords;
+  }
+
+  /* Browsers without ::details-content open the answer at once. */
+  details::details-content {
+    block-size: 0;
+    overflow-y: clip;
+  }
+
+  details[open]::details-content {
+    block-size: auto;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      transition:
+        block-size var(--duration-3) var(--ease-out),
+        content-visibility var(--duration-3) allow-discrete;
+    }
   }
 
   summary {
