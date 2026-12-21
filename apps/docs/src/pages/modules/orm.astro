@@ -3,11 +3,12 @@ import { readdirSync } from "node:fs";
 import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
 import Module from "../../layouts/Module.astro";
+import { fromSite } from "../../lib/paths";
 import { raw, sample } from "../../lib/samples";
 
 const tables = sample("modules/orm-queries.ts", "tables");
 const queries = sample("modules/orm-queries.ts", "queries");
-const migration = readdirSync("examples/modules/blog/migrations").find((name) => name.endsWith("_create_blog"))!;
+const migration = readdirSync(fromSite("examples", "modules", "blog", "migrations")).find((name) => name.endsWith("_create_blog"))!;
 const upSql = raw(`examples/modules/blog/migrations/${migration}/up.sql`).trim();
 const config = `import { defineConfig } from "semola";
 

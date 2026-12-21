@@ -205,6 +205,8 @@ const ariaCurrent = (linkSlug: string) => {
     },
     { passive: true },
   );
+  // A #hash link or a restored scroll position opens the page partway down.
+  window.addEventListener("load", () => requestAnimationFrame(update), { once: true });
 </script>
 
 <style>
