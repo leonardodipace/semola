@@ -6,7 +6,10 @@ import { createIndex } from "pagefind";
 const { index } = await createIndex();
 if (!index) throw new Error("pagefind: could not create an index");
 for (const file of new Glob("**/*.html").scanSync("dist")) {
-  const url = `/${file.replace(/\\/g, "/").replace(/\.html$/, "").replace(/(^|\/)index$/, "")}`;
+  const url = `/${file
+    .replace(/\\/g, "/")
+    .replace(/\.html$/, "")
+    .replace(/(^|\/)index$/, "")}`;
   await index.addHTMLFile({ url, content: await Bun.file(`dist/${file}`).text() });
 }
 const { errors } = await index.writeFiles({ outputPath: "dist/pagefind" });

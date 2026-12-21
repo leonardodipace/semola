@@ -28,6 +28,7 @@ export const fulfil = defineWorkflow<{ orderId: string }, { shipped: true }>({
 });
 // #endregion
 
+// The crash run and the run that resumes it share this id. Set EXECUTION_ID to start a new order.
 const executionId = process.env.EXECUTION_ID ?? "order-1";
 
 if (process.env.CRASH === "1") {

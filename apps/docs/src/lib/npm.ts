@@ -1,7 +1,9 @@
-// The latest semola release, read from the npm registry once per build. Each try
+// The semola release the site pins and runs its samples against, with its publish
+// date and provenance from the npm registry, read once per build. Each try
 // times out after 10 s; after three failed tries, 1 s and 3 s apart, the build fails.
 import { setTimeout as sleep } from "node:timers/promises";
 import { mightThrow } from "semola/errors";
+import semola from "../../node_modules/semola/package.json";
 
 const fetchRegistry = async () => {
   let failure: unknown;
@@ -20,11 +22,11 @@ const fetchRegistry = async () => {
 };
 
 const registry = await fetchRegistry();
-const latest: string = registry["dist-tags"].latest;
+const { version } = semola;
 
 export const npm = {
-  latest,
-  publishedAt: registry.time[latest] as string,
+  version,
+  publishedAt: registry.time[version] as string,
   // SLSA provenance published with the tarball; `npm audit signatures` checks it.
-  provenance: Boolean(registry.versions[latest]?.dist?.attestations?.provenance),
+  provenance: Boolean(registry.versions[version]?.dist?.attestations?.provenance),
 };

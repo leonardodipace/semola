@@ -5,6 +5,7 @@ const deleteExpiredSessions = async () => {
 
 // #region cron
 import { Cron } from "semola/cron";
+import { mightThrow } from "semola/errors";
 
 // Runs on every replica. Use CronDistributed for once per tick.
 export const sweep = new Cron({
@@ -12,11 +13,8 @@ export const sweep = new Cron({
   schedule: "*/15 * * * *",
   handler: async () => {
     // A throw here is an unhandled rejection, which exits the process.
-    try {
-      await deleteExpiredSessions();
-    } catch (error) {
-      console.error("expired-sessions failed", error);
-    }
+    const [error] = await mightThrow(deleteExpiredSessions());
+    if (error) console.error("expired-sessions failed", error);
   },
 });
 

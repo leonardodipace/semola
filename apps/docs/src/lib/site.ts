@@ -13,9 +13,9 @@ export const SITE = {
   releases: `${REPO}/releases`,
   // The repository has no LICENSE file; package.json declares MIT, so link that.
   license: `${REPO}/blob/main/package.json`,
-  version: npm.latest,
-  /** The GitHub release notes for the latest version. */
-  releaseNotes: `${REPO}/releases/tag/v${npm.latest}`,
+  version: npm.version,
+  /** The GitHub release notes for the pinned version. */
+  releaseNotes: `${REPO}/releases/tag/v${npm.version}`,
 };
 
 export const NAV = [

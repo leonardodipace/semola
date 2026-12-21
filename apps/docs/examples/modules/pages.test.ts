@@ -38,8 +38,10 @@ test("otel propagation forwards traceparent", async () => {
     return new Response("ok");
   }) as typeof fetch;
   const traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
-  await handle(new Request("http://test/charge", { headers: { traceparent } }));
-  globalThis.fetch = realFetch;
+  await Promise.resolve(handle(new Request("http://test/charge", { headers: { traceparent } }))).finally(() => {
+    globalThis.fetch = realFetch;
+    delete process.env.OTEL_ENABLED;
+  });
   expect(seen[0]?.get("traceparent")).toStartWith("00-0af7651916cd43dd8448eb211c80319c-");
   await otel.shutdown().catch(() => {});
 });
