@@ -159,9 +159,7 @@ document.addEventListener("keydown", (event) => {
   const index = tokens.indexOf(token);
   const next = {
     ArrowRight: tokens[index + 1],
-    ArrowDown: tokens[index + 1],
     ArrowLeft: tokens[index - 1],
-    ArrowUp: tokens[index - 1],
     Home: tokens[0],
     End: tokens.at(-1),
   }[event.key];

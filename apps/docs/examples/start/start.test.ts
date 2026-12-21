@@ -37,7 +37,7 @@ test("api: serves the route and the typed client calls it", async () => {
   expect(printed()).toContain("Hello, Ada");
   const res = await fetch(new URL("/hello/Ada", server.url));
   expect(await res.json()).toEqual({ message: "Hello, Ada" });
-  expect((await fetch(new URL("/hello/", server.url))).status).not.toBe(200);
+  expect((await fetch(new URL("/hello/", server.url))).status).toBe(404);
 });
 
 test("queue: a worker picks up the enqueued job", async () => {

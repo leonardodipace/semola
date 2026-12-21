@@ -1,7 +1,7 @@
-const log = (step: string) => console.log(`[pid ${process.pid}] ${step}`);
-
 // #region workflow
 import { defineWorkflow } from "semola/workflow";
+
+const log = (step: string) => console.log(`[pid ${process.pid}] ${step}`);
 
 const redis = new Bun.RedisClient(
   process.env.REDIS_URL ?? "redis://localhost:6379",

@@ -171,8 +171,8 @@ const ariaCurrent = (linkSlug: string) => {
     let current = links[0];
 
     for (const [index, target] of targets.entries()) {
-      const top = target?.getBoundingClientRect().top ?? Infinity;
-      if (!isReached(top, atBottom)) break;
+      if (!target) continue;
+      if (!isReached(target.getBoundingClientRect().top, atBottom)) break;
 
       current = links[index];
     }

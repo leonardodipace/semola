@@ -6,6 +6,7 @@ import type { TwoslashInput } from "./twoslash";
 const EXAMPLES = fromSite("examples");
 const REGION_MARKER = /^\s*\/\/ #(end)?region/;
 const REGION_START = /^\s*\/\/ #region\b/;
+const REGION_END = /^\s*\/\/ #endregion\b/;
 
 type SampleOptions = {
   /** Remove `// @ts-expect-error` lines (used where the page shows the error itself). */
@@ -57,7 +58,7 @@ const endOfRegion = (lines: string[], start: number) => {
   return lines.findIndex((line, index) => {
     if (index <= start) return false;
     if (REGION_START.test(line)) depth++;
-    if (line.trim() !== "// #endregion") return false;
+    if (!REGION_END.test(line)) return false;
     if (depth === 0) return true;
 
     depth--;
@@ -69,9 +70,10 @@ const splitRegion = (all: string[], file: string, region?: string) => {
   if (!region) return { body: all, before: [], after: [] };
 
   const start = all.findIndex((line) => line.trim() === `// #region ${region}`);
-  const end = endOfRegion(all, start);
   if (start === -1) throw new Error(`Region "${region}" not found in examples/${file}`);
-  if (end === -1) throw new Error(`Region "${region}" not found in examples/${file}`);
+
+  const end = endOfRegion(all, start);
+  if (end === -1) throw new Error(`Region "${region}" in examples/${file} has no matching // #endregion`);
 
   return {
     body: all.slice(start + 1, end),
