@@ -103,7 +103,7 @@ Ask the user to approve. Do not implement until they do. If they change it, upda
 1. Bugs: reproduce first with a failing test in the colocated `*.test.ts`; run it and see it fail. Features: a failing test per acceptance item, run and seen failing.
 2. Write the smallest change that passes, copying the nearest precedent's shape and `AGENTS.md` style. No new helpers or files unless a precedent owns that shape. No comments unless the code cannot be made clear by naming; then one line at most, saying why, not what.
 3. Update docs per `AGENTS.md` Documentation.
-4. Green gates: `bun test src/lib/<module>` (plus modules whose callers changed), then `bun check`. Outside `src/lib` (docs site, CI, skills): `bun check` plus whatever runs that surface (example: `cd apps/docs && bun run check && bun test examples`), and the adversary and QA target that surface instead of a module.
+4. Green gates: `bun test src/lib/<module>` (plus modules whose callers changed), then `bun check`. Outside `src/lib` (docs site, CI, skills): `bun check` plus whatever runs that surface (example: `cd apps/docs && bun run check && bun run test`), and the adversary and QA target that surface instead of a module.
 5. Before round 1, deslop and simplify your own diff against `AGENTS.md` "Code Style" (diff base `origin/main`). Subagents should find what you could not, not what you skipped.
 
 ## 4. Loop

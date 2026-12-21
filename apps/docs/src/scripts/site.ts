@@ -99,7 +99,8 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", (event) =
 const MAX_ECHOED_LENGTH = 40;
 
 const copy = async (text: string) => {
-  const [error] = await mightThrow(navigator.clipboard.writeText(text));
+  // navigator.clipboard is undefined outside secure contexts; then() turns that TypeError into a rejection.
+  const [error] = await mightThrow(Promise.resolve().then(() => navigator.clipboard.writeText(text)));
 
   if (error) {
     toast("Copy failed. Select the text to copy it");
@@ -203,7 +204,7 @@ const isTyping = (target: EventTarget | null) => {
 
 const isSearchShortcut = (event: KeyboardEvent) => {
   const commandKey = event.metaKey || event.ctrlKey;
-  if (commandKey) return event.key.toLowerCase() === "k";
+  if (commandKey) return event.key?.toLowerCase() === "k";
 
   if (event.key !== "/") return false;
   if (event.altKey) return false;

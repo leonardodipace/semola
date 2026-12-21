@@ -17,7 +17,11 @@ const typing = (text: string): PromptRuntime => {
 const name = await input(
   {
     message: "Service name",
-    validate: (value) => (/^[a-z-]+$/.test(value) ? null : "Use a-z and dashes"),
+    validate: (value) => {
+      if (/^[a-z-]+$/.test(value)) return null;
+
+      return "Use a-z and dashes";
+    },
   },
   typing("billing-api"),
 );

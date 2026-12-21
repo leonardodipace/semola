@@ -110,6 +110,8 @@ const ariaCurrent = (linkSlug: string) => {
 </Base>
 
 <script>
+  import { mightThrowSync } from "semola/errors";
+
   const EDGE_PADDING = 48;
   // Anchors land at nav + 24 px.
   const READING_LINE = 120;
@@ -145,7 +147,14 @@ const ariaCurrent = (linkSlug: string) => {
 
   const toc = document.querySelector<HTMLElement>(".toc");
   const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
-  const targets = links.map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1))));
+  // A malformed escape in a heading id would make decodeURIComponent throw.
+  const idOf = (link: HTMLAnchorElement) => {
+    const [, id] = mightThrowSync(() => decodeURIComponent(link.hash.slice(1)));
+
+    return id ?? link.hash.slice(1);
+  };
+
+  const targets = links.map((link) => document.getElementById(idOf(link)));
   let marked = links[0];
   marked?.setAttribute("aria-current", "true");
 

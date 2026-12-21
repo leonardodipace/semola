@@ -11,7 +11,11 @@ export const sessions = new Cache<Session>({
   redis,
   prefix: "session",
   // Admins sign in again after an hour, everyone else after a day.
-  ttl: (_key, session) => (session.role === "admin" ? HOUR : 24 * HOUR),
+  ttl: (_key, session) => {
+    if (session.role === "admin") return HOUR;
+
+    return 24 * HOUR;
+  },
   // SESSIONS_CACHE=off turns it off: set and delete do nothing, get is always a miss.
   enabled: process.env.SESSIONS_CACHE !== "off",
 });

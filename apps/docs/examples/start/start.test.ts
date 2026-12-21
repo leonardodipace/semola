@@ -8,7 +8,13 @@ beforeEach(() => {
 });
 afterEach(() => log.mockRestore());
 
-const printed = () => log.mock.calls.map((args) => args.map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg))).join(" "));
+const asText = (arg: unknown) => {
+  if (typeof arg === "string") return arg;
+
+  return JSON.stringify(arg);
+};
+
+const printed = () => log.mock.calls.map((args) => args.map(asText).join(" "));
 
 const waitFor = async (check: () => boolean, timeoutMs = 10_000) => {
   const started = Date.now();
