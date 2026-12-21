@@ -21,9 +21,11 @@
     "@astrojs/check": "^0.9.12",
     "@shikijs/twoslash": "^4.6.1",
     "@types/bun": "^1.4.5",
+    "arktype": "^3.0.11",
     "ioredis": "^6.1.1",
     "pagefind": "^1.6.0",
     "twoslash": "0.3.9",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "valibot": "^1.6.0"
   }
 }

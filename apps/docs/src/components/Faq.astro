@@ -1,0 +1,70 @@
+---
+import { FAQ } from "../lib/faq";
+import Icon from "./Icon.astro";
+---
+<div class="faq">
+  {FAQ.map((item, index) => (
+    <details open={index === 0}>
+      <summary><span>{item.question}</span><Icon name="chevron" size={14} /></summary>
+      <p set:html={item.answer} />
+    </details>
+  ))}
+</div>
+
+<style>
+  .faq {
+    border-top: 1px solid var(--line);
+  }
+
+  details {
+    border-bottom: 1px solid var(--line);
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-2);
+    font-weight: 500;
+    color: var(--text);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary :global(svg) {
+    flex-shrink: 0;
+    color: var(--text-3);
+    transition: transform var(--duration-2) var(--ease-out);
+  }
+
+  details[open] summary :global(svg) {
+    transform: rotate(180deg);
+  }
+
+  p {
+    max-width: 60ch;
+    padding: 0 var(--space-2) var(--space-5);
+    color: var(--text-2);
+  }
+
+  p :global(a) {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
+  }
+
+  p :global(a:hover) {
+    text-decoration-color: currentColor;
+  }
+
+  p :global(code) {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+</style>

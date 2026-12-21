@@ -1,0 +1,201 @@
+---
+import { RUNTIME_INTERFACES } from "../lib/runtimes";
+import { sample } from "../lib/samples";
+import CodeBlock from "./CodeBlock.astro";
+
+const validators = [
+  { id: "schema", label: "semola/schema" },
+  { id: "zod", label: "Zod" },
+  { id: "valibot", label: "Valibot" },
+  { id: "arktype", label: "ArkType" },
+];
+
+// Most readers arrive with Zod, so its tab opens first.
+const SELECTED = "zod";
+
+const tabStateOf = (id: string) => {
+  if (id === SELECTED) return { "aria-selected": "true", tabindex: 0 } as const;
+
+  return { "aria-selected": "false", tabindex: -1 } as const;
+};
+---
+<div class="works">
+  <div class="validators">
+    <div class="tabs mono" role="tablist" aria-label="Schema library">
+      {validators.map((validator) => (
+        <button
+          type="button"
+          role="tab"
+          id={`works-tab-${validator.id}`}
+          aria-controls={`works-panel-${validator.id}`}
+          {...tabStateOf(validator.id)}
+        >
+          {validator.label}
+        </button>
+      ))}
+    </div>
+
+    {validators.map((validator) => (
+      <div
+        role="tabpanel"
+        id={`works-panel-${validator.id}`}
+        aria-labelledby={`works-tab-${validator.id}`}
+        hidden={validator.id !== SELECTED}
+      >
+        <CodeBlock code={sample(`home/validators/${validator.id}.ts`)} file="projects.ts" />
+      </div>
+    ))}
+
+    <p class="note">
+      OpenAPI output needs Standard JSON Schema, which <code>semola/schema</code>, Zod 4 and ArkType implement.
+    </p>
+  </div>
+
+  <div class="services">
+    <ul class="rows">
+      {RUNTIME_INTERFACES.map((item) => (
+        <li>
+          <div class="area">
+            <span class="name">{item.title}</span>
+            <span class="mods mono">{item.modules.map((name) => <a href={`/modules/${name}`}>{name}</a>)}</span>
+          </div>
+          <ul class="chips mono">
+            {item.targets.map((target) => <li class:list={{ native: target.native }}>{target.name}</li>)}
+          </ul>
+        </li>
+      ))}
+    </ul>
+    <p class="legend"><span class="dot" aria-hidden="true"></span>Built into Bun, nothing to install.</p>
+  </div>
+</div>
+
+<style>
+  .works {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: clamp(var(--space-8), 4vw, var(--space-16));
+    align-items: start;
+  }
+
+  /* WAI-ARIA tabs, wired by scripts/site.ts. */
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+  }
+
+  .tabs button {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    color: var(--text-3);
+    transition:
+      color var(--duration-1) var(--ease-out),
+      background-color var(--duration-1) var(--ease-out);
+  }
+
+  .tabs button:hover {
+    color: var(--text-2);
+  }
+
+  .tabs button[aria-selected="true"] {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .note,
+  .legend {
+    margin-top: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--text-3);
+  }
+
+  .rows {
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line);
+  }
+
+  .rows > li {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: center;
+    padding: var(--space-4) var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .area {
+    display: grid;
+    gap: 2px;
+  }
+
+  .name {
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .mods {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    font-size: var(--text-2xs);
+  }
+
+  .mods a {
+    color: var(--text-3);
+    text-decoration: none;
+    transition: color var(--duration-1) var(--ease-out);
+  }
+
+  .mods a:hover {
+    color: var(--text);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+  }
+
+  .chips li {
+    padding: 3px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-full);
+    color: var(--text-2);
+  }
+
+  .chips li.native {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text);
+  }
+
+  .chips li.native::before,
+  .dot {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-strong);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  @media (max-width: 900px) {
+    .works {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

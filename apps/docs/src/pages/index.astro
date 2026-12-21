@@ -1,13 +1,15 @@
 ---
 import AgentDocs from "../components/AgentDocs.astro";
 import CrashDemo from "../components/CrashDemo.astro";
+import Faq from "../components/Faq.astro";
 import HeroShowcase from "../components/HeroShowcase.astro";
 import Icon from "../components/Icon.astro";
 import InstallCommand from "../components/InstallCommand.astro";
 import ModuleGrid from "../components/ModuleGrid.astro";
-import RuntimeMatrix from "../components/RuntimeMatrix.astro";
 import Toolkit from "../components/Toolkit.astro";
+import WorksWith from "../components/WorksWith.astro";
 import Base from "../layouts/Base.astro";
+import { FAQ_JSON_LD } from "../lib/faq";
 import { npm } from "../lib/npm";
 import { formatDate, MODULE_COUNT_TITLE, SITE } from "../lib/site";
 
@@ -20,6 +22,7 @@ const jsonLd = [
     name: "Semola",
     url: SITE.url,
   },
+  FAQ_JSON_LD,
 ];
 ---
 <Base
@@ -111,17 +114,28 @@ const jsonLd = [
     </div>
   </section>
 
-  <section class="section quiet defer" id="runtimes" aria-labelledby="runtimes-title">
+  <section class="section quiet defer" id="works-with" aria-labelledby="works-with-title">
     <div class="container">
       <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/docs/getting-started#on-node"><span class="idx">05</span>Runtimes<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="runtimes-title">Optimized for Bun. Not tied to it.</h2>
+        <a class="eyebrow" href="/docs/schema"><span class="idx">05</span>Works with<Icon name="arrow" size={12} class="go" /></a>
+        <h2 class="h-section" id="works-with-title">Bring your own validator.</h2>
         <p class="lead">
-          On Bun, Semola uses the built-in server, SQL and Redis clients, so there is no driver to install.
-          On Node, the same modules take Node drivers.
+          The same route with the schema library you already use. On Bun, the server, SQL and Redis clients are built
+          in; on Node, the same modules take Node drivers.
         </p>
       </div>
-      <div data-reveal><RuntimeMatrix /></div>
+      <div data-reveal><WorksWith /></div>
+    </div>
+  </section>
+
+  <section class="section defer" id="faq" aria-labelledby="faq-title">
+    <div class="container faq-layout" data-reveal>
+      <div class="faq-head">
+        <a class="eyebrow" href="/docs"><span class="idx">06</span>FAQ<Icon name="arrow" size={12} class="go" /></a>
+        <h2 class="h-section" id="faq-title">Questions before you start.</h2>
+        <p class="lead">Short answers, with links into the docs for the details.</p>
+      </div>
+      <Faq />
     </div>
   </section>
 
@@ -259,6 +273,25 @@ const jsonLd = [
     align-items: flex-end;
     justify-content: space-between;
     gap: var(--space-8);
+  }
+
+  .faq-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: clamp(var(--space-8), 5vw, var(--space-20));
+    align-items: start;
+  }
+
+  .faq-head {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .faq-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   @media (max-width: 520px) {
