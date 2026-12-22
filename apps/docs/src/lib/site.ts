@@ -1,8 +1,17 @@
 import { readFileSync } from "node:fs";
-import { npm } from "./npm";
 import { fromSite } from "./paths";
 
 const REPO = "https://github.com/leonardodipace/semola";
+
+type PackageJson = {
+  version: string;
+  exports: Record<string, unknown>;
+  dependencies?: Record<string, string>;
+  license?: string;
+};
+
+// The semola release the site pins in package.json.
+const semola: PackageJson = JSON.parse(readFileSync(fromSite("node_modules", "semola", "package.json"), "utf8"));
 
 export const SITE = {
   url: "https://semo.la",
@@ -13,8 +22,8 @@ export const SITE = {
   releases: `${REPO}/releases`,
   // The repository has no LICENSE file; package.json declares MIT, so link that.
   license: `${REPO}/blob/main/package.json`,
-  version: npm.version,
-  releaseNotes: `${REPO}/releases/tag/v${npm.version}`,
+  version: semola.version,
+  releaseNotes: `${REPO}/releases/tag/v${semola.version}`,
 };
 
 export const NAV = [
@@ -67,21 +76,14 @@ const MODULE_LIST: Omit<ModuleInfo, "page">[] = [
 
 export const MODULES: ModuleInfo[] = MODULE_LIST.map((module) => ({ ...module, page: `/modules/${module.name}` }));
 
-type PackageJson = {
-  exports: Record<string, unknown>;
-  dependencies?: Record<string, string>;
-  license?: string;
-};
-
 // The copy is written by hand, so a license, dependency or subpath export change in the package fails the build.
 const checkCopyAgainstPackage = () => {
-  const pkg: PackageJson = JSON.parse(readFileSync(fromSite("node_modules", "semola", "package.json"), "utf8"));
-  if (pkg.license !== "MIT") throw new Error(`semola is now licensed ${pkg.license}. Update the copy.`);
+  if (semola.license !== "MIT") throw new Error(`semola is now licensed ${semola.license}. Update the copy.`);
 
-  const deps = Object.keys(pkg.dependencies ?? {});
+  const deps = Object.keys(semola.dependencies ?? {});
   if (deps.length > 0) throw new Error(`semola now has runtime dependencies (${deps.join(", ")}). Update the copy.`);
 
-  const exported = Object.keys(pkg.exports)
+  const exported = Object.keys(semola.exports)
     .filter((key) => key.startsWith("./"))
     .filter((key) => key !== "./package.json")
     .map((key) => key.slice(2))

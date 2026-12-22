@@ -1,0 +1,56 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+---
+<Module module="cache">
+  <Feature title="Set and get, typed." id="example">
+    <p>This cache stores each profile under <code>profile:&lt;key&gt;</code> for one minute, and <code>get()</code> returns a <code>Profile</code>.</p>
+    <CodeBlock slot="demo" file="profiles.ts" is:raw>
+import { redis } from "./redis-client.js";
+// ---cut---
+import { Cache } from "semola/cache";
+
+type Profile = { name: string; plan: "free" | "pro" };
+
+export const profiles = new Cache<Profile>({
+  redis,
+  prefix: "profile",
+  ttl: 60_000,
+});
+
+await profiles.set("u_1", { name: "Ada", plan: "pro" });
+
+const profile = await profiles.get("u_1");
+    </CodeBlock>
+  </Feature>
+
+  <Feature title="TTL from the value." id="example-2">
+    <p><code>ttl</code> can be a function of the key and value. <code>enabled: false</code> turns the cache off without changing a call site.</p>
+    <CodeBlock slot="demo" file="sessions.ts" is:raw>
+import { redis } from "./redis-client.js";
+// ---cut---
+import { Cache } from "semola/cache";
+
+type Session = { userId: string; role: "admin" | "member" };
+
+const HOUR = 3_600_000;
+
+export const sessions = new Cache<Session>({
+  redis,
+  prefix: "session",
+  // Admins sign in again after an hour, everyone else after a day.
+  ttl: (_key, session) => {
+    if (session.role === "admin") return HOUR;
+
+    return 24 * HOUR;
+  },
+  // SESSIONS_CACHE=off turns it off: set and delete do nothing, get is always a miss.
+  enabled: process.env.SESSIONS_CACHE !== "off",
+});
+
+await sessions.set("s_admin", { userId: "u_1", role: "admin" });
+await sessions.set("s_member", { userId: "u_2", role: "member" });
+    </CodeBlock>
+  </Feature>
+</Module>

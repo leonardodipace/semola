@@ -5,7 +5,6 @@ import InlineCode from "../../components/InlineCode.astro";
 import InstallCommand from "../../components/InstallCommand.astro";
 import ModuleGlyph from "../../components/ModuleGlyph.astro";
 import Docs from "../../layouts/Docs.astro";
-import { sample } from "../../lib/samples";
 import { GROUPS, MODULES, SITE } from "../../lib/site";
 import { STARTERS as starters } from "../../lib/starters";
 
@@ -61,7 +60,7 @@ const headings = [
     {starters.map((starter, index) => (
       <div class="panel" role="tabpanel" id={`start-panel-${starter.id}`} aria-labelledby={`start-tab-${starter.id}`} hidden={index !== 0}>
         <p><InlineCode text={starter.lead} /></p>
-        <CodeBlock code={sample(`start/${starter.file}`, starter.region)} file={starter.file} />
+        <CodeBlock code={starter.code} file={starter.file} />
         <p class="run">
           <span class="run-cmd"><span class="dollar" aria-hidden="true">$</span><code>bun {starter.file}</code></span>
           <span><InlineCode text={starter.run} /></span>

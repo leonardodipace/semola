@@ -9,10 +9,7 @@ import ModuleGrid from "../components/ModuleGrid.astro";
 import Toolkit from "../components/Toolkit.astro";
 import WorksWith from "../components/WorksWith.astro";
 import Base from "../layouts/Base.astro";
-import { npm } from "../lib/npm";
 import { MODULE_COUNT_TITLE, SITE } from "../lib/site";
-
-const releasedOn = new Date(npm.publishedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 const jsonLd = [
   {
@@ -33,7 +30,7 @@ const jsonLd = [
     <div class="container">
       <a class="release enter" href={SITE.releaseNotes}>
         <span class="tag mono">v{SITE.version}</span>
-        <span>Released {releasedOn}</span>
+        <span>Release notes</span>
         <Icon name="arrow" size={12} />
       </a>
 

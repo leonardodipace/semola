@@ -1,0 +1,50 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+---
+<Module module="extra">
+  <Feature title="Retry until it works." id="example">
+    <p><code>createRetry()</code> returns a callable. Each call retries <code>input</code> up to <code>maxRetries</code> times and resolves to an outcome.</p>
+    <CodeBlock slot="demo" file="rates.ts" is:raw>
+declare const fetchRates: () => Promise<{ eur: number; usd: number }>;
+// ---cut---
+import { createRetry } from "semola/extra";
+
+export const loadRates = createRetry({
+  input: fetchRates,
+  maxRetries: 4,
+});
+
+const outcome = await loadRates();
+    </CodeBlock>
+  </Feature>
+
+  <Feature title="Retry what can recover." id="example-2">
+    <p>A gateway timeout is retried with backoff. <code>retryOnError</code> stops at a declined card, which no retry will fix, and <code>onFailedAttempt</code> logs each failure.</p>
+    <CodeBlock slot="demo" file="charge.ts" is:raw>
+declare const attempts: number[];
+declare const chargeCard: (amount: number) => Promise<{ id: string; amount: number }>;
+// ---cut---
+import { createRetry } from "semola/extra";
+
+class CardDeclinedError extends Error {}
+
+const charge = (amount: number) =>
+  createRetry({
+    input: () => chargeCard(amount),
+    maxRetries: 3,
+    backoff: { baseDelay: 100, maxDelay: 2_000 },
+    // A declined card stays declined: fail at once instead of retrying.
+    retryOnError: ({ error }) => !(error instanceof CardDeclinedError),
+    onFailedAttempt: ({ attempt, nextRetryDelayMs }) => {
+      attempts.push(attempt);
+      console.warn(`charge attempt ${attempt} failed, next in ${nextRetryDelayMs}ms`);
+    },
+  })();
+
+const paid = await charge(4_900);
+// { ok: true, result: { id: "ch_2", amount: 4900 } } after one timeout
+    </CodeBlock>
+  </Feature>
+</Module>

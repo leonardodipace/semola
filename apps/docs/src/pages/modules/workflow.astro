@@ -4,11 +4,6 @@ import CrashDemo from "../../components/CrashDemo.astro";
 import Feature from "../../components/Feature.astro";
 import Icon from "../../components/Icon.astro";
 import Module from "../../layouts/Module.astro";
-import { sample } from "../../lib/samples";
-
-const fulfil = sample("crash/fulfil.ts", "workflow");
-const checkout = sample("modules/workflow.ts", "workflow");
-const sleep = sample("modules/workflow-sleep.ts", "sleep");
 
 const more = [
   {
@@ -31,7 +26,35 @@ const more = [
     <p>Any process registered for the workflow can pick the run up. Recovery needs no call from you.</p>
     <div slot="demo" class="stack">
       <CrashDemo />
-      <CodeBlock code={fulfil} file="fulfil.ts" />
+      <CodeBlock file="fulfil.ts" is:raw>
+import { defineWorkflow } from "semola/workflow";
+
+const log = (step: string) => console.log(`[pid ${process.pid}] ${step}`);
+
+const redis = new Bun.RedisClient(
+  process.env.REDIS_URL ?? "redis://localhost:6379",
+);
+
+export const fulfil = defineWorkflow<{ orderId: string }, { shipped: true }>({
+  name: "fulfil-order",
+  redis,
+  lockTTL: 2_000,
+  handler: async ({ step }) => {
+    await step("reserve-stock", async () => log("reserve-stock"));
+    await step("charge-card", async () => log("charge-card"));
+    await step("print-label", async () => {
+      log("print-label");
+
+      if (process.env.CRASH === "1") {
+        process.exit(1);
+      }
+    });
+    await step("notify-customer", async () => log("notify-customer"));
+
+    return { shipped: true };
+  },
+});
+      </CodeBlock>
     </div>
   </Feature>
 
@@ -39,13 +62,98 @@ const more = [
     <p>A step can register a <code>compensate</code> function. When the run fails, every step that started gets its compensation called, newest first.</p>
     <p><code>fail()</code> ends the run without retries, for errors that will not fix themselves, such as a declined card.</p>
     <p>Errors listed in <code>errors</code> come back as instances of their class, so <code>instanceof</code> works on the result.</p>
-    <CodeBlock slot="demo" code={checkout} file="checkout.ts" />
+    <CodeBlock slot="demo" file="checkout.ts" is:raw>
+declare const reserveStock: (orderId: string) => Promise<{ reservationId: string }>;
+declare const releaseStockForOrder: (orderId: string) => Promise<void>;
+declare const refundIfCharged: (idempotencyKey: string) => Promise<void>;
+declare const chargeCard: (orderId: string, options: { idempotencyKey: string }) => Promise<boolean>;
+// ---cut---
+import { redis } from "./redis-client.js";
+import { defineWorkflow } from "semola/workflow";
+
+class CardDeclinedError extends Error {
+  override name = "CardDeclinedError";
+}
+
+export const checkout = defineWorkflow<{ orderId: string }, { paid: true }>({
+  name: "checkout",
+  redis,
+  // The default is 1: one running execution across every replica.
+  concurrency: 50,
+  errors: [CardDeclinedError],
+  handler: async ({ input, step }) => {
+    await step("reserve-stock", () => reserveStock(input.orderId), {
+      // Runs for every started step, finished or not. Release by order id,
+      // so a reservation made by a failed attempt is released too.
+      compensate: () => releaseStockForOrder(input.orderId),
+    });
+
+    await step("charge-card", async ({ fail }) => {
+      // A retried step charges again: let the provider deduplicate it.
+      const paid = await chargeCard(input.orderId, {
+        idempotencyKey: `checkout:${input.orderId}`,
+      });
+
+      if (!paid) {
+        fail(new CardDeclinedError(`card declined for ${input.orderId}`));
+      }
+    }, {
+      // The provider may have charged before a later attempt failed.
+      compensate: () => refundIfCharged(`checkout:${input.orderId}`),
+    });
+
+    return { paid: true };
+  },
+});
+
+const orderId = "declined-42";
+const run = await checkout.startSync(
+  { orderId },
+  // A retried request with the same id waits on the first run.
+  { executionId: `checkout-${orderId}`, timeoutMs: 30_000 },
+);
+
+if (run.status === "timeout") {
+  // Still running: answer 202 and poll checkout.get(run.executionId).
+} else if (run.error instanceof CardDeclinedError) {
+  // Both steps were already undone, newest first.
+}
+    </CodeBlock>
   </Feature>
 
   <Feature title="Sleep for twelve days." id="sleep">
     <p><code>sleep()</code> is saved in Redis like a step, so deploys and restarts do not reset the clock. Until it is due, no process holds the run.</p>
     <p><code>releaseSlot: true</code> frees the run's concurrency slot while it sleeps, so thousands of trials waiting on a reminder never hold up new sign-ups.</p>
-    <CodeBlock slot="demo" code={sleep} file="trial.ts" />
+    <CodeBlock slot="demo" file="trial.ts" is:raw>
+declare const sendEmail: (to: string, template: string) => Promise<void>;
+// ---cut---
+import { redis } from "./redis-client.js";
+import { defineWorkflow } from "semola/workflow";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+export const trial = defineWorkflow<{ email: string }, { reminded: true }>({
+  name: "trial-reminders",
+  redis,
+  concurrency: 100,
+  handler: async ({ input, step, sleep }) => {
+    await step("welcome", () => sendEmail(input.email, "welcome"));
+
+    // Durable: survives restarts and deploys. releaseSlot hands the
+    // concurrency slot to another run while this one waits.
+    await sleep(12 * DAY, { releaseSlot: true });
+
+    await step("trial-ending", () => sendEmail(input.email, "trial-ending"));
+
+    return { reminded: true };
+  },
+});
+
+// start() throws WorkflowStoreError on an id that exists, so a retried
+// sign-up cannot start a second trial. Catch it if the retry should succeed.
+export const signUp = (userId: string, email: string) =>
+  trial.start({ email }, { executionId: `trial-${userId}` });
+    </CodeBlock>
   </Feature>
 
   <Feature title="More in the reference." id="more" stack>

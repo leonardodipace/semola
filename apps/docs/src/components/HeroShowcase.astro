@@ -1,20 +1,15 @@
 ---
+import { client, openapi, route, test } from "../lib/hero";
 import { highlight } from "../lib/highlight";
 import { HERO_TEST_OUTPUT } from "../lib/output";
-import { raw, sample } from "../lib/samples";
 import Icon from "./Icon.astro";
 import Terminal from "./Terminal.astro";
 
-const route = sample("hero/api.ts", "route");
-const client = sample("hero/client.ts", "client");
-const test = sample("hero/api.test.ts", "test");
-const openapi = raw("examples/hero/openapi.json");
-
 const defineLine = route.split("\n").findIndex((line) => line.includes("defineRoute")) + 1;
-const routeHtml = highlight(route, "ts", { highlightLines: [defineLine] });
-const clientHtml = highlight(client, "ts");
-const testHtml = highlight(test, "ts");
-const openapiHtml = highlight(openapi, "json");
+const routeHtml = highlight(route, "ts", { highlightLines: [defineLine] }).html;
+const clientHtml = highlight(client, "ts").html;
+const testHtml = highlight(test, "ts").html;
+const openapiHtml = highlight(openapi, "json").html;
 
 const tabs = [
   { id: "client", label: "Typed client", selected: true },

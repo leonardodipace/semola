@@ -2,7 +2,7 @@ import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 
-// docs/getting-started.md is for readers of the repository; the site builds its own page from examples/start.
+// docs/getting-started.md is for readers of the repository; the site has its own page at src/pages/docs/getting-started.astro.
 const docs = defineCollection({
   loader: glob({ pattern: ["*.md", "!getting-started.md"], base: "../../docs" }),
   schema: z.object({

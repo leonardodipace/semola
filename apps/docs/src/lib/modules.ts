@@ -1,18 +1,7 @@
 // Copy for /modules/<name>: highlights under about 25 words, every claim matching ../../docs/<name>.md.
-import { sample } from "./samples";
 import { MODULES } from "./site";
 
 type Highlight = { title: string; text: string };
-
-type Example = {
-  title: string;
-  text: string;
-  /** File and region under examples/, read through lib/samples. */
-  file: string;
-  region: string;
-  /** File name shown on the code block. */
-  name: string;
-};
 
 type ModulePage = {
   seoTitle: string;
@@ -25,7 +14,6 @@ type ModulePage = {
   requires?: string;
   runtimes: string[];
   highlights: Highlight[];
-  examples: Example[];
   related: string[];
 };
 
@@ -55,7 +43,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "Middleware and groups", text: "Middleware adds typed data to the context. Groups share a path prefix and middleware across routes." },
       { title: "Server-sent events", text: "Stream events to the client from an async generator with `defineSSERoute()`." },
     ],
-    examples: [],
     related: ["schema", "orm", "errors"],
   },
   queue: {
@@ -84,7 +71,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       },
       { title: "Graceful shutdown", text: "`stop()` ends polling and waits for running handlers, so a deploy finishes the work in hand." },
     ],
-    examples: [],
     related: ["workflow", "redis", "cron"],
   },
   workflow: {
@@ -107,7 +93,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "Child workflows", text: "Start a workflow from a step of another and wait for its result." },
       { title: "Concurrency by partition", text: "Cap how many runs execute at once, overall or per key such as a tenant id." },
     ],
-    examples: [],
     related: ["queue", "redis", "otel"],
   },
   orm: {
@@ -127,7 +112,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "Hooks per table", text: "Before hooks can patch the data on its way in. After hooks see the result." },
       { title: "Your driver", text: "Bun.SQL, node:sqlite, pg or postgres.js. Semola depends on none of them." },
     ],
-    examples: [],
     related: ["api", "schema", "cli"],
   },
   pubsub: {
@@ -153,22 +137,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       {
         title: "Any Redis client",
         text: "`Bun.RedisClient` works as is. ioredis, node-redis and Valkey GLIDE work through `semola/redis`.",
-      },
-    ],
-    examples: [
-      {
-        title: "Publish once, every subscriber hears it.",
-        text: "Redis pub/sub takes two connections, one to publish and one to subscribe. The handler receives each message with its type.",
-        file: "modules/pubsub.ts",
-        region: "pubsub",
-        name: "orders.ts",
-      },
-      {
-        title: "The same API in memory.",
-        text: "Switch the transport to `memory` and handlers in the same process share the channel. Tests and single-process apps need no Redis.",
-        file: "modules/pubsub-memory.ts",
-        region: "memory",
-        name: "notices.ts",
       },
     ],
     related: ["redis", "api", "cache"],
@@ -199,22 +167,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
         text: "`next()` returns the next fire time. `stop()`, `ref()` and `unref()` control the timer.",
       },
     ],
-    examples: [
-      {
-        title: "A handler on a schedule.",
-        text: "Give the job a name, a schedule and a handler, then call `run()`. The handler receives the scheduled time as a `Date`.",
-        file: "modules/cron.ts",
-        region: "cron",
-        name: "sessions.ts",
-      },
-      {
-        title: "Once per tick across replicas.",
-        text: "`CronDistributed` takes the same options plus a Redis client. Every replica schedules the job, and the one that takes the tick's lock runs it.",
-        file: "modules/cron-distributed.ts",
-        region: "distributed",
-        name: "report.ts",
-      },
-    ],
     related: ["queue", "workflow", "redis"],
   },
   redis: {
@@ -236,22 +188,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "Redis or Valkey", text: "Works with Redis and Valkey servers, for cache, queue, pub/sub, cron and workflow alike." },
       { title: "Shared subscribers", text: "Several `PubSub` instances can share one subscriber connection, even on the same channel." },
     ],
-    examples: [
-      {
-        title: "Wrap once, use everywhere.",
-        text: "Wrap an ioredis connection with `fromIoredis()` and pass it to any Redis module. node-redis and Valkey GLIDE work the same way.",
-        file: "modules/redis.ts",
-        region: "redis",
-        name: "sessions.ts",
-      },
-      {
-        title: "Or bring your own client.",
-        text: "A client is any object with `send(command, args)`. This one wraps `Bun.RedisClient` to count commands, and every Redis module accepts it.",
-        file: "modules/redis-custom.ts",
-        region: "redis",
-        name: "metrics.ts",
-      },
-    ],
     related: ["cache", "queue", "pubsub"],
   },
   cache: {
@@ -272,22 +208,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       },
       { title: "Soft-disable", text: "`enabled: false` turns writes into no-ops and reads into misses. Call sites stay the same." },
       { title: "Custom serialization", text: "Values are JSON by default. Pass a serializer and deserializer for binary data or anything else." },
-    ],
-    examples: [
-      {
-        title: "Set and get, typed.",
-        text: "This cache stores each profile under `profile:<key>` for one minute, and `get()` returns a `Profile`.",
-        file: "modules/cache.ts",
-        region: "cache",
-        name: "profiles.ts",
-      },
-      {
-        title: "TTL from the value.",
-        text: "`ttl` can be a function of the key and value. `enabled: false` turns the cache off without changing a call site.",
-        file: "modules/cache-ttl.ts",
-        region: "cache",
-        name: "sessions.ts",
-      },
     ],
     related: ["redis", "api", "orm"],
   },
@@ -312,22 +232,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
         text: '`action` takes one verb or a list, such as `["read", "update"]`. Custom verbs work too.',
       },
     ],
-    examples: [
-      {
-        title: "Forbid wins over allow.",
-        text: "The owner may read and update their invoices, but a forbid rule blocks paid ones. `can()` returns the decision and the reason.",
-        file: "modules/policy.ts",
-        region: "policy",
-        name: "invoices.ts",
-      },
-      {
-        title: "Several conditions, one rule.",
-        text: "Every condition in a rule must match. A forbid rule still overrides, and an action with no rule is denied.",
-        file: "modules/policy-conditions.ts",
-        region: "policy",
-        name: "posts.ts",
-      },
-    ],
     related: ["api", "errors", "schema"],
   },
   i18n: {
@@ -342,22 +246,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "Typed placeholders", text: "Write `{count:number}` in the message and `translate()` asks for a number." },
       { title: "Fallbacks", text: "A missing translation falls back to the default locale, then to the key itself." },
       { title: "Switch at runtime", text: "`setLocale()` changes the active dictionary and `getLocale()` reports it." },
-    ],
-    examples: [
-      {
-        title: "A typo is a compile error.",
-        text: "Messages declare their placeholders and types. A misspelled key fails to compile, as the last line shows.",
-        file: "modules/i18n.ts",
-        region: "i18n",
-        name: "i18n.ts",
-      },
-      {
-        title: "Missing keys fall back.",
-        text: "A key the active locale lacks comes from the default locale, so a half-translated dictionary still ships. One instance per request keeps locales apart.",
-        file: "modules/i18n-fallback.ts",
-        region: "i18n",
-        name: "messages.ts",
-      },
     ],
     related: ["api", "cli", "prompts"],
   },
@@ -385,22 +273,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
         text: "`parse` throws a `SchemaError`. `safeParse` returns a result with one issue per failing path.",
       },
     ],
-    examples: [
-      {
-        title: "Validate, then describe.",
-        text: "`safeParse` returns one issue per failing field. `toJsonSchema()` describes the same shape as JSON Schema.",
-        file: "modules/schema.ts",
-        region: "schema",
-        name: "signup.ts",
-      },
-      {
-        title: "Plug it into a route.",
-        text: "`semola/api` takes these schemas for params, query, body, headers and responses, and builds its OpenAPI document from them.",
-        file: "modules/schema-api.ts",
-        region: "api",
-        name: "users.ts",
-      },
-    ],
     related: ["api", "cli", "orm"],
   },
   errors: {
@@ -416,22 +288,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "Async and sync", text: "`mightThrow` wraps a promise. `mightThrowSync` wraps a function that can throw." },
       { title: "Results of your own", text: "`ok()` and `err(type, message)` let your functions return the same tuples." },
       { title: "Switch on the type", text: "Branch on `error.type` to map each failure, for example to a 404 or a 400." },
-    ],
-    examples: [
-      {
-        title: "Wrap code that throws.",
-        text: "`mightThrow` turns a rejected promise into an error tuple. `mightThrowSync` does the same for a function.",
-        file: "modules/errors.ts",
-        region: "errors",
-        name: "config.ts",
-      },
-      {
-        title: "Return results of your own.",
-        text: "`ok()` and `err()` build the same tuples, with a `type` you can switch on.",
-        file: "modules/errors-results.ts",
-        region: "results",
-        name: "users.ts",
-      },
     ],
     related: ["api", "extra", "schema"],
   },
@@ -452,22 +308,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "File rotation", text: "`FileProvider` rotates files by size by default, or by time." },
       { title: "JSON lines", text: "`JSONFormatter` writes one JSON object per line for your log pipeline." },
       { title: "Extensible", text: "Extend `LoggerProvider` to send entries anywhere else." },
-    ],
-    examples: [
-      {
-        title: "A logger is a prefix and providers.",
-        text: "Every line from this logger starts with `billing`. Add a `FileProvider` next to the console to write to both.",
-        file: "modules/logging.ts",
-        region: "logging",
-        name: "billing.ts",
-      },
-      {
-        title: "Each provider picks its level.",
-        text: "The console gets JSON lines from `warning` up. A provider of your own, a class with `execute()`, collects only errors.",
-        file: "modules/logging-providers.ts",
-        region: "logging",
-        name: "payments.ts",
-      },
     ],
     related: ["otel", "api", "queue"],
   },
@@ -490,22 +330,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "Soft-disable", text: "`enabled: false` makes every tracer, meter and logger a no-op, with no timers or network calls." },
       { title: "Clean shutdown", text: "`shutdown()` flushes pending batches. Exports retry on network errors and retryable statuses." },
     ],
-    examples: [
-      {
-        title: "Spans in a few lines.",
-        text: "Create one `Otel` per process and a tracer per scope. `startActiveSpan` makes the span the context for nested work.",
-        file: "modules/otel.ts",
-        region: "otel",
-        name: "otel.ts",
-      },
-      {
-        title: "Follow a request across services.",
-        text: "`extract` continues the caller's trace. `inject` writes `traceparent` into the headers of the next request.",
-        file: "modules/otel-propagation.ts",
-        region: "propagation",
-        name: "charge.ts",
-      },
-    ],
     related: ["logging", "workflow", "api"],
   },
   cli: {
@@ -525,22 +349,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       { title: "Nested commands", text: "Chain `command()` to build `app db migrate`." },
       { title: "Short aliases", text: "Give options aliases, such as `-d` for `--dryRun`." },
       { title: "Easy to test", text: "`parse()` reads `process.argv` by default. Pass an array to run a command in a test." },
-    ],
-    examples: [
-      {
-        title: "A command with typed flags.",
-        text: "Zod turns `--batch` into an integer and defaults `--dry-run` to false. The action receives both, typed.",
-        file: "modules/cli.ts",
-        region: "cli",
-        name: "ops.ts",
-      },
-      {
-        title: "Nested commands and aliases.",
-        text: "Each `command()` call adds a level, so this is `app db migrate`. `-d` resolves to `--dryRun` before validation.",
-        file: "modules/cli-nested.ts",
-        region: "cli",
-        name: "app.ts",
-      },
     ],
     related: ["prompts", "schema", "logging"],
   },
@@ -564,22 +372,6 @@ const MODULE_PAGES: Record<string, ModulePage> = {
       },
       { title: "Validation", text: "Return an error string from `validate` and the prompt stays open until the input is right." },
       { title: "Testable", text: "Pass a `PromptRuntime` as the second argument to drive prompts without a real terminal." },
-    ],
-    examples: [
-      {
-        title: "Choose, then confirm.",
-        text: "`select()` returns the chosen value with its literal type. `confirm()` returns a boolean, here defaulting to no.",
-        file: "modules/prompts.ts",
-        region: "prompts",
-        name: "deploy.ts",
-      },
-      {
-        title: "Test prompts without a terminal.",
-        text: "Every prompt takes a runtime as its second argument. This one types the answer, so a test can run the same prompts with no TTY.",
-        file: "modules/prompts-runtime.ts",
-        region: "prompts",
-        name: "setup.ts",
-      },
     ],
     related: ["cli", "schema", "logging"],
   },
@@ -606,28 +398,9 @@ const MODULE_PAGES: Record<string, ModulePage> = {
         text: "`onFailedAttempt`, `beforeRetry` and `afterRetry` see each attempt. `onError` sees the final failure.",
       },
     ],
-    examples: [
-      {
-        title: "Retry until it works.",
-        text: "`createRetry()` returns a callable. Each call retries `input` up to `maxRetries` times and resolves to an outcome.",
-        file: "modules/extra.ts",
-        region: "extra",
-        name: "rates.ts",
-      },
-      {
-        title: "Retry what can recover.",
-        text: "A gateway timeout is retried with backoff. `retryOnError` stops at a declined card, which no retry will fix, and `onFailedAttempt` logs each failure.",
-        file: "modules/extra-errors.ts",
-        region: "extra",
-        name: "charge.ts",
-      },
-    ],
     related: ["errors", "queue", "api"],
   },
 };
-
-/** Pages with their own file in src/pages/modules. The rest render from [slug].astro. */
-export const RICH_PAGES = ["api", "queue", "workflow", "orm", "pubsub", "cron"];
 
 export const pageOf = (name: string) => {
   const page = MODULE_PAGES[name];
@@ -637,8 +410,6 @@ export const pageOf = (name: string) => {
 };
 
 export const importLine = (name: string) => `import { ${pageOf(name).imports.join(", ")} } from "semola/${name}";`;
-
-export const examplesOf = (name: string) => pageOf(name).examples.map((example) => ({ ...example, code: sample(example.file, example.region) }));
 
 const missingPages = MODULES.filter((module) => !MODULE_PAGES[module.name]).map((module) => module.name);
 if (missingPages.length > 0) throw new Error(`No module page content for ${missingPages.join(", ")}`);

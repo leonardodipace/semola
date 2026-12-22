@@ -4,7 +4,8 @@ import { highlight } from "../lib/highlight";
 import Icon from "./Icon.astro";
 
 type Props = {
-  code: string;
+  /** The code, or leave it out and write the code as the slot with is:raw. */
+  code?: string;
   lang?: string;
   file?: string;
   /** Caps the block's height; the rest scrolls. */
@@ -12,8 +13,9 @@ type Props = {
   lineProperties?: Properties[];
 };
 
-const { code, lang = "ts", file, capped = false, lineProperties } = Astro.props;
-const html = highlight(code, lang, { lineProperties });
+const { lang = "ts", file, capped = false, lineProperties } = Astro.props;
+const source = Astro.props.code ?? (await Astro.slots.render("default")).trim();
+const { code, html } = highlight(source, lang, { lineProperties });
 ---
 <figure class:list={["code", { capped }]} aria-label={file}>
   <figcaption class="code-head">

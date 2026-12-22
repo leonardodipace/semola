@@ -1,9 +1,56 @@
 ---
-import { sample } from "../lib/samples";
 import { countWord, MODULES } from "../lib/site";
 import CodeBlock from "./CodeBlock.astro";
 
-const code = sample("home/toolkit.ts", "toolkit");
+// `./services.js` stands in for the app's own code: see APP_FILES in lib/twoslash.ts.
+const code = `import { Api } from "semola/api";
+import { PubSub } from "semola/pubsub";
+import { Queue } from "semola/queue";
+import { email, object, string } from "semola/schema";
+import { defineWorkflow } from "semola/workflow";
+import { db, mailer, redis, subscriber, warehouse } from "./services.js";
+
+type Receipt = { orderId: string; to: string };
+
+const receipts = new Queue<Receipt>({
+  name: "receipts",
+  redis,
+  retries: 3,
+  handler: ({ orderId, to }) => mailer.send(to, \`Order \${orderId} shipped\`),
+});
+
+const shipped = new PubSub<{ orderId: string }>({
+  publisher: redis,
+  subscriber,
+  channel: "orders:shipped",
+});
+
+const fulfil = defineWorkflow<Receipt, { ok: true }>({
+  name: "fulfil-order",
+  redis,
+  handler: async ({ input, step }) => {
+    const { orderId } = input;
+    await step("reserve-stock", () => warehouse.reserve(orderId));
+    await step("print-label", () => warehouse.label(orderId));
+    await step("send-receipt", () => receipts.enqueue(input));
+    await step("announce", () => shipped.publish({ orderId }));
+    return { ok: true };
+  },
+});
+
+export const api = new Api();
+
+api.defineRoute({
+  path: "/orders",
+  method: "POST",
+  request: { body: object({ sku: string(), email: email() }) },
+  response: { 202: object({ id: string() }) },
+  handler: async (c) => {
+    const order = await db.orders.create({ data: c.req.body });
+    await fulfil.start({ orderId: order.id, to: order.email });
+    return c.json(202, { id: order.id });
+  },
+});`;
 const lines = code.split("\n");
 
 // The modules the sample uses, in the order a request meets them.
@@ -30,10 +77,10 @@ const blocks: [RegExp, string][] = [
 
 for (const [pattern, name] of blocks) {
   const start = lines.findIndex((line) => pattern.test(line));
-  if (start === -1) throw new Error(`Toolkit: no ${pattern} block in examples/home/toolkit.ts`);
+  if (start === -1) throw new Error(`Toolkit: no ${pattern} block in the sample`);
 
   const end = lines.findIndex((line, index) => index > start && line === "});");
-  if (end === -1) throw new Error(`Toolkit: the ${pattern} block in examples/home/toolkit.ts does not end in "});"`);
+  if (end === -1) throw new Error(`Toolkit: the ${pattern} block in the sample does not end in "});"`);
 
   for (const lineTags of tags.slice(start, end + 1)) lineTags.add(name);
 }

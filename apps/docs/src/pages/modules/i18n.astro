@@ -1,0 +1,59 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+---
+<Module module="i18n">
+  <Feature title="A typo is a compile error." id="example">
+    <p>Messages declare their placeholders and types. A misspelled key fails to compile, as the last line shows.</p>
+    <CodeBlock slot="demo" file="i18n.ts" is:raw>
+import { I18n } from "semola/i18n";
+
+export const i18n = new I18n({
+  defaultLocale: "en",
+  locales: {
+    en: { cart: { items: "You have {count:number} items" } },
+    it: { cart: { items: "Hai {count:number} articoli" } },
+  },
+});
+
+// setLocale changes this instance for every caller.
+// In a server, create one instance per locale.
+i18n.setLocale("it");
+const line = i18n.translate("cart.items", { count: 3 });
+
+// @ts-expect-error "cart.itmes" is not a key in the dictionary
+i18n.translate("cart.itmes", { count: 3 });
+    </CodeBlock>
+  </Feature>
+
+  <Feature title="Missing keys fall back." id="example-2">
+    <p>A key the active locale lacks comes from the default locale, so a half-translated dictionary still ships. One instance per request keeps locales apart.</p>
+    <CodeBlock slot="demo" file="messages.ts" is:raw>
+import { I18n } from "semola/i18n";
+
+const locales = {
+  en: {
+    welcome: "Welcome back, {name:string}",
+    billing: { due: "{count:number} invoices are due" },
+  },
+  it: {
+    welcome: "Bentornato, {name:string}",
+  },
+} as const;
+
+// One instance per request, so switching locale never leaks across users.
+const forLocale = (locale: "en" | "it") => {
+  const i18n = new I18n({ defaultLocale: "en", locales });
+  i18n.setLocale(locale);
+  return i18n;
+};
+
+const it = forLocale("it");
+const welcome = it.translate("welcome", { name: "Ada" });
+// "Bentornato, Ada"
+const due = it.translate("billing.due", { count: 2 });
+// Italian has no billing.due yet, so English fills in: "2 invoices are due"
+    </CodeBlock>
+  </Feature>
+</Module>

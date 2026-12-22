@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { createTransformerFactory, rendererRich } from "@shikijs/twoslash/core";
 import type { Element, ElementContent, Properties, Root } from "hast";
 import { createHighlighter, type DecorationItem, type ShikiTransformer } from "shiki";
-import { sampleSource } from "./samples";
 import { cssVariablesTheme } from "./shiki";
 import { runTwoslash } from "./twoslash";
 
@@ -244,28 +243,32 @@ type HighlightOptions = {
 
 const USES_SEMOLA = /from "(semola(\/[\w-]+)?|\.\.?\/[^"]+)"/;
 
-// A TypeScript sample read with sample() that uses semola, directly or through a sibling file, gets type hovers.
-const typeHovers = (code: string, lang: string) => {
-  if (lang !== "ts") return [];
+// TypeScript that uses semola, directly or through an app module, is compiled for type hovers.
+const twoslashOf = (source: string, lang: string) => {
+  if (lang !== "ts") return undefined;
+  if (!USES_SEMOLA.test(source)) return undefined;
 
-  const source = sampleSource(code);
-  if (!source) return [];
-  if (!USES_SEMOLA.test([...source.before, code].join("\n"))) return [];
-
-  const result = runTwoslash(source);
-
-  return [hovers({ twoslasher: () => result, langs: ["ts"], throws: true }), typesToTemplates];
+  return runTwoslash(source);
 };
 
-export const highlight = (code: string, lang: string, options: HighlightOptions = {}) => {
+// Returns the code as shown, without what twoslash cuts, and its HTML.
+export const highlight = (source: string, lang: string, options: HighlightOptions = {}) => {
   const highlighted = new Set(options.highlightLines ?? []);
+  const twoslash = twoslashOf(source, lang);
 
-  return highlighter.codeToHtml(code, {
+  let code = source;
+  const transformers: ShikiTransformer[] = [];
+  if (twoslash) {
+    code = twoslash.code;
+    transformers.push(hovers({ twoslasher: () => twoslash, langs: ["ts"], throws: true }), typesToTemplates);
+  }
+
+  const html = highlighter.codeToHtml(code, {
     lang,
     theme: "semola",
     decorations: options.decorations,
     transformers: [
-      ...typeHovers(code, lang),
+      ...transformers,
       {
         line(node, line) {
           if (highlighted.has(line)) this.addClassToHast(node, "is-highlighted");
@@ -277,4 +280,6 @@ export const highlight = (code: string, lang: string, options: HighlightOptions 
       },
     ],
   });
+
+  return { code, html };
 };

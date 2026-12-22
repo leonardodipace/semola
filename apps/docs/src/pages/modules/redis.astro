@@ -1,0 +1,50 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+---
+<Module module="redis">
+  <Feature title="Wrap once, use everywhere." id="example">
+    <p>Wrap an ioredis connection with <code>fromIoredis()</code> and pass it to any Redis module. node-redis and Valkey GLIDE work the same way.</p>
+    <CodeBlock slot="demo" file="sessions.ts" is:raw>
+import { Redis } from "ioredis";
+import { Cache } from "semola/cache";
+import { fromIoredis } from "semola/redis";
+
+const url = process.env.REDIS_URL ?? "redis://localhost:6379";
+const redis = fromIoredis(new Redis(url));
+
+export const sessions = new Cache<{ userId: string }>({
+  redis,
+  ttl: 3_600_000,
+});
+    </CodeBlock>
+  </Feature>
+
+  <Feature title="Or bring your own client." id="example-2">
+    <p>A client is any object with <code>send(command, args)</code>. This one wraps <code>Bun.RedisClient</code> to count commands, and every Redis module accepts it.</p>
+    <CodeBlock slot="demo" file="metrics.ts" is:raw>
+import { Cache } from "semola/cache";
+import type { RedisClient } from "semola/redis";
+
+const url = process.env.REDIS_URL ?? "redis://localhost:6379";
+const base = new Bun.RedisClient(url);
+
+// Any object with send() is a client: this one counts commands for a metrics panel.
+export const commands = new Map<string, number>();
+
+const redis: RedisClient = {
+  send: (command, args) => {
+    commands.set(command, (commands.get(command) ?? 0) + 1);
+    return base.send(command, args);
+  },
+};
+
+export const flags = new Cache<boolean>({ redis, prefix: "flag" });
+
+await flags.set("new-checkout", true);
+await flags.get("new-checkout");
+// commands: Map { "SET" => 1, "GET" => 1 }
+    </CodeBlock>
+  </Feature>
+</Module>

@@ -1,12 +1,71 @@
 ---
-import { sample } from "../lib/samples";
 import CodeBlock from "./CodeBlock.astro";
 
 const validators = [
-  { id: "schema", label: "semola/schema" },
-  { id: "zod", label: "Zod" },
-  { id: "valibot", label: "Valibot" },
-  { id: "arktype", label: "ArkType" },
+  {
+    id: "schema",
+    label: "semola/schema",
+    code: `import { Api } from "semola/api";
+import { object, string } from "semola/schema";
+
+export const api = new Api();
+
+api.defineRoute({
+  path: "/projects",
+  method: "POST",
+  request: { body: object({ name: string().min(1) }) },
+  response: { 201: object({ id: string(), name: string() }) },
+  handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
+});`,
+  },
+  {
+    id: "zod",
+    label: "Zod",
+    code: `import { Api } from "semola/api";
+import { z } from "zod";
+
+export const api = new Api();
+
+api.defineRoute({
+  path: "/projects",
+  method: "POST",
+  request: { body: z.object({ name: z.string().min(1) }) },
+  response: { 201: z.object({ id: z.string(), name: z.string() }) },
+  handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
+});`,
+  },
+  {
+    id: "valibot",
+    label: "Valibot",
+    code: `import { Api } from "semola/api";
+import * as v from "valibot";
+
+export const api = new Api();
+
+api.defineRoute({
+  path: "/projects",
+  method: "POST",
+  request: { body: v.object({ name: v.pipe(v.string(), v.minLength(1)) }) },
+  response: { 201: v.object({ id: v.string(), name: v.string() }) },
+  handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
+});`,
+  },
+  {
+    id: "arktype",
+    label: "ArkType",
+    code: `import { type } from "arktype";
+import { Api } from "semola/api";
+
+export const api = new Api();
+
+api.defineRoute({
+  path: "/projects",
+  method: "POST",
+  request: { body: type({ name: "string > 0" }) },
+  response: { 201: type({ id: "string", name: "string" }) },
+  handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
+});`,
+  },
 ];
 
 // Most readers arrive with Zod, so its tab opens first.
@@ -54,7 +113,7 @@ const runtimes = [
         aria-labelledby={`works-tab-${validator.id}`}
         hidden={validator.id !== SELECTED}
       >
-        <CodeBlock code={sample(`home/validators/${validator.id}.ts`)} file="projects.ts" />
+        <CodeBlock code={validator.code} file="projects.ts" />
       </div>
     ))}
 

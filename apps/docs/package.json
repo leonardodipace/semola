@@ -6,8 +6,7 @@
     "dev": "astro dev",
     "build": "astro build --force && pagefind --site dist",
     "preview": "astro preview",
-    "check": "astro check --tsconfig tsconfig.src.json && tsc -p tsconfig.json",
-    "test": "bun test --timeout 15000 examples"
+    "check": "astro check"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",

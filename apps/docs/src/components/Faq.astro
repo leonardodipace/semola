@@ -1,5 +1,4 @@
 ---
-import { npm } from "../lib/npm";
 import { MODULES, SITE } from "../lib/site";
 import Icon from "./Icon.astro";
 
@@ -51,7 +50,6 @@ const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
     <p>
       Semola is pre-1.0, at v{SITE.version}. Stable versions go to npm's <code>latest</code> tag, with
       <a href={SITE.releases}>release notes</a> on GitHub.
-      {npm.provenance && <>v{SITE.version} was published with npm provenance.</>}
       Pin the version and read the notes before you upgrade.
     </p>
   </details>

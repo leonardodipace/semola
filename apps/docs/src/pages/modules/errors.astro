@@ -1,0 +1,58 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+---
+<Module module="errors">
+  <Feature title="Wrap code that throws." id="example">
+    <p><code>mightThrow</code> turns a rejected promise into an error tuple. <code>mightThrowSync</code> does the same for a function.</p>
+    <CodeBlock slot="demo" file="config.ts" is:raw>
+import { readFile } from "node:fs/promises";
+import { mightThrow, mightThrowSync } from "semola/errors";
+
+export const loadConfig = async (path: string) => {
+  const [readError, text] = await mightThrow(readFile(path, "utf8"));
+
+  if (readError) {
+    return { port: 3000 };
+  }
+
+  const [parseError, config] = mightThrowSync(() => JSON.parse(text));
+
+  if (parseError) {
+    throw new Error(`Invalid JSON in ${path}: ${parseError.message}`);
+  }
+
+  return config;
+};
+    </CodeBlock>
+  </Feature>
+
+  <Feature title="Return results of your own." id="example-2">
+    <p><code>ok()</code> and <code>err()</code> build the same tuples, with a <code>type</code> you can switch on.</p>
+    <CodeBlock slot="demo" file="users.ts" is:raw>
+type User = { id: string; email: string };
+const users = new Map<string, User>([["u_1", { id: "u_1", email: "ada@example.com" }]]);
+// ---cut---
+import { err, ok } from "semola/errors";
+
+export const findUser = (id: string) => {
+  const user = users.get(id);
+
+  if (!user) {
+    return err("NotFoundError", `No user with id ${id}`);
+  }
+
+  return ok(user);
+};
+
+const [error, user] = findUser("u_1");
+
+if (error) {
+  console.error(error.type, error.message);
+} else {
+  console.log(user.email);
+}
+    </CodeBlock>
+  </Feature>
+</Module>

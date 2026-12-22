@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!!**/dist", "!!apps/docs/examples/**/migrations"]
+    "includes": ["**", "!!**/dist"]
   },
   "formatter": {
     "enabled": true,
@@ -86,15 +86,6 @@
             "useImportType": "off"
           }
         }
-      }
-    },
-    {
-      "includes": ["apps/docs/examples/**"],
-      "formatter": {
-        "enabled": false
-      },
-      "assist": {
-        "enabled": false
       }
     }
   ]

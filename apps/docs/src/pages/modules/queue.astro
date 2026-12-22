@@ -3,10 +3,6 @@ import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
 import QueueDemo from "../../components/QueueDemo.astro";
 import Module from "../../layouts/Module.astro";
-import { sample } from "../../lib/samples";
-
-const queue = sample("modules/queue.ts", "queue");
-const timeout = sample("modules/queue-timeout.ts", "timeout");
 
 const keys = [
   { key: "jobs", type: "list", text: "Waiting jobs. enqueue() pushes here." },
@@ -26,7 +22,30 @@ const moves = [
   <Feature title="A queue is one constructor." id="usage">
     <p>Give it a name, a Redis client and a handler. Constructing it starts <code>concurrency</code> workers, and every process that creates a queue with the same name shares the work.</p>
     <p>Pass a <code>Bun.RedisClient</code>, or ioredis, node-redis or Valkey GLIDE through <a href="/modules/redis">semola/redis</a>.</p>
-    <CodeBlock slot="demo" code={queue} file="emails.ts" />
+    <CodeBlock slot="demo" file="emails.ts" is:raw>
+declare const sendWelcomeEmail: (to: string) => Promise<void>;
+// ---cut---
+import { redis } from "./redis-client.js";
+import { Queue } from "semola/queue";
+
+type WelcomeEmail = { to: string; name: string };
+
+export const emails = new Queue<WelcomeEmail>({
+  name: "welcome-emails",
+  redis,
+  concurrency: 4,
+  retries: 3,
+  retryBackoff: { baseDelay: 50, multiplier: 2, maxDelay: 5_000 },
+  handler: async (data) => {
+    await sendWelcomeEmail(data.to);
+  },
+  onRetry: ({ job, retriesRemaining }) => {
+    console.warn(`retrying ${job.id}, ${retriesRemaining} left`);
+  },
+});
+
+await emails.enqueue({ to: "ada@example.com", name: "Ada" });
+    </CodeBlock>
   </Feature>
 
   <Feature title="Where a job is at any moment." id="reclaim" stack>
@@ -58,7 +77,36 @@ const moves = [
   <Feature title="Timeouts with an AbortSignal." id="timeouts">
     <p>Each job gets an <code>AbortSignal</code>. After <code>timeout</code>, 30 seconds by default, the queue aborts it, so a <code>fetch</code> or database call that takes the signal stops cleanly.</p>
     <p>On <code>SIGTERM</code>, <code>stop()</code> ends polling and waits for running handlers to finish.</p>
-    <CodeBlock slot="demo" code={timeout} file="thumbnails.ts" />
+    <CodeBlock slot="demo" file="thumbnails.ts" is:raw>
+declare const render: (url: string, signal?: AbortSignal) => Promise<void>;
+declare const gaveUp: string[];
+// ---cut---
+import { redis } from "./redis-client.js";
+import { Queue } from "semola/queue";
+
+export const thumbnails = new Queue<{ url: string }>({
+  name: "thumbnails",
+  redis,
+  timeout: 200,
+  retries: 0,
+  handler: async (data, signal) => {
+    // The queue aborts `signal` when the job runs past `timeout`.
+    // A handler that ignores it keeps running after the timeout.
+    await render(data.url, signal);
+  },
+  onError: ({ job, lastError }) => {
+    gaveUp.push(`${job.data.url}: ${lastError}`);
+  },
+});
+
+process.on("SIGTERM", async () => {
+  // Stop polling and wait for running handlers (up to `timeout`; their
+  // signals are not aborted). A job popped but not
+  // started returns after visibilityTimeoutMs (default 60s or more).
+  await thumbnails.stop();
+  process.exit(0);
+});
+    </CodeBlock>
   </Feature>
 </Module>
 

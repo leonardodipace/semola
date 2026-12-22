@@ -4,38 +4,39 @@ The website for [Semola](https://github.com/leonardodipace/semola): a static Ast
 
 ## Run it
 
-Bun is the only runtime the site needs. Redis and Postgres are needed only for the sample tests (`docker run -d -p 6379:6379 redis:8-alpine` and `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine`; override with `REDIS_URL` and `POSTGRES_URL`, except in the `examples/start` samples, which connect to `localhost:6379` exactly as the Get started page shows).
+Bun is the only runtime the site needs.
 
 ```sh
 bun install
-bun run build      # read the pinned release's date from npm, build, index the pages for search with Pagefind
+bun run build      # build, then index the pages for search with Pagefind
 bun run preview    # serve dist/ on http://localhost:4321 (without the _headers rules)
 bun run dev        # Astro dev server
-bun run check      # type-check samples, pages and components (no network)
-bun run test       # run every sample's tests
+bun run check      # type-check pages, components and scripts
 ```
 
 ## What the build reads
 
-The build is one npm fetch, `astro build` and a Pagefind index of the output.
+The build downloads the fonts from Google once (Astro serves them from the site), runs `astro build` and indexes the output with Pagefind.
 
-- `src/lib/npm.ts` takes the version from the pinned `semola` in `node_modules` and reads its publish date and provenance from the npm registry. A failed request, or a pin that is not on the registry yet, fails the build. Release notes are not copied: the site links to GitHub Releases.
-- `src/lib/site.ts` reads `node_modules/semola/package.json` and fails if the module list on the site no longer matches the package's `exports`, if `dependencies` is not empty, or if the license is no longer MIT.
+- `src/lib/site.ts` reads `node_modules/semola/package.json` for the version, and fails if the module list on the site no longer matches the package's `exports`, if `dependencies` is not empty, or if the license is no longer MIT.
 - TypeScript is pinned to 5.9.3 here, while the library builds with TypeScript 7. Twoslash hovers are built on the TypeScript 5 compiler API, so samples are checked and hovers rendered with 5.9.3.
 
 ## Code samples
 
-Every sample the site authors is a region of a file under `examples/`:
+Samples are written in the page that shows them, as the slot of a `CodeBlock` marked `is:raw`, so the code needs no escaping:
 
-```ts
-// #region route
+```astro
+<CodeBlock file="emails.ts" is:raw>
+declare const sendWelcomeEmail: (to: string) => Promise<void>;
+// ---cut---
+import { Queue } from "semola/queue";
 ...
-// #endregion
+</CodeBlock>
 ```
 
-Pages read them with `sample(file, region)` from `src/lib/samples.ts`, so a sample cannot exist without a file that `tsc` and `bun test` check. The samples run against the `semola` release pinned in `apps/docs/package.json` from npm, not the library source in this repository, so a library change reaches the site once it is released and the pin is bumped. Run `bun run check` and `bun run test` (with Redis and Postgres) before bumping it.
+Every TypeScript sample that imports `semola` is compiled by [Twoslash](https://twoslash.netlify.app) during the build, which fails on a type error. That is also where the type hovers come from. Lines above `// ---cut---` compile but are not shown. Samples import the app's own code, such as `./db.js`, from the stand-ins in `src/lib/twoslash.ts`. The hero route, its client and its test are in `src/lib/hero.ts` because the home page and `/modules/api` both show them, and the Get started quickstarts are in `src/lib/starters.ts` because `llms-full.txt` prints them too.
 
-The OpenAPI document on the home and `semola/api` pages is `examples/hero/openapi.json`, which `examples/hero/document.test.ts` checks against the route. Terminal output and the compile error shown next to samples are plain text in `src/lib/output.ts` and the components.
+Samples compile against the `semola` release pinned in `apps/docs/package.json`, not the library source in this repository, so a library change reaches the site once it is released and the pin is bumped. Terminal output and the OpenAPI document are plain text in `src/lib/output.ts` and `src/lib/hero.ts`.
 
 The reference pages at `/docs/<module>` render the library's own `docs/*.md` unchanged. Their code is maintained with the library, not compiled by this site.
 
@@ -47,7 +48,6 @@ src/components   Nav, Footer, CodeBlock, Terminal, the demos (DemoFrame and *Dem
 src/layouts      Base (head, SEO, JSON-LD), Docs, Module
 src/styles       tokens.css (OKLCH, type, space), global.css, code.css, prose.css
 src/scripts      site.ts (theme, copy, search loader, tabs, shortcuts), twoslash.ts (type hovers)
-examples         compiled, tested sample sources
 public           _headers, icons, manifest, og.png (the share image)
 ```
 

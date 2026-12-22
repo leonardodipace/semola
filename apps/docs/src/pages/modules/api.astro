@@ -4,15 +4,8 @@ import Feature from "../../components/Feature.astro";
 import LeakDemo from "../../components/LeakDemo.astro";
 import Terminal from "../../components/Terminal.astro";
 import Module from "../../layouts/Module.astro";
+import { client, openapi, route, test } from "../../lib/hero";
 import { HERO_TEST_OUTPUT } from "../../lib/output";
-import { raw, sample } from "../../lib/samples";
-
-const route = sample("hero/api.ts", "route");
-const client = sample("hero/client.ts", "client");
-const test = sample("hero/api.test.ts", "test");
-const middleware = sample("modules/api-middleware.ts", "middleware");
-const runtime = sample("modules/api-runtime.ts", "runtime");
-const openapi = raw("examples/hero/openapi.json");
 ---
 <Module module="api">
   <Feature title="The route's schemas type the handler." id="route">
@@ -40,7 +33,37 @@ const openapi = raw("examples/hero/openapi.json");
 
   <Feature title="Middleware that adds to the context type." id="middleware">
     <p>A middleware returns either a response, which ends the request, or data. Routes that list the middleware read that data, typed, through <code>c.get()</code>.</p>
-    <CodeBlock slot="demo" code={middleware} file="me.ts" />
+    <CodeBlock slot="demo" file="me.ts" is:raw>
+declare const verifyToken: (token: string) => Promise<string | undefined>;
+// ---cut---
+import { Api, Middleware } from "semola/api";
+import { object, string } from "semola/schema";
+
+const auth = new Middleware({
+  // Declared, so validation and the OpenAPI document know about the 401.
+  response: { 401: object({ error: string() }) },
+  handler: async (c) => {
+    const header = c.raw.headers.get("authorization") ?? "";
+    const userId = await verifyToken(header.replace(/^Bearer /, ""));
+
+    if (!userId) {
+      return c.json(401, { error: "Invalid token" });
+    }
+
+    return { userId };
+  },
+});
+
+export const api = new Api();
+
+api.defineRoute({
+  path: "/me",
+  method: "GET",
+  middlewares: [auth] as const,
+  response: { 200: object({ userId: string() }) },
+  handler: (c) => c.json(200, { userId: c.get("userId") }),
+});
+    </CodeBlock>
   </Feature>
 
   <Feature title="Tests without a port." id="tests">
@@ -53,6 +76,28 @@ const openapi = raw("examples/hero/openapi.json");
 
   <Feature title="A fetch handler you can serve or export." id="runtimes">
     <p><code>api.serve(port)</code> starts a server on Bun or Node. On Bun, Deno and Cloudflare Workers, you can export the <code>Api</code> object as the default export instead.</p>
-    <CodeBlock slot="demo" code={runtime} file="server.ts" />
+    <CodeBlock slot="demo" file="server.ts" is:raw>
+import { Api } from "semola/api";
+import { object, string } from "semola/schema";
+// ---cut---
+export const api = new Api({
+  // Without a catch-all, Bun answers an uncaught error with its
+  // development page (message and stack) unless NODE_ENV=production.
+  onError: {
+    response: { 500: object({ message: string() }) },
+    handler: (c, error) => {
+      console.error(error);
+      return c.json(500, { message: "Internal server error" });
+    },
+  },
+});
+
+// Bun and Deno (`deno serve`) start a server for a module
+// whose default export has a fetch method. Api has one.
+export default api;
+
+// Anything that takes a web-standard handler works too:
+export const handle = (request: Request) => api.fetch(request);
+    </CodeBlock>
   </Feature>
 </Module>

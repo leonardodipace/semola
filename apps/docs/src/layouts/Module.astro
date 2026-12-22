@@ -1,27 +1,15 @@
 ---
-import CodeBlock from "../components/CodeBlock.astro";
-import Feature from "../components/Feature.astro";
 import Icon from "../components/Icon.astro";
 import InlineCode from "../components/InlineCode.astro";
 import ModuleCard from "../components/ModuleCard.astro";
 import ModuleSpec from "../components/ModuleSpec.astro";
-import { examplesOf, pageOf } from "../lib/modules";
+import { pageOf } from "../lib/modules";
 import Base from "./Base.astro";
 
 type Props = { module: string };
 
 const { module } = Astro.props;
 const page = pageOf(module);
-
-// A page that passes its own sections shows them instead of its examples.
-let examples: ReturnType<typeof examplesOf> = [];
-if (!Astro.slots.has("default")) examples = examplesOf(module);
-
-const exampleId = (index: number) => {
-  if (index === 0) return "example";
-
-  return `example-${index + 1}`;
-};
 ---
 <Base
   title={page.seoTitle}
@@ -60,13 +48,6 @@ const exampleId = (index: number) => {
     </section>
 
     <slot />
-
-    {examples.map((example, index) => (
-      <Feature title={example.title} id={exampleId(index)}>
-        <p><InlineCode text={example.text} /></p>
-        <CodeBlock slot="demo" code={example.code} file={example.name} />
-      </Feature>
-    ))}
 
     <section class="closing" aria-labelledby="related-title">
       <div class="related">

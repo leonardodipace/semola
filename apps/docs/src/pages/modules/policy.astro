@@ -1,0 +1,68 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+---
+<Module module="policy">
+  <Feature title="Forbid wins over allow." id="example">
+    <p>The owner may read and update their invoices, but a forbid rule blocks paid ones. <code>can()</code> returns the decision and the reason.</p>
+    <CodeBlock slot="demo" file="invoices.ts" is:raw>
+import { eq, Policy } from "semola/policy";
+
+type Invoice = { ownerId: string; status: "draft" | "sent" | "paid" };
+
+export const invoices = new Policy<Invoice>();
+
+invoices.allow({
+  action: ["read", "update"],
+  conditions: { ownerId: eq("u_1") },
+});
+invoices.forbid({
+  action: "update",
+  conditions: { status: eq("paid") },
+  reason: "Paid invoices are immutable",
+});
+
+const decision = invoices.can("update", { ownerId: "u_1", status: "paid" });
+// decision.allowed === false, decision.reason === "Paid invoices are immutable"
+    </CodeBlock>
+  </Feature>
+
+  <Feature title="Several conditions, one rule." id="example-2">
+    <p>Every condition in a rule must match. A forbid rule still overrides, and an action with no rule is denied.</p>
+    <CodeBlock slot="demo" file="posts.ts" is:raw>
+import { eq, gte, has, hasAny, Policy } from "semola/policy";
+
+type Post = {
+  status: "draft" | "published";
+  tags: string[];
+  words: number;
+};
+
+const posts = new Policy<Post>();
+
+posts.allow({
+  action: "promote",
+  conditions: {
+    status: eq("published"),
+    tags: hasAny(["featured", "editors-pick"]),
+    words: gte(300),
+  },
+});
+posts.forbid({
+  action: "promote",
+  conditions: { tags: has("sponsored") },
+  reason: "Sponsored posts never reach the home page",
+});
+
+const post: Post = { status: "published", tags: ["featured"], words: 1200 };
+
+const promoted = posts.can("promote", post);
+// { allowed: true }
+const sponsored = posts.can("promote", { ...post, tags: ["featured", "sponsored"] });
+// { allowed: false, reason: "Sponsored posts never reach the home page" }
+const archived = posts.can("archive", post);
+// { allowed: false }: no rule covers "archive"
+    </CodeBlock>
+  </Feature>
+</Module>

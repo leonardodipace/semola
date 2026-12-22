@@ -1,23 +1,44 @@
 ---
 import { highlight } from "../lib/highlight";
-import { sample } from "../lib/samples";
-import { expectedError } from "../lib/twoslash";
+import { compileError } from "../lib/twoslash";
 import Icon from "./Icon.astro";
 
-const code = sample("hero/leak.ts", "leak", { stripExpectError: true });
-const lines = code.split("\n");
-const line = lines.findIndex((text) => text.includes("return c.json(200, row)"));
-const character = lines[line]!.lastIndexOf("row");
-const html = highlight(code, "ts", {
+// The handler body is written flush left so the page shows it without indentation.
+const error = compileError(`import { Api } from "semola/api";
+import { email, object, string } from "semola/schema";
+import { db } from "./db.js";
+
+const api = new Api();
+const User = object({ id: string(), email: email() });
+
+api.defineRoute({
+  path: "/users/:id",
+  method: "GET",
+  request: { params: object({ id: string() }) },
+  response: { 200: User, 404: object({ message: string() }) },
+  handler: async (c) => {
+// ---cut---
+const { id } = c.req.params;
+const row = await db.users.findFirst({ where: { id } });
+
+if (!row) {
+  return c.json(404, { message: "No such user" });
+}
+
+return c.json(200, row);
+// ---cut-after---
+  },
+});`);
+
+const { html } = highlight(error.shown, "ts", {
   decorations: [
     {
-      start: { line, character },
-      end: { line, character: character + "row".length },
+      start: { line: error.line, character: error.character },
+      end: { line: error.line, character: error.character + error.length },
       properties: { class: "squiggle ts-hover", tabindex: "0", "data-type": "leak-error" },
     },
   ],
 });
-const error = expectedError("hero/leak.ts");
 ---
 <div class="code">
   <div class="code-head">

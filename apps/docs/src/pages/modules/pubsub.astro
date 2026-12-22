@@ -1,25 +1,61 @@
 ---
 import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
-import InlineCode from "../../components/InlineCode.astro";
 import PubSubDemo from "../../components/PubSubDemo.astro";
 import Module from "../../layouts/Module.astro";
-import { examplesOf } from "../../lib/modules";
-
-const [fanOut, memory] = examplesOf("pubsub");
 ---
 <Module module="pubsub">
-  <Feature title={fanOut!.title} id="example" stack>
-    <p><InlineCode text={fanOut!.text} /></p>
+  <Feature title="Publish once, every subscriber hears it." id="example" stack>
+    <p>Redis pub/sub takes two connections, one to publish and one to subscribe. The handler receives each message with its type.</p>
     <div slot="demo" class="stack">
       <PubSubDemo />
-      <CodeBlock code={fanOut!.code} file={fanOut!.name} />
+      <CodeBlock file="orders.ts" is:raw>
+declare const received: string[];
+// ---cut---
+import { PubSub } from "semola/pubsub";
+// Two connections: a subscribed Redis connection cannot publish.
+import { redis as publisher, subscriber } from "./redis-client.js";
+
+type OrderEvent = { orderId: string; status: "paid" | "shipped" };
+
+const orders = new PubSub<OrderEvent>({
+  publisher,
+  subscriber,
+  channel: "orders",
+});
+
+// At most once: a subscriber that is down or reconnecting misses
+// messages, and errors thrown here are swallowed.
+const unsubscribe = await orders.subscribe(async (event) => {
+  received.push(`${event.orderId} ${event.status}`);
+});
+
+await orders.publish({ orderId: "o_42", status: "shipped" });
+      </CodeBlock>
     </div>
   </Feature>
 
-  <Feature title={memory!.title} id="example-2">
-    <p><InlineCode text={memory!.text} /></p>
-    <CodeBlock slot="demo" code={memory!.code} file={memory!.name} />
+  <Feature title="The same API in memory." id="example-2">
+    <p>Switch the transport to <code>memory</code> and handlers in the same process share the channel. Tests and single-process apps need no Redis.</p>
+    <CodeBlock slot="demo" file="notices.ts" is:raw>
+declare const delivered: string[];
+// ---cut---
+import { PubSub } from "semola/pubsub";
+
+type Notice = { userId: string; text: string };
+
+// Same API without Redis, for one process and for tests.
+const notices = new PubSub<Notice>({
+  transport: "memory",
+  channel: "notices",
+});
+
+await notices.subscribe(async (notice) => {
+  delivered.push(`${notice.userId}: ${notice.text}`);
+});
+
+await notices.publish({ userId: "u_1", text: "Welcome aboard" });
+    </CodeBlock>
   </Feature>
 </Module>
 

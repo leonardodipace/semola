@@ -1,0 +1,64 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+---
+<Module module="prompts">
+  <Feature title="Choose, then confirm." id="example">
+    <p><code>select()</code> returns the chosen value with its literal type. <code>confirm()</code> returns a boolean, here defaulting to no.</p>
+    <CodeBlock slot="demo" file="deploy.ts" is:raw>
+import { confirm, select } from "semola/prompts";
+
+export const askDeploy = async () => {
+  const target = await select({
+    message: "Deploy to",
+    choices: [
+      { value: "staging", label: "Staging" },
+      { value: "production", label: "Production", hint: "needs approval" },
+    ],
+  });
+
+  const sure = await confirm({
+    message: `Deploy to ${target}?`,
+    defaultValue: false,
+  });
+
+  return { target, sure };
+};
+    </CodeBlock>
+  </Feature>
+
+  <Feature title="Test prompts without a terminal." id="example-2">
+    <p>Every prompt takes a runtime as its second argument. This one types the answer, so a test can run the same prompts with no TTY.</p>
+    <CodeBlock slot="demo" file="setup.ts" is:raw>
+import { input, number, type PromptRuntime } from "semola/prompts";
+
+// Types the given text, then presses Enter. No terminal needed.
+const typing = (text: string): PromptRuntime => {
+  const keys = [...text].map((value) => ({ name: "character" as const, value }));
+  return {
+    isInteractive: () => true,
+    init: () => {},
+    readKey: async () => keys.shift() ?? { name: "enter" },
+    render: () => {},
+    done: () => {},
+    close: () => {},
+  };
+};
+
+const name = await input(
+  {
+    message: "Service name",
+    validate: (value) => {
+      if (/^[a-z-]+$/.test(value)) return null;
+
+      return "Use a-z and dashes";
+    },
+  },
+  typing("billing-api"),
+);
+const port = await number({ message: "Port", min: 1, max: 65535 }, typing("8080"));
+// name === "billing-api", port === 8080
+    </CodeBlock>
+  </Feature>
+</Module>

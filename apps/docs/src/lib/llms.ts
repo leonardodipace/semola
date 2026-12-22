@@ -1,6 +1,5 @@
 import { getCollection, getEntry } from "astro:content";
 import { docOrder, markdownOf, twinUrlOf } from "./docs";
-import { sample } from "./samples";
 import { MODULES, type ModuleInfo, SITE } from "./site";
 import { STARTERS } from "./starters";
 
@@ -68,8 +67,7 @@ const gettingStarted = () => {
   const parts = ["# Get started", "Install with `bun add semola` (npm, pnpm and yarn work too), then pick a starting point."];
 
   for (const starter of STARTERS) {
-    const code = sample(`start/${starter.file}`, starter.region);
-    parts.push(`## ${starter.label} (${starter.modules})`, starter.lead, `\`\`\`ts\n${code}\n\`\`\``, starter.run);
+    parts.push(`## ${starter.label} (${starter.modules})`, starter.lead, `\`\`\`ts\n${starter.code}\n\`\`\``, starter.run);
   }
 
   return parts.join("\n\n");

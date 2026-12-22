@@ -3,7 +3,6 @@ import Icon from "../components/Icon.astro";
 import InlineCode from "../components/InlineCode.astro";
 import InstallCommand from "../components/InstallCommand.astro";
 import Base from "../layouts/Base.astro";
-import { npm } from "../lib/npm";
 import { SITE } from "../lib/site";
 
 const oneDefinition = [
@@ -35,7 +34,6 @@ const oneDefinition = [
         <h2 class="h-section" id="footprint-title">One package in <code>node_modules</code>.</h2>
         <p class="lead">Every package you install runs with full access to your server. Semola's <code>package.json</code> lists no dependencies, so installing it adds one package.</p>
       </div>
-      {npm.provenance && <p class="note">Semola {npm.version} on npm carries <a href="https://docs.npmjs.com/generating-provenance-statements">provenance</a> from the repository's publish workflow. <code>npm audit signatures</code> verifies it.</p>}
     </section>
 
     <section class="section defer short" id="types" aria-labelledby="types-title">

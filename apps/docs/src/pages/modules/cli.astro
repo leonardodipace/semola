@@ -1,0 +1,55 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import Feature from "../../components/Feature.astro";
+import Module from "../../layouts/Module.astro";
+---
+<Module module="cli">
+  <Feature title="A command with typed flags." id="example">
+    <p>Zod turns <code>--batch</code> into an integer and defaults <code>--dry-run</code> to false. The action receives both, typed.</p>
+    <CodeBlock slot="demo" file="ops.ts" is:raw>
+declare const seen: string[];
+// ---cut---
+import { CLI } from "semola/cli";
+import { z } from "zod";
+
+export const program = new CLI({
+  name: "ops",
+  version: "1.0.0",
+  description: "Ops tasks",
+});
+
+program
+  .command("reindex")
+  .argument("table", { schema: z.string() })
+  .option("batch", { schema: z.coerce.number().int().min(1), aliases: ["b"] })
+  .option("dry-run", { schema: z.boolean().default(false) })
+  .action((args, options) => {
+    seen.push(`${args.table} ${options.batch} ${options["dry-run"]}`);
+  });
+    </CodeBlock>
+  </Feature>
+
+  <Feature title="Nested commands and aliases." id="example-2">
+    <p>Each <code>command()</code> call adds a level, so this is <code>app db migrate</code>. <code>-d</code> resolves to <code>--dryRun</code> before validation.</p>
+    <CodeBlock slot="demo" file="app.ts" is:raw>
+declare const ran: string[];
+// ---cut---
+import { CLI } from "semola/cli";
+import { z } from "zod";
+
+export const app = new CLI({ name: "app", version: "1.0.0" });
+
+app
+  .command("db", { description: "Database tasks" })
+  .command("migrate", { description: "Apply pending migrations" })
+  .option("to", { schema: z.string().regex(/^\d{4}$/).optional() })
+  .option("dryRun", { schema: z.boolean().default(false), aliases: ["d"] })
+  .action((_args, options) => {
+    ran.push(`migrate to=${options.to ?? "latest"} dryRun=${options.dryRun}`);
+  });
+
+// app db migrate --to 0042 -d
+await app.parse(["db", "migrate", "--to", "0042", "-d"]);
+    </CodeBlock>
+  </Feature>
+</Module>

@@ -1,14 +1,50 @@
-import { readFileSync } from "node:fs";
 import { createTwoslasher, type TwoslashReturn } from "twoslash";
 import ts from "typescript";
 import { fromSite } from "./paths";
 
-const EXAMPLES = fromSite("examples").replace(/\\/g, "/");
+// The app's own modules that samples import, such as `./db.js`. Twoslash compiles them; pages never show them.
+const APP_FILES = {
+  "db.ts": `import { createOrm, date, defineTable, string, uuid } from "semola/orm";
 
-// Virtual files sit on top of examples/, so a region still sees its whole file, its siblings and the installed semola.
+export const users = defineTable({
+  sqlName: "users",
+  columns: {
+    id: uuid("id").primaryKey().default(() => crypto.randomUUID()),
+    email: string("email").notNull().unique(),
+    passwordHash: string("password_hash").notNull(),
+    createdAt: date("created_at").notNull().default(() => new Date()),
+  },
+});
+
+export const db = createOrm({ client: new Bun.SQL(":memory:"), tables: { users } });`,
+  "redis-client.ts": `export const redis = new Bun.RedisClient();
+export const subscriber = new Bun.RedisClient();`,
+  "services.ts": `import { createOrm, defineTable, string, uuid } from "semola/orm";
+
+const orders = defineTable({
+  sqlName: "orders",
+  columns: {
+    id: uuid("id").primaryKey().default(() => crypto.randomUUID()),
+    sku: string("sku").notNull(),
+    email: string("email").notNull(),
+  },
+});
+
+export const db = createOrm({ client: new Bun.SQL(":memory:"), tables: { orders } });
+export const redis = new Bun.RedisClient();
+export const subscriber = new Bun.RedisClient();
+export declare const mailer: { send: (to: string, subject: string) => Promise<void> };
+export declare const warehouse: {
+  reserve: (orderId: string) => Promise<{ reservationId: string }>;
+  label: (orderId: string) => Promise<{ tracking: string }>;
+};`,
+};
+
 const twoslasher = createTwoslasher({
   tsModule: ts,
-  vfsRoot: EXAMPLES,
+  // Imports of semola, zod and the other samples' libraries resolve from the site's node_modules.
+  vfsRoot: fromSite().replace(/\\/g, "/"),
+  extraFiles: APP_FILES,
   compilerOptions: {
     target: ts.ScriptTarget.ESNext,
     module: ts.ModuleKind.NodeNext,
@@ -17,60 +53,40 @@ const twoslasher = createTwoslasher({
     strict: true,
     skipLibCheck: true,
     noEmit: true,
-    allowImportingTsExtensions: true,
     noUncheckedIndexedAccess: true,
     types: ["bun"],
     typeRoots: [fromSite("node_modules", "@types").replace(/\\/g, "/")],
   },
 });
 
-export type TwoslashInput = {
-  /** Path under `examples/`, e.g. `hero/api.ts`. */
-  file: string;
-  before: string[];
-  shown: string;
-  after: string[];
-};
-
 const cache = new Map<string, TwoslashReturn>();
 
-// Throws if the compiler reports an error or the shown code differs from what twoslash renders.
-export const runTwoslash = (input: TwoslashInput) => {
-  // A sibling name resolves relative imports from the sample's folder without shadowing the real file.
-  const filename = input.file.replace(/\.ts$/, ".twoslash.ts");
-  const code = [`// @filename: ${filename}`, ...input.before, "// ---cut---", input.shown, "// ---cut-after---", ...input.after].join("\n");
-
+// Throws if the sample does not compile. Code above `// ---cut---` compiles but is not shown.
+export const runTwoslash = (code: string) => {
   const cached = cache.get(code);
   if (cached) return cached;
 
   const result = twoslasher(code, "ts");
-  // cut-after keeps the newline before the marker; the page does not show it.
-  result.code = result.code.replace(/\n$/, "");
-  if (result.code !== input.shown) {
-    throw new Error(`twoslash output for examples/${input.file} does not match the shown sample`);
-  }
-
   cache.set(code, result);
 
   return result;
 };
 
-// The error that a sample's @ts-expect-error line hides, as the compiler reports it.
-export const expectedError = (file: string) => {
-  const source = readFileSync(fromSite("examples", file), "utf8").replace(/\r/g, "");
-  const lines = source.split("\n").filter((line) => !line.includes("@ts-expect-error"));
-  const code = [`// @filename: ${file.replace(/\.ts$/, ".twoslash.ts")}`, ...lines].join("\n");
-
-  const { errors } = twoslasher(code, "ts", { handbookOptions: { noErrorValidation: true } });
-  const [error] = errors;
-  if (!error || errors.length > 1) {
-    throw new Error(`examples/${file} should have exactly one error without its @ts-expect-error line, found ${errors.length}`);
-  }
+// A sample that should fail to compile, with its one error as the compiler reports it.
+export const compileError = (code: string) => {
+  const result = twoslasher(code, "ts", { handbookOptions: { noErrorValidation: true } });
+  const [error] = result.errors;
+  if (!error || result.errors.length > 1) throw new Error(`Expected exactly one compile error, found ${result.errors.length}:\n${result.code}`);
 
   // Each level of the message chain is indented two more spaces.
   const [message = "", ...reasons] = error.text.split("\n");
 
   return {
+    // ---cut-after--- keeps the newline before it.
+    shown: result.code.trimEnd(),
+    line: error.line,
+    character: error.character,
+    length: error.length,
     code: error.code,
     message,
     reasons: reasons.map((text) => ({ depth: text.search(/\S/) / 2, text: text.trim() })),
