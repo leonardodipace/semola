@@ -1,3 +1,3 @@
 [test]
-# Library tests only. The website's samples run from apps/docs/ in the CI website job.
+# Library tests only. The website's samples run from apps/docs/ with `bun run test`.
 root = "src"

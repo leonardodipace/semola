@@ -12,5 +12,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["bun"]
   },
-  "include": ["examples/**/*", "scripts/**/*"]
+  "include": ["examples/**/*"]
 }

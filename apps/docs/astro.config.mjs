@@ -2,15 +2,6 @@ import sitemap from "@astrojs/sitemap";
 import { defineConfig, fontProviders } from "astro/config";
 import { copyButton, cssVariablesTheme } from "./src/lib/shiki.ts";
 
-const localFont = (name, cssVariable, file, weight, display, fallback) => ({
-  provider: fontProviders.local(),
-  name,
-  cssVariable,
-  display,
-  fallbacks: [fallback],
-  options: { variants: [{ src: [`./src/fonts/${file}`], weight, style: "normal" }] },
-});
-
 export default defineConfig({
   site: "https://semo.la",
   trailingSlash: "never",
@@ -21,9 +12,28 @@ export default defineConfig({
   compressHTML: true,
   prefetch: false,
   fonts: [
-    localFont("Inter", "--font-sans", "inter.woff2", "100 900", "swap", "sans-serif"),
+    {
+      provider: fontProviders.google(),
+      name: "Inter",
+      cssVariable: "--font-sans",
+      weights: ["100 900"],
+      styles: ["normal"],
+      subsets: ["latin"],
+      fallbacks: ["sans-serif"],
+      // Optical sizing: headings use the tighter display cut.
+      options: { experimental: { variableAxis: { opsz: [[14, 32]] } } },
+    },
     // Code keeps whichever face it first rendered in, so a late font never reflows a sample.
-    localFont("JetBrains Mono", "--font-mono", "jetbrains-mono.woff2", "100 800", "optional", "monospace"),
+    {
+      provider: fontProviders.google(),
+      name: "JetBrains Mono",
+      cssVariable: "--font-mono",
+      weights: ["100 800"],
+      styles: ["normal"],
+      subsets: ["latin"],
+      display: "optional",
+      fallbacks: ["monospace"],
+    },
   ],
   security: {
     // frame-ancestors only works as a header, so it is in public/_headers.

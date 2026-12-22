@@ -8,10 +8,10 @@ Bun is the only runtime the site needs. Redis and Postgres are needed only for t
 
 ```sh
 bun install
-bun run build      # read the pinned release's date from npm, build, index the pages for search
+bun run build      # read the pinned release's date from npm, build, index the pages for search with Pagefind
 bun run preview    # serve dist/ on http://localhost:4321 (without the _headers rules)
 bun run dev        # Astro dev server
-bun run check      # type-check samples, scripts, pages and components (no network)
+bun run check      # type-check samples, pages and components (no network)
 bun run test       # run every sample's tests
 ```
 
@@ -33,7 +33,7 @@ Every sample the site authors is a region of a file under `examples/`:
 // #endregion
 ```
 
-Pages read them with `sample(file, region)` from `src/lib/samples.ts`, so a sample cannot exist without a file that `tsc` and `bun test` check. The samples run against the `semola` release pinned in `apps/docs/package.json` from npm, not the library source in this repository, so a library change reaches the site once it is released and the pin is bumped. CI type-checks and runs them against that pin (`bun run check`, `bun run test`, with Redis and Postgres); run both before bumping it.
+Pages read them with `sample(file, region)` from `src/lib/samples.ts`, so a sample cannot exist without a file that `tsc` and `bun test` check. The samples run against the `semola` release pinned in `apps/docs/package.json` from npm, not the library source in this repository, so a library change reaches the site once it is released and the pin is bumped. Run `bun run check` and `bun run test` (with Redis and Postgres) before bumping it.
 
 The OpenAPI document on the home and `semola/api` pages is `examples/hero/openapi.json`, which `examples/hero/document.test.ts` checks against the route. Terminal output and the compile error shown next to samples are plain text in `src/lib/output.ts` and the components.
 
@@ -48,8 +48,7 @@ src/layouts      Base (head, SEO, JSON-LD), Docs, Module
 src/styles       tokens.css (OKLCH, type, space), global.css, code.css, prose.css
 src/scripts      site.ts (theme, copy, search loader, tabs, shortcuts), twoslash.ts (type hovers)
 examples         compiled, tested sample sources
-scripts          search-index (runs after astro build)
-public           _headers, _redirects, icons, manifest, og.png (the share image)
+public           _headers, icons, manifest, og.png (the share image)
 ```
 
 ## Deploy
@@ -62,4 +61,4 @@ Cloudflare Workers Builds deploys the `semola` Worker (semo.la) on every push to
 | Build command | `bun run build` |
 | Deploy command | `npx wrangler deploy` |
 | Preview command | `npx wrangler preview` |
-| Build variable | `BUN_VERSION=1.4.5`, the version the CI website job uses |
+| Build variable | `BUN_VERSION=1.4.5` |

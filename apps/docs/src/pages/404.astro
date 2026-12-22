@@ -54,7 +54,7 @@ import Base from "../layouts/Base.astro";
 <script>
   import { mightThrow, mightThrowSync } from "semola/errors";
 
-  type Pagefind = { search(query: string): Promise<{ results: { data(): Promise<{ url: string; meta: { title?: string } }> }[] }> };
+  type Pagefind = { search(query: string): Promise<{ results: { data(): Promise<{ meta: { url: string; title: string } }> }[] }> };
 
   // A bad URL can carry a malformed escape such as /100%; show it as typed.
   const [, decoded] = mightThrowSync(() => decodeURIComponent(location.pathname));
@@ -71,13 +71,13 @@ import Base from "../layouts/Base.astro";
     const pagefind: Pagefind = await import(/* @vite-ignore */ bundle);
     const { results } = await pagefind.search(words);
     const found = await Promise.all(results.slice(0, 4).map((result) => result.data()));
-    const pages = found.filter((page) => page.url !== "/").slice(0, 3);
+    const pages = found.map((page) => page.meta).filter((page) => page.url !== "/").slice(0, 3);
     if (pages.length === 0) return;
 
     const list = document.querySelector("[data-suggest-list]")!;
     for (const page of pages) {
       const url = Object.assign(document.createElement("span"), { className: "mono", textContent: page.url });
-      const title = Object.assign(document.createElement("span"), { className: "title", textContent: page.meta.title ?? "" });
+      const title = Object.assign(document.createElement("span"), { className: "title", textContent: page.title });
       const link = Object.assign(document.createElement("a"), { href: page.url });
       link.append(url, title);
 
