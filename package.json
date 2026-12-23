@@ -204,7 +204,7 @@
     "check": "biome check --write . && tsc --noEmit",
     "test": "bun test",
     "docs:dev": "bun run --filter @semola/docs dev",
-    "docs:build": "bun run --filter @semola/docs build",
+    "docs:build": "cd apps/docs && bunx next build",
     "docs:start": "bun run --filter @semola/docs start",
     "docs:preview": "bun run --filter @semola/docs preview",
     "docs:deploy": "bun run --filter @semola/docs deploy",
