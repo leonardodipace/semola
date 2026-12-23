@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
+import { nullable, object, string } from "../schema/schema.js";
+import type { ObjectShape } from "../schema/types.js";
 import { Api } from "./api.js";
 import { Middleware } from "./middleware.js";
 import type { ApiServer } from "./types.js";
@@ -368,6 +370,22 @@ describe("Api Core", () => {
     });
 
     expect(api).toBeDefined();
+  });
+
+  test("generic route helper can echo a parsed semola body", () => {
+    const echoRoute = <Shape extends ObjectShape>(shape: Shape) => {
+      const schema = nullable(object({ ...shape, id: string() }));
+
+      return new Api().defineRoute({
+        path: "/echo",
+        method: "POST",
+        request: { body: schema },
+        response: { 200: schema },
+        handler: (c) => c.json(200, c.req.body),
+      });
+    };
+
+    expect(echoRoute({ name: string() })).toBeDefined();
   });
 
   test("onError maps handler throws to a Response", async () => {

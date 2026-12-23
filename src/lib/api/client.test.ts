@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { z } from "zod";
+import { object, optional, string } from "../schema/schema.js";
 import { Api } from "./api.js";
 import { ApiClient } from "./client.js";
 import { ApiClientError } from "./errors.js";
@@ -91,6 +92,46 @@ describe("ApiClient", () => {
 
     expect(created).toEqual({ id: "u_1", email: "new@semo.la" });
     expectTypeOf(created).toEqualTypeOf<{ id: string; email: string }>();
+  });
+
+  test("infers plain shapes from semola schemas", async () => {
+    const api = new Api();
+    const User = object({ id: string(), nick: optional(string()) });
+
+    const update = api.defineRoute({
+      path: "/users/:id",
+      method: "POST",
+      request: {
+        params: object({ id: string() }),
+        body: User,
+        query: object({ q: string(), page: optional(string()) }),
+      },
+      response: { 200: User },
+      handler: (c) => {
+        expectTypeOf(c.req.params).toEqualTypeOf<{ id: string }>();
+        expectTypeOf(c.req.body).toEqualTypeOf<{
+          id: string;
+          nick?: string;
+        }>();
+        expectTypeOf(c.req.query).toEqualTypeOf<{ q: string; page?: string }>();
+
+        return c.json(200, c.req.body);
+      },
+    });
+
+    const client = ApiClient({
+      router: { update },
+      baseUrl: "http://localhost",
+      fetch: apiFetch(api),
+    });
+
+    const user = await client.update({
+      params: { id: "1" },
+      body: { id: "1" },
+      query: { q: "semola" },
+    });
+
+    expectTypeOf(user).toEqualTypeOf<{ id: string; nick?: string }>();
   });
 
   test("resolves group prefixes after mount", async () => {
