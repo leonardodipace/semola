@@ -9,8 +9,26 @@ export default defineConfig({
   build: { inlineStylesheets: "always" },
   trailingSlash: "never",
   fonts: [
-    { provider: fontProviders.google(), name: "Inter", cssVariable: "--font-sans", weights: ["100 900"], styles: ["normal"], subsets: ["latin"] },
-    { provider: fontProviders.google(), name: "JetBrains Mono", cssVariable: "--font-mono", weights: ["100 800"], styles: ["normal"], subsets: ["latin"] },
+    {
+      provider: fontProviders.google(),
+      name: "Inter",
+      cssVariable: "--font-sans",
+      weights: ["100 900"],
+      styles: ["normal"],
+      subsets: ["latin"],
+      fallbacks: ["sans-serif"],
+      options: { experimental: { variableAxis: { opsz: [[14, 32]] } } },
+    },
+    {
+      provider: fontProviders.google(),
+      name: "JetBrains Mono",
+      cssVariable: "--font-mono",
+      weights: ["100 800"],
+      styles: ["normal"],
+      subsets: ["latin"],
+      display: "optional",
+      fallbacks: ["monospace"],
+    },
   ],
   integrations: [
     starlight({
@@ -28,27 +46,24 @@ export default defineConfig({
         { tag: "meta", attrs: { property: "og:image", content: "https://semo.la/og.png" } },
         { tag: "link", attrs: { rel: "apple-touch-icon", href: "/apple-touch-icon.png" } },
       ],
-      customCss: ["./src/styles/theme.css"],
+      customCss: ["./src/styles/tokens.css", "./src/styles/global.css", "./src/styles/docs.css", "./src/styles/code.css"],
       components: {
         Head: "./src/components/Head.astro",
         Header: "./src/components/Header.astro",
+        ContentPanel: "./src/components/ContentPanel.astro",
+        MobileMenuFooter: "./src/components/MobileMenuFooter.astro",
+        PageFrame: "./src/components/PageFrame.astro",
+        PageTitle: "./src/components/PageTitle.astro",
       },
+      disable404Route: true,
       plugins: [starlightLlmsTxt(), starlightDotMd()],
       sidebar: [
-        { label: "Guide", items: ["docs", "docs/getting-started"] },
+        { label: "Guide", items: ["docs", { label: "Get started", slug: "docs/getting-started" }] },
         { label: "HTTP & Jobs", items: ["docs/api", "docs/queue", "docs/pubsub", "docs/cron", "docs/workflow", "docs/redis"] },
         { label: "Data & Auth", items: ["docs/orm", "docs/cache", "docs/policy", "docs/i18n", "docs/schema"] },
         {
           label: "Utilities",
           items: ["docs/errors", "docs/logging", "docs/otel", "docs/prompts", "docs/cli", "docs/extra"],
-        },
-        {
-          label: "More",
-          items: [
-            { label: "Modules", link: "/modules" },
-            { label: "Why Semola", link: "/why" },
-            { label: "Manifesto", link: "/manifesto" },
-          ],
         },
       ],
     }),

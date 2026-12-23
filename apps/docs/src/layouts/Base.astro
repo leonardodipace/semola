@@ -1,36 +1,12 @@
 ---
-import StarlightPage, { type StarlightPageProps } from "@astrojs/starlight/components/StarlightPage.astro";
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
 
-type Props = {
-  title: string;
-  description: string;
-  hero: NonNullable<StarlightPageProps["frontmatter"]["hero"]>;
-};
+type Props = { title: string; description: string };
 
-const { title, description, hero } = Astro.props;
+const { title, description } = Astro.props;
 ---
-<StarlightPage frontmatter={{ title, description, hero, template: "splash" }}>
-  <div class="not-content">
+<StarlightPage frontmatter={{ title, description, template: "splash" }}>
+  <div class="not-content" id="_top">
     <slot />
-    <footer>
-      <a href="/docs">Docs</a>
-      <a href="/modules">Modules</a>
-      <a href="/why">Why Semola</a>
-      <a href="/manifesto">Manifesto</a>
-      <a href="https://github.com/leonardodipace/semola/releases">Releases</a>
-      <span>MIT licensed</span>
-    </footer>
   </div>
 </StarlightPage>
-
-<style>
-  footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.5rem;
-    margin-top: 4rem;
-    padding-block: 2rem;
-    border-top: 1px solid var(--line);
-    font-size: var(--sl-text-sm);
-  }
-</style>

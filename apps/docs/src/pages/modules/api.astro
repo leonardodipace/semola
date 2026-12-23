@@ -1,7 +1,7 @@
 ---
-import { Code } from "@astrojs/starlight/components";
 import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
+import Terminal from "../../components/Terminal.astro";
 import Module from "../../layouts/Module.astro";
 import { client, openapi, route, test, testOutput } from "../../lib/hero";
 ---
@@ -9,7 +9,7 @@ import { client, openapi, route, test, testOutput } from "../../lib/hero";
   <Feature title="The route's schemas type the handler." id="route">
     <p>Each route names its path, method, input schemas and one schema per status code. <code>c.json()</code> accepts only the statuses and shapes you declared.</p>
     <p>Requests that fail validation never reach the handler. They get a 400 whose body names each failing field.</p>
-    <Code slot="demo" code={route} lang="ts" title="api.ts" meta="twoslash" />
+    <CodeBlock slot="demo" code={route} file="api.ts" />
   </Feature>
 
   <Feature title="Return a field you did not declare, and it fails to compile." id="leaks" stack>
@@ -47,13 +47,13 @@ return c.json(200, row);
   <Feature title="A client without a code generator." id="client">
     <p><code>ApiClient</code> takes the route objects themselves. Its methods, inputs and return types come from the same schemas the server validates against.</p>
     <p>Rename a field on the server and every caller that reads it fails to compile. Type <code>client.users.</code> and the editor offers <code>create, get</code>.</p>
-    <Code slot="demo" code={client} lang="ts" title="client.ts" meta="twoslash" />
+    <CodeBlock slot="demo" code={client} file="client.ts" />
   </Feature>
 
   <Feature title="OpenAPI from the same schemas." id="openapi">
     <p><code>api.getOpenApiSpec()</code> returns an OpenAPI 3.1 document. Point Swagger UI, Scalar or a client generator at it, including one for a browser.</p>
     <p>It works with Zod 4, ArkType and the built-in schema. This is the document for the <code>GET /users/:id</code> route above.</p>
-    <Code slot="demo" code={openapi} lang="json" title="openapi.json" class="capped" />
+    <CodeBlock slot="demo" code={openapi} lang="json" file="openapi.json" capped />
   </Feature>
 
   <Feature title="Middleware that adds to the context type." id="middleware">
@@ -94,8 +94,8 @@ api.defineRoute({
   <Feature title="Tests without a port." id="tests">
     <p><code>api.fetch</code> takes a <code>Request</code> and returns a <code>Response</code>, so tests call it directly and nothing listens on a socket.</p>
     <Fragment slot="demo">
-      <Code code={test} lang="ts" title="api.test.ts" meta="twoslash" />
-      <Code code={testOutput} lang="sh" title="bun test" />
+      <CodeBlock code={test} file="api.test.ts" />
+      <Terminal output={testOutput} title="bun test" />
     </Fragment>
   </Feature>
 

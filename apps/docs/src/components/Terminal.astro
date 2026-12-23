@@ -1,0 +1,8 @@
+---
+import { Code } from "@astrojs/starlight/components";
+
+type Props = { output: string; title?: string };
+
+const { output, title } = Astro.props;
+---
+<div class="terminal"><Code code={output} lang="ansi" title={title} frame="terminal" /></div>

@@ -1,50 +1,262 @@
 ---
-import { Card, CardGrid, Code, LinkCard } from "@astrojs/starlight/components";
-import { MODULES, pageOf } from "../lib/modules";
+import Icon from "../components/Icon.astro";
+import ModuleCard from "../components/ModuleCard.astro";
+import ModuleSpec from "../components/ModuleSpec.astro";
+import { pageOf } from "../lib/modules";
 import Base from "./Base.astro";
 
 type Props = { module: string };
 
 const { module } = Astro.props;
 const page = pageOf(module);
-const related = MODULES.filter((item) => page.related.includes(item.name));
 ---
 <Base
   title={page.seoTitle}
   description={page.description}
-  hero={{
-    title: page.headline,
-    tagline: page.lead,
-    actions: [
-      { text: "Read the reference", link: `/docs/${module}`, icon: "right-arrow" },
-      { text: "Get started", link: "/docs/getting-started", variant: "secondary" },
-    ],
-  }}
 >
-  <div class="stack overview">
-    <Code code={`import { ${page.imports.join(", ")} } from "semola/${module}";`} lang="ts" />
-    <p>Runs on {page.runtimes.join(", ")}. Needs {page.requires ?? "no services"}.</p>
-    <CardGrid>
-      {page.highlights.map((item) => <Card title={item.title}><p set:html={item.text} /></Card>)}
-    </CardGrid>
+  <header class="module-hero">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="container hero-grid">
+      <div class="intro">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/modules">Modules</a><span aria-hidden="true">/</span><span aria-current="page" class="mono">semola/{module}</span>
+        </nav>
+        <h1 class="h-display">{page.headline}</h1>
+        <p class="lead" set:html={page.lead} />
+        <div class="actions">
+          <a class="btn btn-primary" href={`/docs/${module}`}>Read the reference <Icon name="arrow" size={14} /></a>
+          <a class="btn btn-secondary" href="/docs/getting-started">Get started</a>
+        </div>
+      </div>
+      <ModuleSpec module={module} />
+    </div>
+  </header>
+
+  <div class="container">
+    <section class="highlights" aria-labelledby="highlights-title">
+      <h2 class="sr-only" id="highlights-title">Highlights</h2>
+      <ul class:list={["highlight-grid", `n-${page.highlights.length}`]}>
+        {page.highlights.map((item) => (
+          <li>
+            <h3 set:html={item.title} />
+            <p set:html={item.text} />
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <slot />
+
+    <section class="closing" aria-labelledby="related-title">
+      <div class="related">
+        <h2 class="h-sub" id="related-title">Works with</h2>
+        <ul>
+          {page.related.map((name) => (
+            <li><ModuleCard name={name} variant="row" /></li>
+          ))}
+        </ul>
+      </div>
+    </section>
   </div>
-
-  <slot />
-
-  <h2>Works with</h2>
-  <CardGrid>
-    {related.map((item) => <LinkCard title={`semola/${item.name}`} href={`/modules/${item.name}`} description={item.summary} />)}
-  </CardGrid>
 </Base>
 
 <style>
-  .overview {
-    margin-bottom: 3rem;
+  .module-hero {
+    position: relative;
+    padding-block: clamp(var(--space-12), 7vw, var(--space-20)) clamp(var(--space-10), 5vw, var(--space-16));
+    overflow: hidden;
   }
 
-  h2 {
-    color: var(--sl-color-white);
-    font-size: var(--sl-text-h3);
-    margin-block: 3rem 1.5rem;
+  .glow {
+    position: absolute;
+    top: -20rem;
+    left: 0;
+    right: 0;
+    height: 50rem;
+    background: radial-gradient(closest-side at 70% 45%, var(--accent-glow), transparent);
+    pointer-events: none;
+  }
+
+  .hero-grid {
+    position: relative;
+    display: grid;
+    gap: var(--space-10);
+  }
+
+  .intro {
+    display: grid;
+    gap: var(--space-6);
+    justify-items: start;
+    align-content: center;
+  }
+
+  .crumbs {
+    display: flex;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--text-3);
+  }
+
+  .crumbs a:hover {
+    color: var(--text);
+  }
+
+  .crumbs [aria-current] {
+    color: var(--text-2);
+  }
+
+  h1 {
+    max-width: 20ch;
+  }
+
+  @media (min-width: 1024px) {
+    .hero-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+      column-gap: var(--space-16);
+      align-items: center;
+    }
+  }
+
+  .highlights {
+    margin-bottom: -1px;
+  }
+
+  .highlight-grid {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+  }
+
+  .highlight-grid.n-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .highlight-grid li {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    padding: var(--space-6) var(--space-6) var(--space-6) 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .highlight-grid li + li {
+    padding-left: var(--space-6);
+  }
+
+  .highlight-grid li::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 0;
+    width: var(--space-6);
+    height: 1px;
+    background: var(--text-2);
+  }
+
+  .highlight-grid li + li::before {
+    left: var(--space-6);
+  }
+
+  .highlight-grid h3 {
+    font-size: var(--text-base);
+    font-weight: 540;
+    letter-spacing: var(--tracking-tight);
+    color: var(--text);
+  }
+
+  .highlight-grid p {
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    color: var(--text-2);
+    max-width: 42ch;
+  }
+
+  @media (min-width: 961px) {
+    .highlight-grid:not(.n-4) li:nth-child(3n + 1),
+    .highlight-grid.n-4 li:nth-child(4n + 1) {
+      padding-left: 0;
+    }
+
+    .highlight-grid:not(.n-4) li:nth-child(3n + 1)::before,
+    .highlight-grid.n-4 li:nth-child(4n + 1)::before {
+      left: 0;
+    }
+
+    .highlight-grid:not(.n-4) li:not(:nth-child(3n + 1)),
+    .highlight-grid.n-4 li:not(:nth-child(4n + 1)) {
+      border-left: 1px solid var(--line);
+    }
+  }
+
+  @media (max-width: 960px) {
+    .highlight-grid,
+    .highlight-grid.n-4 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .highlight-grid li:nth-child(odd) {
+      padding-left: 0;
+    }
+
+    .highlight-grid li:nth-child(odd)::before {
+      left: 0;
+    }
+
+    .highlight-grid li:nth-child(even) {
+      padding-left: var(--space-5);
+      border-left: 1px solid var(--line);
+    }
+
+    .highlight-grid li:nth-child(even)::before {
+      left: var(--space-5);
+    }
+  }
+
+  @media (max-width: 560px) {
+    .highlight-grid,
+    .highlight-grid.n-4 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .highlight-grid li,
+    .highlight-grid li + li,
+    .highlight-grid li:nth-child(even) {
+      padding: var(--space-5) 0;
+      border-left: 0;
+    }
+
+    .highlight-grid li::before,
+    .highlight-grid li + li::before,
+    .highlight-grid li:nth-child(even)::before {
+      left: 0;
+    }
+  }
+
+  .closing {
+    padding-block: var(--space-12) var(--space-24);
+    border-top: 1px solid var(--line);
+  }
+
+  .related {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .related ul {
+    list-style: none;
+    padding: 0;
+    margin: 0 calc(-1 * var(--space-3));
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+
+  @media (max-width: 860px) {
+    .related ul {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

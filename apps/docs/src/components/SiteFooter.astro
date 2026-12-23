@@ -1,0 +1,166 @@
+---
+import { RELEASE_NOTES, REPO, VERSION } from "../lib/site";
+import Logo from "./Logo.astro";
+
+const columns = [
+  {
+    title: "Product",
+    links: [
+      { href: "/modules", label: "Modules" },
+      { href: "/why", label: "Why Semola" },
+      { href: "/manifesto", label: "Manifesto" },
+    ],
+  },
+  {
+    title: "Docs",
+    links: [
+      { href: "/docs/getting-started", label: "Get started" },
+      { href: "/docs/api", label: "API reference" },
+      { href: "/docs/workflow", label: "Workflow reference" },
+      { href: "/docs", label: "All reference pages" },
+    ],
+  },
+  {
+    title: "Source",
+    links: [
+      { href: REPO, label: "GitHub" },
+      { href: "https://www.npmjs.com/package/semola", label: "npm" },
+      { href: `${REPO}/releases`, label: "Releases" },
+      { href: `${REPO}/blob/main/package.json`, label: "MIT license" },
+    ],
+  },
+];
+---
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <a href="/" class="brand" aria-label="Semola home"><Logo loading="lazy" /><span class="wordmark">semola</span></a>
+      <p class="faint">
+        Named after <span lang="it">semola di grano duro</span>, durum wheat semolina.
+        One ingredient, a lot of shapes.
+      </p>
+    </div>
+    {columns.map((column) => (
+      <nav class="footer-col" aria-label={column.title}>
+        <h2>{column.title}</h2>
+        <ul>
+          {column.links.map((link) => (
+            <li>
+              <a href={link.href}>{link.label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    ))}
+  </div>
+  <div class="container footer-base">
+    <span>Semola is open source under the MIT license.</span>
+    <a href={RELEASE_NOTES}>Release notes: {VERSION}</a>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    border-top: 1px solid var(--line);
+    background: var(--bg-sunken);
+    font-size: var(--text-sm);
+  }
+
+  .footer-inner {
+    display: grid;
+    grid-template-columns: 2fr repeat(3, 1fr);
+    gap: var(--space-10);
+    padding-block: var(--space-16) var(--space-12);
+  }
+
+  .footer-brand {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    max-width: 22rem;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: fit-content;
+  }
+
+  .brand :global(.logo) {
+    margin-block: -4px;
+  }
+
+  .wordmark {
+    font-size: 1.0625rem;
+    font-weight: 640;
+    letter-spacing: -0.035em;
+  }
+
+  .footer-brand p {
+    line-height: 1.6;
+  }
+
+  .footer-col h2 {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-3);
+    margin-bottom: var(--space-4);
+    letter-spacing: var(--tracking-label);
+  }
+
+  .footer-col ul {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .footer-col a {
+    color: var(--text-2);
+    transition: color var(--duration-1) var(--ease-out);
+  }
+
+  .footer-col a:hover {
+    color: var(--text);
+  }
+
+  .footer-base {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    flex-wrap: wrap;
+    padding-block: var(--space-6) var(--space-10);
+    position: relative;
+    color: var(--text-3);
+  }
+
+  .footer-base a {
+    color: var(--text-3);
+    transition: color var(--duration-1) var(--ease-out);
+  }
+
+  .footer-base a:hover {
+    color: var(--text);
+  }
+
+  .footer-base::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--gutter);
+    right: var(--gutter);
+    border-top: 1px solid var(--line);
+  }
+
+  @media (max-width: 860px) {
+    .footer-inner {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: var(--space-4);
+    }
+
+    .footer-brand {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

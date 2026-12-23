@@ -1,6 +1,6 @@
 ---
-import { Code } from "@astrojs/starlight/components";
 import DemoFrame from "./DemoFrame.astro";
+import Terminal from "./Terminal.astro";
 
 type Props = {
   transcript?: boolean;
@@ -15,11 +15,11 @@ const first = `$ CRASH=1 bun fulfil.ts
 [pid 7096] reserve-stock
 [pid 7096] charge-card
 [pid 7096] print-label
-exit code 1`;
+\u001b[31mexit code 1\u001b[0m`;
 const second = `$ bun fulfil.ts
 [pid 4292] print-label
 [pid 4292] notify-customer
-[pid 4292] completed`;
+\u001b[32m[pid 4292] completed\u001b[0m`;
 const position = (index: number) => (index + 0.5) / steps.length;
 
 const killedState = (index: number) => {
@@ -129,14 +129,14 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
 
   {transcript && (
     <div class="terminals">
-      <Code code={first} lang="sh" title={`Process A, pid ${processA.pid}`} />
-      <Code code={second} lang="sh" title={`Process B, pid ${processB.pid}`} />
+      <Terminal output={first} title={`Process A, pid ${processA.pid}`} />
+      <Terminal output={second} title={`Process B, pid ${processB.pid}`} />
     </div>
   )}
 
   <p class="note">
     <code>{crashStep}</code> runs on both processes, because steps are at-least-once.
-    <a href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
+    <a class="link" href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
   </p>
 </div>
 

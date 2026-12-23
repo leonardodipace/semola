@@ -1,0 +1,182 @@
+---
+import { MODULES, pageOf } from "../lib/modules";
+import Icon from "./Icon.astro";
+import ModuleGlyph from "./ModuleGlyph.astro";
+
+type Props = { name: string; variant?: "card" | "row" };
+
+const { name, variant = "card" } = Astro.props;
+const info = MODULES.find((module) => module.name === name)!;
+const requires = pageOf(name).requires ?? "No services";
+---
+{variant === "card" && (
+  <a class="mcard glyph-host" href={`/modules/${name}`}>
+    <span class="top">
+      <ModuleGlyph name={name} />
+    </span>
+    <h3 class="name mono">semola/{name}</h3>
+    <span class="summary">{info.summary}</span>
+    <span class="foot">
+      <span class="needs"><span class="sr-only">Needs: </span>{requires}</span>
+      <Icon name="arrow" size={14} class="go" />
+    </span>
+  </a>
+)}{variant === "row" && (
+  <a class="mrow glyph-host" href={`/modules/${name}`}>
+    <ModuleGlyph name={name} size="sm" />
+    <span class="body">
+      <span class="line">
+        <span class="name mono">semola/{name}</span>
+        <Icon name="arrow" size={12} class="go" />
+      </span>
+      <span class="summary">{info.summary}</span>
+    </span>
+  </a>
+)}
+
+<style>
+  .mcard {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    gap: var(--space-2);
+    height: 100%;
+    padding: var(--space-5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-1);
+    box-shadow: var(--highlight-top);
+    isolation: isolate;
+    overflow: hidden;
+    transition:
+      border-color var(--duration-2) var(--ease-out),
+      background-color var(--duration-2) var(--ease-out),
+      box-shadow var(--duration-2) var(--ease-out);
+  }
+
+  .mcard::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(70% 60% at 0% 0%, color-mix(in oklch, var(--text) 7%, transparent), transparent 70%);
+    opacity: 0;
+    transition: opacity var(--duration-3) var(--ease-out);
+  }
+
+  .mcard:hover,
+  .mcard:focus-visible {
+    border-color: color-mix(in oklch, var(--text) 22%, transparent);
+    box-shadow: var(--highlight-top), var(--shadow-md);
+  }
+
+  .mcard:hover::before,
+  .mcard:focus-visible::before {
+    opacity: 1;
+  }
+
+  .top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: var(--space-3);
+  }
+
+  .mcard .name {
+    font-size: var(--text-card-title);
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .mcard .summary {
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--text-2);
+  }
+
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+
+  .needs {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .mcard :global(.go),
+  .mrow :global(.go) {
+    color: var(--text-4);
+    transition: transform var(--duration-2) var(--ease-out), color var(--duration-2) var(--ease-out);
+  }
+
+  .mcard:hover :global(.go),
+  .mcard:focus-visible :global(.go),
+  .mrow:hover :global(.go),
+  .mrow:focus-visible :global(.go) {
+    color: var(--text);
+    transform: translateX(3px);
+  }
+
+  .mrow {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    height: 100%;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    transition: background-color var(--duration-1) var(--ease-out);
+  }
+
+  .mrow:hover,
+  .mrow:focus-visible {
+    background: var(--surface-hover);
+  }
+
+  .mrow .body {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 1.75rem;
+  }
+
+  .mrow .name {
+    font-size: var(--text-card-title);
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .mrow :global(.go) {
+    opacity: 0;
+  }
+
+  .mrow:hover :global(.go),
+  .mrow:focus-visible :global(.go) {
+    opacity: 1;
+  }
+
+  .mrow .summary {
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mcard:hover :global(.go),
+    .mrow:hover :global(.go) {
+      transform: none;
+    }
+  }
+</style>

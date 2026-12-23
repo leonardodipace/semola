@@ -1,0 +1,35 @@
+---
+const { entry, hasSidebar } = Astro.locals.starlightRoute;
+
+let eyebrow = "Reference";
+if (entry.id === "docs") eyebrow = "Docs";
+if (entry.id === "docs/getting-started") eyebrow = "Quickstart";
+---
+{hasSidebar && (
+  <header class="doc-head">
+    <p class="eyebrow">{eyebrow}</p>
+    <h1 id="_top">{entry.data.title}</h1>
+    <p class="doc-lead">{entry.data.description}</p>
+  </header>
+)}
+
+<style>
+  .doc-head {
+    display: grid;
+    gap: var(--space-3);
+    padding-bottom: var(--space-8);
+    border-bottom: 1px solid var(--line);
+  }
+
+  h1 {
+    font-size: var(--text-4xl);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.08;
+  }
+
+  .doc-lead {
+    font-size: var(--text-lg);
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+</style>

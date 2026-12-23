@@ -1,0 +1,25 @@
+---
+import ThemeSelect from "@astrojs/starlight/components/ThemeSelect.astro";
+import { NAV, REPO } from "../lib/site";
+---
+<nav aria-label="Main">
+  {NAV.map((item) => <a href={item.href}>{item.label}</a>)}
+  <a href={REPO}>GitHub</a>
+  <ThemeSelect />
+</nav>
+
+<style>
+  nav {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--line);
+    font-size: var(--text-sm);
+    color: var(--text-2);
+  }
+
+  nav :global(starlight-theme-select) {
+    margin-left: auto;
+  }
+</style>

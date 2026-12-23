@@ -11,7 +11,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "noUncheckedIndexedAccess": true,
-    "types": ["bun"]
+    "types": ["bun", "@astrojs/starlight"]
   },
   "include": ["src/**/*.ts", "src/**/*.astro", ".astro/types.d.ts"]
 }

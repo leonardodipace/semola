@@ -1,0 +1,98 @@
+---
+import Icon from "../components/Icon.astro";
+import Base from "../layouts/Base.astro";
+import { REPO } from "../lib/site";
+---
+<Base
+  title="Manifesto"
+  description="Why Semola ships a router, queue, workflow engine and ORM as one package with no dependencies: fewer standing decisions, fewer places that describe your data and source small enough to read."
+>
+  <article class="manifesto container">
+    <header>
+      <span class="eyebrow">Manifesto</span>
+      <h1 class="h-display">The case for one package.</h1>
+    </header>
+
+    <section aria-labelledby="m1">
+      <h2 id="m1"><span class="n" aria-hidden="true">01</span>A dependency is a standing decision.</h2>
+      <p>A package keeps changing after you install it: new releases, new maintainers, new dependencies. Installing it means accepting all of that in advance.</p>
+      <p>An <a href="/why">assembled stack</a> installs a router, a validator, a queue, an ORM and a workflow engine, each with dependencies of its own. Every one of them is a review on every update.</p>
+      <p>Semola has no runtime dependencies. Updating it is one package, one changelog and one review.</p>
+    </section>
+
+    <section aria-labelledby="m2">
+      <h2 id="m2"><span class="n" aria-hidden="true">02</span>Describe the data in fewer places.</h2>
+      <p>A user is an id and an email. A typical stack writes that down in the validator, OpenAPI annotations, client types, ORM schema and job payload.</p>
+      <p>None of those libraries knows about the others. One copy can change, and nothing fails until a request does.</p>
+      <p>In Semola, the route schema is the request type, the response type, the OpenAPI document and the client.</p>
+      <p>Tables and job payloads are still separate, but they share one type system. Passing the wrong shape between them <a href="/why#types">is a compile error</a>.</p>
+    </section>
+
+    <section aria-labelledby="m3">
+      <h2 id="m3"><span class="n" aria-hidden="true">03</span>Small enough to read.</h2>
+      <p>When something surprises you, the answer is in <a href={REPO}>one repository</a>, written in one style, with one set of conventions for errors, options and types.</p>
+    </section>
+
+    <section aria-labelledby="m4">
+      <h2 id="m4"><span class="n" aria-hidden="true">04</span>Take as much as you need.</h2>
+      <p>One package does not mean all or nothing. Start with the queue next to the ORM you already have, and adopt the rest when it fits.</p>
+      <p>Your bundle contains <a href="/why#bundles">only the modules you import</a>.</p>
+    </section>
+
+    <footer class="next">
+      <a class="btn btn-primary" href="/docs/getting-started">Get started <Icon name="arrow" size={14} /></a>
+      <a class="btn btn-secondary" href="/why">Compare the stacks</a>
+    </footer>
+  </article>
+</Base>
+
+<style>
+  .manifesto {
+    max-width: 44rem;
+    padding-block: clamp(var(--space-12), 8vw, var(--space-24));
+  }
+
+  header {
+    display: grid;
+    gap: var(--space-5);
+    padding-bottom: var(--space-12);
+  }
+
+  section {
+    display: grid;
+    gap: var(--space-4);
+    padding-block: var(--space-10);
+    border-top: 1px solid var(--line);
+  }
+
+  h2 {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    font-size: var(--text-xl);
+    font-weight: 600;
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .n {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-3);
+  }
+
+  p {
+    font-size: var(--text-md);
+    line-height: 1.7;
+    color: var(--text-2);
+  }
+
+  .next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    padding-top: var(--space-10);
+    border-top: 1px solid var(--line);
+  }
+</style>

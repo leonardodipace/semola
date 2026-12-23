@@ -1,5 +1,6 @@
 ---
-import { Code, TabItem, Tabs } from "@astrojs/starlight/components";
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import CodeBlock from "./CodeBlock.astro";
 
 const validators = [
   {
@@ -14,21 +15,6 @@ api.defineRoute({
   method: "POST",
   request: { body: z.object({ name: z.string().min(1) }) },
   response: { 201: z.object({ id: z.string(), name: z.string() }) },
-  handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
-});`,
-  },
-  {
-    label: "semola/schema",
-    code: `import { Api } from "semola/api";
-import { object, string } from "semola/schema";
-
-export const api = new Api();
-
-api.defineRoute({
-  path: "/projects",
-  method: "POST",
-  request: { body: object({ name: string().min(1) }) },
-  response: { 201: object({ id: string(), name: string() }) },
   handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
 });`,
   },
@@ -62,6 +48,21 @@ api.defineRoute({
   handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
 });`,
   },
+  {
+    label: "semola/schema",
+    code: `import { Api } from "semola/api";
+import { object, string } from "semola/schema";
+
+export const api = new Api();
+
+api.defineRoute({
+  path: "/projects",
+  method: "POST",
+  request: { body: object({ name: string().min(1) }) },
+  response: { 201: object({ id: string(), name: string() }) },
+  handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
+});`,
+  },
 ];
 
 const runtimes = [
@@ -86,9 +87,10 @@ const runtimes = [
   <div class="validators">
     <Tabs>
       {validators.map((validator) => (
-        <TabItem label={validator.label}><Code code={validator.code} lang="ts" title="projects.ts" meta="twoslash" /></TabItem>
+        <TabItem label={validator.label}><CodeBlock code={validator.code} file="projects.ts" /></TabItem>
       ))}
     </Tabs>
+
     <p class="note">
       OpenAPI output needs Standard JSON Schema, which <code>semola/schema</code>, Zod 4 and ArkType implement.
     </p>
@@ -113,15 +115,44 @@ const runtimes = [
 </div>
 
 <style>
-  .works > * {
-    min-width: 0;
-  }
-
   .works {
     display: grid;
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    gap: 2rem;
+    gap: clamp(var(--space-8), 4vw, var(--space-16));
     align-items: start;
+  }
+
+  .works :global(.tablist-wrapper) {
+    margin-bottom: var(--space-3);
+  }
+
+  .works :global([role="tablist"]) {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    border: 0;
+    font-family: var(--font-mono);
+  }
+
+  .works :global([role="tab"]) {
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--text-3);
+    box-shadow: none;
+    transition:
+      color var(--duration-1) var(--ease-out),
+      background-color var(--duration-1) var(--ease-out);
+  }
+
+  .works :global([role="tab"]:hover) {
+    color: var(--text-2);
+  }
+
+  .works :global([role="tab"][aria-selected="true"]) {
+    background: var(--surface-2);
+    color: var(--text);
   }
 
   .note,
@@ -203,7 +234,8 @@ const runtimes = [
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--sl-color-accent-high);
+    background: var(--accent-strong);
+    box-shadow: 0 0 0 3px var(--accent-soft);
   }
 
   .legend {

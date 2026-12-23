@@ -1,0 +1,278 @@
+.code-block,
+.terminal {
+  min-width: 0;
+}
+
+.expressive-code {
+  position: relative;
+  min-width: 0;
+  contain: layout;
+}
+
+.expressive-code:is(:hover, :focus-within) {
+  z-index: 2;
+}
+
+.expressive-code pre,
+.expressive-code pre > code {
+  font-feature-settings:
+    "calt" 0,
+    "liga" 0;
+}
+
+.expressive-code pre > code {
+  tab-size: 2;
+}
+
+.expressive-code .frame {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--code-bg);
+}
+
+.expressive-code .frame pre {
+  border: 0;
+  border-radius: 0;
+}
+
+.expressive-code .frame .header {
+  display: none;
+}
+
+.expressive-code .frame.has-title .header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  height: 2.5rem;
+  background: none;
+  padding-inline: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.expressive-code .frame .header::before,
+.expressive-code .frame .header::after,
+.expressive-code .frame .title::after {
+  display: none;
+}
+
+.expressive-code .frame.has-title .title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text-2);
+}
+
+.expressive-code .frame:not(.is-terminal) .title::before {
+  content: "";
+  flex: none;
+  width: 13px;
+  height: 13px;
+  background: var(--text-3);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.35' stroke-linejoin='round'%3E%3Cpath d='M4 1.75h5l3 3v9.5H4z'/%3E%3Cpath d='M9 1.75v3h3'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.expressive-code .copy {
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+}
+
+.expressive-code .frame.has-title .copy {
+  inset-block-start: 0.375rem;
+}
+
+.expressive-code .copy button {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  opacity: 1;
+}
+
+.expressive-code .copy button div {
+  background: var(--surface-hover);
+  opacity: 0;
+}
+
+.expressive-code .copy button:hover div {
+  opacity: 1;
+}
+
+.expressive-code .copy button::before {
+  display: none;
+}
+
+.expressive-code .copy button::after {
+  margin: 0.5rem;
+  background: var(--text-3);
+}
+
+.expressive-code .copy button:hover::after {
+  background: var(--text);
+}
+
+.capped .expressive-code pre {
+  max-height: 32rem;
+}
+
+.terminal .expressive-code .frame,
+.terminal .expressive-code pre {
+  background: var(--terminal-bg);
+}
+
+.terminal :is(.expressive-code, .frame) {
+  height: 100%;
+}
+
+.terminal .expressive-code .copy {
+  display: none;
+}
+
+.terminal .expressive-code .frame.has-title .header {
+  height: 2.25rem;
+}
+
+.terminal .expressive-code .title::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+
+.twoslash .twoslash-hover {
+  border: 0;
+  border-radius: 3px;
+  text-decoration: underline dotted color-mix(in oklch, currentColor 32%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.28em;
+  text-decoration-skip-ink: none;
+  transition: background-color var(--duration-1) var(--ease-out);
+}
+
+.twoslash:hover .twoslash-hover {
+  background: var(--surface-active);
+  text-decoration-color: color-mix(in oklch, currentColor 70%, transparent);
+}
+
+.expressive-code .frame .ec-line .code {
+  border: 0;
+}
+
+.expressive-code .frame .ec-line.highlight {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.expressive-code .frame .gutter .ln {
+  min-width: 2.75rem;
+  padding-inline: var(--space-4) 0;
+}
+
+.expressive-code .frame .ec-line:has(.gutter) .code {
+  padding-left: var(--space-4);
+}
+
+.twoslash-popup-container {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.twoslash-popup-container::before {
+  display: none;
+}
+
+.twoslash-popup-container .twoslash-popup-code,
+.twoslash-popup-container .twoslash-popup-docs {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.twoslash-popup-container .twoslash-popup-docs {
+  font-family: var(--font-sans);
+}
+
+.twoslash-popup-container .twoslash-popup-code-type {
+  font-weight: 400;
+}
+
+.twoslash-popup-container .frame code {
+  font-size: inherit;
+}
+
+.twoslash-popup-container .frame,
+.twoslash-popup-container .frame pre {
+  border: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.twoslash-error-underline {
+  text-decoration: underline wavy var(--danger);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.twoslash-error-box {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  font-style: normal;
+  line-height: 1.6;
+}
+
+@property --edge-l {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --edge-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --edge-b {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes edge-l {
+  to {
+    --edge-l: 2.5rem;
+  }
+}
+
+@keyframes edge-r {
+  from {
+    --edge-r: 2.5rem;
+  }
+}
+
+@keyframes edge-b {
+  from {
+    --edge-b: 4rem;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .expressive-code .frame > pre {
+    mask-image:
+      linear-gradient(to right, transparent, #000 var(--edge-l)), linear-gradient(to left, transparent, #000 var(--edge-r)),
+      linear-gradient(to top, transparent, #000 var(--edge-b));
+    mask-composite: intersect;
+    animation: linear both;
+    animation-name: edge-l, edge-r, edge-b;
+    animation-timeline: scroll(self inline), scroll(self inline), scroll(self block);
+    animation-range-end: 40px, normal, normal;
+  }
+}

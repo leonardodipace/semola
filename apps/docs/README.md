@@ -15,8 +15,8 @@ bun run docs:preview
 
 - `../../docs/*.md`: the reference pages, served at `/docs/<name>`. Their order is the `sidebar` in `astro.config.mjs`.
 - `src/pages`: the home page, the module pages, `/why` and `/manifesto`.
-- `src/components`: the home page sections and the animated demos (`DemoFrame` and `*Demo`).
-- `src/styles/theme.css`: colors and sizes, set through Starlight's CSS variables.
+- `src/components`: the home page sections, the animated demos (`DemoFrame` and `*Demo`) and the Starlight overrides listed in `astro.config.mjs`.
+- `src/styles`: `tokens.css` holds the colors and sizes, `docs.css` maps them onto Starlight, `code.css` styles code blocks.
 - `ec.config.mjs`: code blocks. TypeScript samples marked `twoslash` are type-checked during the build, against the `semola` version in `package.json`. A type error fails the build. Samples import stand-ins such as `./db.js` from this file.
 
 ## Deploy

@@ -1,0 +1,16 @@
+---
+import { Image } from "astro:assets";
+import logo from "../assets/logo.png";
+
+type Props = { loading?: "eager" | "lazy" };
+const { loading = "eager" } = Astro.props;
+---
+<Image class="logo" src={logo} width={30} height={30} widths={[60, 90]} sizes="30px" format="png" alt="" loading={loading} />
+
+<style>
+  .logo {
+    flex: none;
+    display: block;
+    object-fit: contain;
+  }
+</style>

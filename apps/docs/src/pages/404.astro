@@ -1,0 +1,127 @@
+---
+import Base from "../layouts/Base.astro";
+---
+<Base title="Page not found" description="This page does not exist. Search the docs or start from the modules.">
+  <section class="lost container">
+    <svg class="sieve" viewBox="0 0 240 200" role="img" aria-label="A sieve with grains of semolina resting on it, and one grain that fell through">
+      <defs>
+        <clipPath id="bowl">
+          <path d="M31 70h178a89 61 0 0 1-178 0Z" />
+        </clipPath>
+        <pattern id="mesh" width="8" height="8" patternUnits="userSpaceOnUse">
+          <path d="M0 0h8M0 0v8" fill="none" stroke="currentColor" stroke-width="0.6" />
+        </pattern>
+      </defs>
+      <rect class="mesh" x="30" y="70" width="180" height="64" fill="url(#mesh)" clip-path="url(#bowl)" />
+      <g class="frame">
+        <rect x="30" y="66" width="180" height="8" rx="4" />
+        <path d="M30 70a90 62 0 0 0 180 0" fill="none" />
+      </g>
+      <g class="grains">
+        <ellipse cx="96" cy="62.5" rx="5.5" ry="3.6" transform="rotate(-18 96 62.5)" />
+        <ellipse cx="110" cy="60.5" rx="5" ry="3.4" transform="rotate(12 110 60.5)" />
+        <ellipse cx="124" cy="62.5" rx="5.5" ry="3.6" transform="rotate(-6 124 62.5)" />
+        <ellipse cx="138" cy="61.5" rx="5" ry="3.3" transform="rotate(22 138 61.5)" />
+        <ellipse cx="117" cy="54.5" rx="5" ry="3.4" transform="rotate(-24 117 54.5)" />
+        <ellipse cx="131" cy="54.5" rx="5.2" ry="3.5" transform="rotate(8 131 54.5)" />
+      </g>
+      <g class="fallen">
+        <ellipse cx="120" cy="181.5" rx="5.5" ry="3.6" transform="rotate(-8 120 181.5)" />
+      </g>
+      <path class="floor" d="M60 186h120" />
+    </svg>
+
+    <p class="status mono">404</p>
+    <h1 class="h-section">This page fell through the sieve.</h1>
+    <p class="lead">Nothing lives at this address. It may have moved when the docs were reorganized, or the link may have a typo.</p>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="/docs">Read the docs</a>
+      <a class="btn btn-secondary" href="/">Home</a>
+      <a class="btn btn-secondary" href="/modules">Modules</a>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .lost {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-5);
+    max-width: 40rem;
+    padding-block: clamp(var(--space-12), 8vw, var(--space-24));
+    text-align: center;
+  }
+
+  .sieve {
+    width: min(15rem, 60vw);
+    height: auto;
+    color: var(--text-4);
+  }
+
+  .frame rect {
+    fill: var(--surface-3);
+  }
+
+  .frame path {
+    stroke: var(--line-strong);
+    stroke-width: 1.5;
+  }
+
+  .mesh {
+    color: var(--line-strong);
+  }
+
+  .grains ellipse,
+  .fallen ellipse {
+    fill: var(--brand);
+  }
+
+  .floor {
+    stroke: var(--line);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+
+  .fallen {
+    animation: fall 1.1s cubic-bezier(0.55, 0, 1, 0.45) 0.3s both;
+  }
+
+  @keyframes fall {
+    from {
+      transform: translateY(-96px);
+      opacity: 0;
+    }
+
+    20% {
+      opacity: 1;
+    }
+
+    to {
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fallen {
+      animation: none;
+    }
+  }
+
+  .status {
+    font-size: var(--text-sm);
+    color: var(--text);
+    letter-spacing: 0.2em;
+  }
+
+  .actions {
+    justify-content: center;
+  }
+
+  @media (max-width: 480px) {
+    .actions {
+      display: grid;
+      width: 100%;
+    }
+  }
+</style>

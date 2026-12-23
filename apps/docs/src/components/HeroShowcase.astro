@@ -1,46 +1,205 @@
 ---
 import { Code, TabItem, Tabs } from "@astrojs/starlight/components";
-import { client, openapi, route, test } from "../lib/hero";
+import { client, openapi, route, test, testOutput } from "../lib/hero";
+import Icon from "./Icon.astro";
+import Terminal from "./Terminal.astro";
 ---
-<div class="showcase">
-  <Code code={route} lang="ts" title="api.ts" meta="twoslash {11}" />
-  <Tabs>
-    <TabItem label="Typed client"><Code code={client} lang="ts" title="client.ts" meta="twoslash" /></TabItem>
-    <TabItem label="OpenAPI"><Code code={openapi} lang="json" title="openapi.json" /></TabItem>
-    <TabItem label="Test"><Code code={test} lang="ts" title="api.test.ts" meta="twoslash" /></TabItem>
-  </Tabs>
+<div class="showcase" role="group" aria-label="One route definition and what it produces">
+  <div class="pane editor">
+    <div class="pane-head">
+      <span class="file-tab"><Icon name="file" size={13} />api.ts</span>
+      <p class="hint">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 2.5 12 8.2l-3.7.7 2.1 4.1-1.6.8-2.1-4.1-2.9 2.5z" /></svg>
+        <span class="on-pointer">Hover any identifier to see its type</span>
+        <span class="on-touch">Tap any identifier to see its type</span>
+      </p>
+    </div>
+    <Code code={route} lang="ts" frame="none" meta="twoslash showLineNumbers {11}" />
+  </div>
+
+  <div class="pane outputs">
+    <Tabs>
+      <TabItem label="Typed client"><Code code={client} lang="ts" frame="none" meta="twoslash" /></TabItem>
+      <TabItem label="OpenAPI"><div class="scroll" tabindex="0"><Code code={openapi} lang="json" frame="none" /></div></TabItem>
+      <TabItem label="Test">
+        <Code code={test} lang="ts" frame="none" meta="twoslash" />
+        <Terminal output={testOutput} />
+      </TabItem>
+    </Tabs>
+  </div>
 </div>
 
 <style>
   .showcase {
+    position: relative;
     display: grid;
-    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    border: 1px solid color-mix(in oklch, var(--text) 12%, transparent);
+    border-radius: var(--radius-xl);
+    background: var(--code-bg);
+    box-shadow: var(--highlight-top), 0 0 0 1px oklch(0 0 0 / 0.35), 0 40px 120px -20px oklch(0 0 0 / 0.6);
+    text-align: left;
   }
 
-  .showcase > :global(*) {
+  :global([data-theme="light"]) .showcase {
+    box-shadow: var(--highlight-top), var(--shadow-lg);
+  }
+
+  .pane {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
   }
 
-  @media (min-width: 60rem) {
+  .outputs {
+    border-left: 1px solid var(--line);
+    border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+    background: color-mix(in oklch, var(--code-bg) 70%, var(--bg-sunken));
+  }
+
+  .pane-head {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-1);
+    height: 2.75rem;
+    padding-inline: var(--space-2);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-xs);
+  }
+
+  .file-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+    font-family: var(--font-mono);
+    color: var(--text-2);
+  }
+
+  .file-tab :global(svg) {
+    color: var(--text-3);
+  }
+
+  .hint {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    margin-left: auto;
+    padding-right: var(--space-3);
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  .hint svg {
+    flex: none;
+  }
+
+  .hint span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .on-touch {
+    display: none;
+  }
+
+  @media (hover: none) {
+    .on-pointer {
+      display: none;
+    }
+
+    .on-touch {
+      display: inline;
+    }
+  }
+
+  .pane :global(.expressive-code .frame) {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .pane :global(.expressive-code .frame pre) {
+    background: none;
+  }
+
+  .pane :global(.copy) {
+    display: none;
+  }
+
+  .outputs :global(starlight-tabs) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .outputs :global([role="tablist"]) {
+    height: 2.75rem;
+    padding-inline: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .outputs :global(.tab) {
+    display: flex;
+    margin: 0;
+  }
+
+  .outputs :global([role="tab"]) {
+    padding-inline: var(--space-3);
+    border: 0;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--text-3);
+    box-shadow: none;
+    transition: color var(--duration-1) var(--ease-out);
+  }
+
+  .outputs :global([role="tab"]:hover) {
+    color: var(--text-2);
+  }
+
+  .outputs :global([role="tab"][aria-selected="true"]) {
+    color: var(--text);
+    box-shadow: 0 1px 0 var(--text);
+  }
+
+  .outputs :global([role="tabpanel"]) {
+    flex: 1;
+    margin: 0;
+  }
+
+  .scroll {
+    height: 100%;
+    contain: size;
+    overflow-y: auto;
+  }
+
+  .outputs :global(.terminal) {
+    border-top: 1px solid var(--line);
+    background: var(--terminal-bg);
+  }
+
+  @media (max-width: 960px) {
     .showcase {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .showcase :global(starlight-tabs) {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
-      height: 0;
-      min-height: 100%;
+    .outputs {
+      border-left: 0;
+      border-top: 1px solid var(--line);
+      border-radius: 0 0 var(--radius-xl) var(--radius-xl);
     }
 
-    .showcase :global(:is([role="tabpanel"]:not([hidden]), [role="tabpanel"] .expressive-code)) {
-      height: 100%;
+    .scroll {
+      height: 26rem;
     }
+  }
 
-    .showcase :global([role="tabpanel"] figure) {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
-      height: 100%;
+  @media (max-width: 420px) {
+    .hint {
+      padding-right: var(--space-2);
     }
   }
 </style>

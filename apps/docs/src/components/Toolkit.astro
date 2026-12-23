@@ -1,19 +1,8 @@
 ---
-import { LinkCard } from "@astrojs/starlight/components";
+import { MODULES } from "../lib/modules";
 import CodeBlock from "./CodeBlock.astro";
 
-const used = [
-  { title: "api", description: "Validates the body, types the handler and adds the route to the OpenAPI document." },
-  { title: "schema", description: "Declares the body once, for the validator, the handler type and the docs." },
-  { title: "orm", description: "Inserts the order and returns a typed row." },
-  { title: "workflow", description: "Saves each step in Redis. After a crash, another process resumes at the step that did not finish." },
-  { title: "queue", description: "Sends the receipt on its own workers, with retries." },
-  { title: "pubsub", description: "Tells every subscriber the order shipped." },
-];
----
-<div class="toolkit">
-  <CodeBlock file="orders.ts" is:raw>
-import { Api } from "semola/api";
+const code = `import { Api } from "semola/api";
 import { PubSub } from "semola/pubsub";
 import { Queue } from "semola/queue";
 import { email, object, string } from "semola/schema";
@@ -26,7 +15,7 @@ const receipts = new Queue<Receipt>({
   name: "receipts",
   redis,
   retries: 3,
-  handler: ({ orderId, to }) => mailer.send(to, `Order ${orderId} shipped`),
+  handler: ({ orderId, to }) => mailer.send(to, \`Order \${orderId} shipped\`),
 });
 
 const shipped = new PubSub<{ orderId: string }>({
@@ -60,30 +49,161 @@ api.defineRoute({
     await fulfil.start({ orderId: order.id, to: order.email });
     return c.json(202, { id: order.id });
   },
-});
-  </CodeBlock>
-  <div class="used">
-    {used.map((item) => <LinkCard {...item} href={`/modules/${item.title}`} />)}
+});`;
+
+const used = [
+  { name: "api", text: "Validates the body, types the handler and adds the route to the OpenAPI document." },
+  { name: "schema", text: "Declares the body once, for the validator, the handler type and the docs." },
+  { name: "orm", text: "Inserts the order and returns a typed row." },
+  { name: "workflow", text: "Saves each step in Redis. After a crash, another process resumes at the step that did not finish." },
+  { name: "queue", text: "Sends the receipt on its own workers, with retries." },
+  { name: "pubsub", text: "Tells every subscriber the order shipped." },
+];
+const rest = MODULES.filter((module) => !used.some((item) => item.name === module.name));
+---
+<div class="toolkit">
+  <CodeBlock code={code} file="orders.ts" />
+
+  <div class="side">
+    <ol class="used">
+      {used.map((item) => (
+        <li>
+          <a href={`/modules/${item.name}`} data-mod={item.name}>
+            <span class="name mono">{item.name}</span>
+            <span class="text">{item.text}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
+    <div class="rest">
+      <p>Eleven more in the same package</p>
+      <ul>
+        {rest.map((module) => <li><a class="mono" href={`/modules/${module.name}`}>{module.name}</a></li>)}
+      </ul>
+    </div>
   </div>
 </div>
 
 <style>
-  .toolkit,
-  .used {
+  .toolkit {
     display: grid;
-    align-content: start;
-    gap: 1rem;
-    min-width: 0;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: clamp(var(--space-8), 4vw, var(--space-16));
+    align-items: start;
   }
 
-  .toolkit > :global(*) {
-    min-width: 0;
+  .toolkit :global(.ec-line) {
+    transition: opacity var(--duration-2) var(--ease-out), background-color var(--duration-2) var(--ease-out);
   }
 
-  @media (min-width: 60rem) {
+  .toolkit:has([data-mod]:is(:hover, :focus-visible)) :global(.ec-line) {
+    opacity: 0.28;
+  }
+
+  .toolkit:has([data-mod="api"]:is(:hover, :focus-visible)) :global(.ec-line:is(:nth-child(1), :nth-child(36), :nth-child(n + 38))),
+  .toolkit:has([data-mod="schema"]:is(:hover, :focus-visible)) :global(.ec-line:is(:nth-child(4), :nth-child(41), :nth-child(42))),
+  .toolkit:has([data-mod="orm"]:is(:hover, :focus-visible)) :global(.ec-line:is(:nth-child(6), :nth-child(44))),
+  .toolkit:has([data-mod="workflow"]:is(:hover, :focus-visible)) :global(.ec-line:is(:nth-child(5), :nth-child(8), :nth-child(n + 23):nth-child(-n + 34), :nth-child(45))),
+  .toolkit:has([data-mod="queue"]:is(:hover, :focus-visible)) :global(.ec-line:is(:nth-child(3), :nth-child(8), :nth-child(n + 10):nth-child(-n + 15), :nth-child(30))),
+  .toolkit:has([data-mod="pubsub"]:is(:hover, :focus-visible)) :global(.ec-line:is(:nth-child(2), :nth-child(n + 17):nth-child(-n + 21), :nth-child(31))) {
+    opacity: 1;
+    background: var(--code-line-highlight);
+  }
+
+  .side {
+    display: grid;
+    gap: var(--space-8);
+    position: sticky;
+    top: calc(var(--nav-height) + var(--space-6));
+  }
+
+  .used {
+    list-style: none;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .used a {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-3);
+    margin-inline: calc(-1 * var(--space-3));
+    border-top: 1px solid var(--line);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--text-2);
+    text-decoration: none;
+    border-radius: var(--radius-sm);
+    transition: background-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+  }
+
+  .used li:first-child a {
+    border-top-color: transparent;
+  }
+
+  .used li + li a {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .used a:hover,
+  .used a:focus-visible {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .used .name {
+    color: var(--text);
+    font-size: var(--text-sm);
+  }
+
+  .rest p {
+    font-size: var(--text-sm);
+    color: var(--text-3);
+    margin-bottom: var(--space-3);
+  }
+
+  .rest ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    list-style: none;
+    padding: 0;
+  }
+
+  .rest a {
+    display: inline-flex;
+    align-items: center;
+    height: 1.75rem;
+    padding-inline: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-full);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+    text-decoration: none;
+    transition: border-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
+  }
+
+  .rest a:hover {
+    color: var(--text);
+    border-color: var(--line-strong);
+  }
+
+  @media (max-width: 960px) {
     .toolkit {
-      grid-template-columns: 3fr 2fr;
-      gap: 2rem;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .side {
+      position: static;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .used a {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
     }
   }
 </style>

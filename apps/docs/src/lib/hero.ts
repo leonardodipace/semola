@@ -111,11 +111,8 @@ export const openapi = JSON.stringify(
 );
 
 export const testOutput = `$ bun test api.test.ts
-api.test.ts:
-(pass) GET /users/:id answers 404 for an unknown id [2.45ms]
-(pass) POST /users then GET /users/:id round-trips through the typed client [96.18ms]
+\u001b[32m(pass)\u001b[0m GET /users/:id answers 404 for an unknown id
 
- 2 pass
+\u001b[32m 1 pass\u001b[0m
  0 fail
- 3 expect() calls
-Ran 2 tests across 1 file. [156.00ms]`;
+ 2 expect() calls`;

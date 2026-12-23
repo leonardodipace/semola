@@ -1,0 +1,95 @@
+---
+type Props = { name: string; size?: "sm" | "md" | "lg" };
+
+const GLYPHS: Record<string, string> = {
+  api: '<circle cx="5" cy="12" r="2"/><path d="M7 12h3m0 0c2.5 0 2.5-6 5-6h2.5M10 12h7.5M10 12c2.5 0 2.5 6 5 6h2.5"/><circle cx="19.75" cy="6" r="1.25"/><circle cx="19.75" cy="12" r="1.25"/><circle cx="19.75" cy="18" r="1.25"/>',
+  queue:
+    '<rect x="2.75" y="8.25" width="5" height="7.5" rx="1.25"/><rect x="9.5" y="8.25" width="5" height="7.5" rx="1.25"/><path d="M17 12h4.25M19 9.75 21.25 12 19 14.25"/>',
+  workflow:
+    '<circle cx="5.5" cy="6" r="2.25"/><circle cx="5.5" cy="18" r="2.25"/><circle cx="18.5" cy="12" r="2.25"/><path d="M7.75 6H11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7.75M13 12h3.25"/>',
+  orm: '<ellipse cx="12" cy="6" rx="7" ry="2.75"/><path d="M5 6v12c0 1.5 3.1 2.75 7 2.75s7-1.25 7-2.75V6"/><path d="M5 12c0 1.5 3.1 2.75 7 2.75s7-1.25 7-2.75"/>',
+  cache: '<path d="M13.25 3 5.5 13.25h6.25L10.75 21l7.75-10.25h-6.25z"/>',
+  pubsub: '<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
+  cron: '<circle cx="12" cy="12" r="8.25"/><path d="M12 7.5V12l3 2"/>',
+  redis: '<path d="M9 3.5v4M15 3.5v4"/><path d="M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16v4.5"/>',
+  policy: '<path d="M12 3.25 4.75 6v5.5c0 4.4 3.1 7.85 7.25 9.25 4.15-1.4 7.25-4.85 7.25-9.25V6z"/><path d="m9 12 2.25 2.25L15.25 10"/>',
+  i18n: '<circle cx="12" cy="12" r="8.25"/><path d="M3.75 12h16.5M12 3.75c2.2 2.3 3.3 5 3.3 8.25s-1.1 5.95-3.3 8.25c-2.2-2.3-3.3-5-3.3-8.25S9.8 6.05 12 3.75z"/>',
+  schema:
+    '<path d="M8.5 4.5H8a2 2 0 0 0-2 2v3c0 1.25-.75 2.25-2 2.5 1.25.25 2 1.25 2 2.5v3a2 2 0 0 0 2 2h.5M15.5 4.5h.5a2 2 0 0 1 2 2v3c0 1.25.75 2.25 2 2.5-1.25.25-2 1.25-2 2.5v3a2 2 0 0 1-2 2h-.5"/><path d="M10 9.75h4M10 14.25h2.5"/>',
+  errors: '<path d="M7 4.5H4.5v15H7M17 4.5h2.5v15H17"/><path d="m7.75 10.75 2.5 2.5M10.25 10.75l-2.5 2.5"/><path d="m13 12.25 1.1 1.1 2.15-2.6"/>',
+  logging: '<path d="M4.25 6.5h1M8.5 6.5h11.25M4.25 12h1M8.5 12h11.25M4.25 17.5h1M8.5 17.5h7"/>',
+  otel: '<rect x="3" y="4.5" width="11" height="3" rx="1.5"/><rect x="7" y="10.5" width="9" height="3" rx="1.5"/><rect x="10.5" y="16.5" width="10.5" height="3" rx="1.5"/>',
+  cli: '<rect x="2.75" y="4.25" width="18.5" height="15.5" rx="2.25"/><path d="m7 9.5 2.5 2.5L7 14.5M12 14.5h5"/>',
+  prompts:
+    '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-6.5L7.5 20v-3.5H6a2 2 0 0 1-2-2z"/><circle cx="9" cy="10.25" r="1.5"/><path d="M12.75 10.25h3.5"/>',
+  extra: '<path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"/><path d="M20 4v4.5h-4.5"/>',
+};
+
+const { name, size = "md" } = Astro.props;
+---
+<span class={`glyph glyph-${size}`} aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" set:html={GLYPHS[name] ?? ""} />
+</span>
+
+<style>
+  .glyph {
+    --glyph-size: 2.25rem;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: var(--glyph-size);
+    height: var(--glyph-size);
+    border: 1px solid var(--line-strong);
+    border-radius: calc(var(--glyph-size) * 0.28);
+    background:
+      linear-gradient(180deg, color-mix(in oklch, var(--text) 7%, transparent), transparent 75%),
+      var(--surface-1);
+    box-shadow: var(--highlight-top), var(--shadow-sm);
+    color: var(--text-2);
+    transition:
+      color var(--duration-2) var(--ease-out),
+      border-color var(--duration-2) var(--ease-out),
+      background-color var(--duration-2) var(--ease-out),
+      transform var(--duration-2) var(--ease-out),
+      box-shadow var(--duration-2) var(--ease-out);
+  }
+
+  .glyph svg {
+    width: 55%;
+    height: 55%;
+  }
+
+  .glyph-sm {
+    --glyph-size: 1.75rem;
+  }
+
+  .glyph-sm svg {
+    width: 60%;
+    height: 60%;
+  }
+
+  .glyph-lg {
+    --glyph-size: 3rem;
+  }
+
+  .glyph-lg svg {
+    width: 50%;
+    height: 50%;
+  }
+
+  :global(.glyph-host:hover) .glyph,
+  :global(.glyph-host:focus-visible) .glyph {
+    color: var(--text);
+    border-color: color-mix(in oklch, var(--text) 30%, transparent);
+    box-shadow: var(--highlight-top), var(--shadow-md);
+    transform: translateY(-1px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.glyph-host:hover) .glyph,
+    :global(.glyph-host:focus-visible) .glyph {
+      transform: none;
+    }
+  }
+</style>

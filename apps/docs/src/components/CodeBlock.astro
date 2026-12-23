@@ -1,9 +1,14 @@
 ---
 import { Code } from "@astrojs/starlight/components";
 
-type Props = { file: string };
+type Props = { code?: string; lang?: string; file?: string; capped?: boolean };
 
-const { file } = Astro.props;
-const code = (await Astro.slots.render("default")).trim();
+const { lang = "ts", file, capped } = Astro.props;
+const code = Astro.props.code ?? (await Astro.slots.render("default")).trim();
+
+let meta = "";
+if (lang === "ts") meta = "twoslash";
 ---
-<Code code={code} lang="ts" title={file} meta="twoslash" />
+<div class:list={["code-block", { capped }]}>
+  <Code code={code} lang={lang} title={file} meta={meta} />
+</div>

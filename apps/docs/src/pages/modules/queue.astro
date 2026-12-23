@@ -53,17 +53,24 @@ await emails.enqueue({ to: "ada@example.com", name: "Ada" });
     <p>When a worker dies holding a job, its claim expires and the next worker to poll puts the job back on the list. There is nothing to clean up.</p>
     <Fragment slot="demo">
       <QueueDemo />
-      <div class="stack">
-        <p>Keys under <code>queue:welcome-emails:</code></p>
-        <table>
-          <thead><tr><th>Key</th><th>Type</th><th>Holds</th></tr></thead>
-          <tbody>{keys.map((item) => <tr><td><code>{item.key}</code></td><td>{item.type}</td><td>{item.text}</td></tr>)}</tbody>
-        </table>
-        <table>
-          <thead><tr><th>From</th><th>To</th><th>When</th></tr></thead>
-          <tbody>{moves.map((move) => <tr><td><code>{move.from}</code></td><td><code>{move.to}</code></td><td>{move.when}</td></tr>)}</tbody>
-        </table>
-      </div>
+      <p class="prefix">Keys under <span class="mono">queue:welcome-emails:</span></p>
+      <ul class="keys" aria-label="Redis keys">
+        {keys.map((item) => (
+          <li>
+            <span class="mono key">{item.key}</span>
+            <span class="type">{item.type}</span>
+            <span class="what">{item.text}</span>
+          </li>
+        ))}
+      </ul>
+      <ol class="moves" aria-label="How a job moves between keys">
+        {moves.map((move) => (
+          <li>
+            <span class="route mono"><span>{move.from}</span><span class="arrow" aria-hidden="true">→</span><span class="sr-only">to</span><span>{move.to}</span></span>
+            <span class="when">{move.when}</span>
+          </li>
+        ))}
+      </ol>
     </Fragment>
   </Feature>
 
@@ -102,3 +109,97 @@ process.on("SIGTERM", async () => {
     </CodeBlock>
   </Feature>
 </Module>
+
+<style>
+  .keys {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .keys li {
+    display: grid;
+    gap: var(--space-1);
+    align-content: start;
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-1);
+  }
+
+  .prefix {
+    font-size: var(--text-sm);
+    color: var(--text-3);
+  }
+
+  .prefix .mono {
+    color: var(--text-2);
+  }
+
+  .key {
+    font-size: var(--text-sm);
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .type {
+    font-size: var(--text-xs);
+    color: var(--text-3);
+  }
+
+  .what {
+    font-size: var(--text-sm);
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+
+  .moves {
+    list-style: none;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .moves li {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .moves li + li {
+    border-top: 1px solid var(--line);
+  }
+
+  .route {
+    display: flex;
+    gap: var(--space-2);
+    color: var(--text);
+    font-size: var(--text-xs);
+    padding-top: 2px;
+  }
+
+  .arrow {
+    color: var(--text);
+  }
+
+  .when {
+    color: var(--text-2);
+    line-height: 1.55;
+  }
+
+  @media (max-width: 640px) {
+    .keys {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .moves li {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+  }
+</style>
