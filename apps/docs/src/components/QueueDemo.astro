@@ -1,11 +1,9 @@
 ---
-// Every move matches src/lib/queue/store.ts, so keep the two in step.
 import DemoFrame from "./DemoFrame.astro";
 import { at, lines, ride } from "./demo";
 
 const LOOP = 20;
 
-// Center to center, in a 100x100 box stretched over the stage.
 const paths: Record<"wide" | "narrow", Record<string, string>> = {
   wide: {
     pj: "M8 32 L30 32",
@@ -28,7 +26,6 @@ const paths: Record<"wide" | "narrow", Record<string, string>> = {
     aj: "M25 61 L25 31",
   },
 };
-// The light and two fainter copies just behind it.
 const TRAIL = [0, 0.05, 0.1];
 
 const wires = ["pj", "ja", "jb", "br", "ad", "bd"];
@@ -65,7 +62,6 @@ const status = lines([
   { at: 16.9, text: "4 of 4 jobs done" },
 ]);
 
-// The jobs list: new jobs push on the left, claims pop from the right.
 const waiting = [
   { job: 3, slot: 1, from: 1.32, to: 4.7 },
   { job: 2, slot: 2, from: 1.02, to: 2.15 },
@@ -130,7 +126,6 @@ const done = [
   { job: 4, from: 16.87, badge: icons.reclaim },
 ];
 
-// A node lights up as a job reaches it; the producer as it sends one.
 const ARRIVAL = 0.4;
 const reaches: Record<string, string> = { ja: "a", aj: "jobs", jb: "b", rb: "b", br: "retry", ad: "done", bd: "done" };
 const flashes = (node: string) => {
@@ -315,7 +310,6 @@ const summary =
     --w: 12.5rem;
   }
 
-  /* inflight holds every claimed job, so it frames both workers. */
   .inflight {
     position: absolute;
     left: 60%;
@@ -363,7 +357,7 @@ const summary =
     align-items: center;
     justify-content: center;
     gap: 2px;
-    font-family: var(--font-mono);
+    font-family: var(--sl-font-mono);
     font-size: var(--text-2xs);
     color: var(--text);
     background: var(--surface-2);
@@ -397,7 +391,6 @@ const summary =
     border-color: var(--text);
   }
 
-  /* The outcome stamped over a running job. */
   .mark {
     position: absolute;
     inset: -1px;
@@ -551,7 +544,6 @@ const summary =
     width: 14px;
   }
 
-  /* Stacked: top to bottom, workers side by side. */
   @container demo (max-width: 56rem) {
     .stage {
       height: 27rem;

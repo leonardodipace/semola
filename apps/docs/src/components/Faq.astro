@@ -1,24 +1,18 @@
 ---
-import { MODULES, SITE } from "../lib/site";
-import Icon from "./Icon.astro";
-
-const needsRedis = MODULES.filter((module) => module.needs === "Redis").map((module) => module.name);
-const mayUseRedis = MODULES.filter((module) => module.needs?.startsWith("Redis") && module.needs.includes("or nothing")).map((module) => module.name);
-
-// "a, b and c", without the Oxford comma.
-const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
+import { Icon } from "@astrojs/starlight/components";
+import { dependencies } from "../../package.json";
 ---
 <div class="faq">
   <details open>
-    <summary><span>Can I use just one module?</span><Icon name="chevron" size={14} /></summary>
+    <summary><span>Can I use just one module?</span><Icon name="down-caret" /></summary>
     <p>
       Yes. Each module is its own import path, such as <code>semola/queue</code>, and an app bundles only the modules it
-      imports. <a href="/docs/getting-started#import">Start with one</a> and add others when you need them.
+      imports. <a href="/docs/getting-started">Start with one</a> and add others when you need them.
     </p>
   </details>
 
   <details>
-    <summary><span>Does it work with Zod?</span><Icon name="chevron" size={14} /></summary>
+    <summary><span>Does it work with Zod?</span><Icon name="down-caret" /></summary>
     <p>
       Yes. Validation takes <a href="/docs/schema"><code>semola/schema</code></a> or any Standard Schema library, such
       as Zod, Valibot or ArkType. OpenAPI output needs a schema that also implements Standard JSON Schema, as
@@ -27,7 +21,7 @@ const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
   </details>
 
   <details>
-    <summary><span>Do I need Bun?</span><Icon name="chevron" size={14} /></summary>
+    <summary><span>Do I need Bun?</span><Icon name="down-caret" /></summary>
     <p>
       No. Semola is built for Bun and also <a href="/docs/getting-started#on-node">runs on Node</a>:
       <code>serve()</code> needs Node 22.3 or later, and the ORM and its CLI need Node 22.18 or later. On Node, the
@@ -36,27 +30,26 @@ const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
   </details>
 
   <details>
-    <summary><span>What does it install?</span><Icon name="chevron" size={14} /></summary>
+    <summary><span>What does it install?</span><Icon name="down-caret" /></summary>
     <p>
       One package with no runtime dependencies. Modules that need a service use the one you already run: Redis for
-      {list.formatToParts(needsRedis).map((part) => <>{part.type === "literal" && part.value}{part.type === "element" && <code>{part.value}</code>}</>)}
-      ({list.formatToParts(mayUseRedis).map((part) => <>{part.type === "literal" && part.value}{part.type === "element" && <code>{part.value}</code>}</>)} can use
-      it too), and SQLite or Postgres for the <a href="/modules/orm">ORM</a>.
+      <code>queue</code>, <code>workflow</code> and <code>cache</code> (<code>pubsub</code> and <code>cron</code> can use it
+      too), and SQLite or Postgres for the <a href="/modules/orm">ORM</a>.
     </p>
   </details>
 
   <details>
-    <summary><span>Is it ready for production?</span><Icon name="chevron" size={14} /></summary>
+    <summary><span>Is it ready for production?</span><Icon name="down-caret" /></summary>
     <p>
-      Semola is pre-1.0, at v{SITE.version}. Stable versions go to npm's <code>latest</code> tag, with
-      <a href={SITE.releases}>release notes</a> on GitHub.
+      Semola is pre-1.0, at v{dependencies.semola}. Stable versions go to npm's <code>latest</code> tag, with
+      <a href="https://github.com/leonardodipace/semola/releases">release notes</a> on GitHub.
       Pin the version and read the notes before you upgrade.
     </p>
   </details>
 
   <details>
-    <summary><span>Is it free?</span><Icon name="chevron" size={14} /></summary>
-    <p>Yes. Semola is MIT licensed, and the <a href={SITE.repo}>source</a> is on GitHub.</p>
+    <summary><span>Is it free?</span><Icon name="down-caret" /></summary>
+    <p>Yes. Semola is MIT licensed, and the <a href="https://github.com/leonardodipace/semola">source</a> is on GitHub.</p>
   </details>
 </div>
 
@@ -70,7 +63,6 @@ const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
     interpolate-size: allow-keywords;
   }
 
-  /* Browsers without ::details-content open the answer at once. */
   details::details-content {
     block-size: 0;
     overflow-y: clip;
@@ -129,10 +121,5 @@ const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
   a:hover {
     text-decoration-color: currentColor;
-  }
-
-  code {
-    font-family: var(--font-mono);
-    font-size: 0.9em;
   }
 </style>

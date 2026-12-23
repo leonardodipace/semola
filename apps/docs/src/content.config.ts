@@ -1,14 +1,10 @@
 import { defineCollection } from "astro:content";
+import { docsSchema } from "@astrojs/starlight/schema";
 import { glob } from "astro/loaders";
-import { z } from "astro/zod";
 
-// docs/getting-started.md is for readers of the repository; the site has its own page at src/pages/docs/getting-started.astro.
-const docs = defineCollection({
-  loader: glob({ pattern: ["*.md", "!getting-started.md"], base: "../../docs" }),
-  schema: z.object({
-    title: z.string(),
-    description: z.string(),
+export const collections = {
+  docs: defineCollection({
+    loader: glob({ base: "../../docs", pattern: "*.md", generateId: ({ entry }) => `docs/${entry}`.replace(/(\/index)?\.md$/, "") }),
+    schema: docsSchema(),
   }),
-});
-
-export const collections = { docs };
+};

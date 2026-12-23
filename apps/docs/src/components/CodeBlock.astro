@@ -1,34 +1,9 @@
 ---
-import type { Properties } from "hast";
-import { highlight } from "../lib/highlight";
-import Icon from "./Icon.astro";
+import { Code } from "@astrojs/starlight/components";
 
-type Props = {
-  /** The code, or leave it out and write the code as the slot with is:raw. */
-  code?: string;
-  lang?: string;
-  file?: string;
-  /** Caps the block's height; the rest scrolls. */
-  capped?: boolean;
-  lineProperties?: Properties[];
-};
+type Props = { file: string };
 
-const { lang = "ts", file, capped = false, lineProperties } = Astro.props;
-const source = Astro.props.code ?? (await Astro.slots.render("default")).trim();
-const { code, html } = highlight(source, lang, { lineProperties });
+const { file } = Astro.props;
+const code = (await Astro.slots.render("default")).trim();
 ---
-<figure class:list={["code", { capped }]} aria-label={file}>
-  <figcaption class="code-head">
-    {file && <span class="file"><Icon name="file" size={13} /><span class="name">{file}</span></span>}
-    <span class="spacer" />
-    <button type="button" class="copy-btn" data-copy={code} aria-label={`Copy ${file ?? "code"}`}>
-      <span class="idle"><Icon name="copy" size={13} /></span>
-      <span class="done"><Icon name="check" size={13} /></span>
-    </button>
-  </figcaption>
-  <Fragment set:html={html} />
-</figure>
-
-<script>
-  import "../scripts/twoslash.ts";
-</script>
+<Code code={code} lang="ts" title={file} meta="twoslash" />

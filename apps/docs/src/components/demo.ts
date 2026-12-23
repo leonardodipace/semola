@@ -1,6 +1,3 @@
-// Times are seconds from the start of a DemoFrame pass.
-
-// Without `to` the part stays in the last frame, so it shows at rest.
 export const at = (classes: string, from: number, to?: number, style = "") => {
   let className = `${classes} t`;
   const styles = [`--in: ${from}s`];
@@ -19,7 +16,6 @@ export const lines = <T extends { at: number }>(items: T[]) => items.map((item, 
 
 const NUMBER = /-?\d+(?:\.\d+)?/g;
 
-// Easing x and y on separate layers with cubic-bezier(1/3, a, 2/3, b) traces a cubic Bezier wire exactly.
 const follow = (wire: string, prefix: string) => {
   const numbers = (wire.match(NUMBER) ?? []).map(Number);
   const [x0 = 0, y0 = 0] = numbers;

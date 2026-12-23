@@ -1,25 +1,8 @@
 ---
-import CodeBlock from "./CodeBlock.astro";
+import { Code, TabItem, Tabs } from "@astrojs/starlight/components";
 
 const validators = [
   {
-    id: "schema",
-    label: "semola/schema",
-    code: `import { Api } from "semola/api";
-import { object, string } from "semola/schema";
-
-export const api = new Api();
-
-api.defineRoute({
-  path: "/projects",
-  method: "POST",
-  request: { body: object({ name: string().min(1) }) },
-  response: { 201: object({ id: string(), name: string() }) },
-  handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
-});`,
-  },
-  {
-    id: "zod",
     label: "Zod",
     code: `import { Api } from "semola/api";
 import { z } from "zod";
@@ -35,7 +18,21 @@ api.defineRoute({
 });`,
   },
   {
-    id: "valibot",
+    label: "semola/schema",
+    code: `import { Api } from "semola/api";
+import { object, string } from "semola/schema";
+
+export const api = new Api();
+
+api.defineRoute({
+  path: "/projects",
+  method: "POST",
+  request: { body: object({ name: string().min(1) }) },
+  response: { 201: object({ id: string(), name: string() }) },
+  handler: (c) => c.json(201, { id: "p_1", name: c.req.body.name }),
+});`,
+  },
+  {
     label: "Valibot",
     code: `import { Api } from "semola/api";
 import * as v from "valibot";
@@ -51,7 +48,6 @@ api.defineRoute({
 });`,
   },
   {
-    id: "arktype",
     label: "ArkType",
     code: `import { type } from "arktype";
 import { Api } from "semola/api";
@@ -68,10 +64,6 @@ api.defineRoute({
   },
 ];
 
-// Most readers arrive with Zod, so its tab opens first.
-const SELECTED = "zod";
-
-// What each module talks to instead of a runtime, Bun's own first.
 const runtimes = [
   {
     title: "HTTP",
@@ -92,31 +84,11 @@ const runtimes = [
 ---
 <div class="works">
   <div class="validators">
-    <div class="tabs mono" role="tablist" aria-label="Schema library">
+    <Tabs>
       {validators.map((validator) => (
-        <button
-          type="button"
-          role="tab"
-          id={`works-tab-${validator.id}`}
-          aria-controls={`works-panel-${validator.id}`}
-          aria-selected={validator.id === SELECTED}
-        >
-          {validator.label}
-        </button>
+        <TabItem label={validator.label}><Code code={validator.code} lang="ts" title="projects.ts" meta="twoslash" /></TabItem>
       ))}
-    </div>
-
-    {validators.map((validator) => (
-      <div
-        role="tabpanel"
-        id={`works-panel-${validator.id}`}
-        aria-labelledby={`works-tab-${validator.id}`}
-        hidden={validator.id !== SELECTED}
-      >
-        <CodeBlock code={validator.code} file="projects.ts" />
-      </div>
-    ))}
-
+    </Tabs>
     <p class="note">
       OpenAPI output needs Standard JSON Schema, which <code>semola/schema</code>, Zod 4 and ArkType implement.
     </p>
@@ -141,38 +113,15 @@ const runtimes = [
 </div>
 
 <style>
+  .works > * {
+    min-width: 0;
+  }
+
   .works {
     display: grid;
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    gap: clamp(var(--space-8), 4vw, var(--space-16));
+    gap: 2rem;
     align-items: start;
-  }
-
-  /* WAI-ARIA tabs, wired by scripts/site.ts. */
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    margin-bottom: var(--space-3);
-  }
-
-  .tabs button {
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    font-size: var(--text-sm);
-    color: var(--text-3);
-    transition:
-      color var(--duration-1) var(--ease-out),
-      background-color var(--duration-1) var(--ease-out);
-  }
-
-  .tabs button:hover {
-    color: var(--text-2);
-  }
-
-  .tabs button[aria-selected="true"] {
-    background: var(--surface-2);
-    color: var(--text);
   }
 
   .note,
@@ -254,8 +203,7 @@ const runtimes = [
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--accent-strong);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    background: var(--sl-color-accent-high);
   }
 
   .legend {

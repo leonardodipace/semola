@@ -1,0 +1,58 @@
+---
+import Search from "@astrojs/starlight/components/Search.astro";
+import SiteTitle from "@astrojs/starlight/components/SiteTitle.astro";
+import SocialIcons from "@astrojs/starlight/components/SocialIcons.astro";
+import ThemeSelect from "@astrojs/starlight/components/ThemeSelect.astro";
+---
+<div class="header">
+  <SiteTitle />
+  <nav aria-label="Main">
+    <a href="/modules">Modules</a>
+    <a href="/why">Why</a>
+    <a href="/docs">Docs</a>
+  </nav>
+  <Search />
+  <div class="end sl-hidden md:sl-flex">
+    <SocialIcons />
+    <ThemeSelect />
+  </div>
+</div>
+
+<style>
+  .header,
+  nav,
+  .end {
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .header,
+  nav {
+    display: flex;
+    height: 100%;
+  }
+
+  nav {
+    margin-inline-end: auto;
+  }
+
+  nav a {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    text-decoration: none;
+  }
+
+  nav a:hover {
+    color: var(--sl-color-white);
+  }
+
+  @media (max-width: 30rem) {
+    :global([data-has-sidebar]) nav {
+      display: none;
+    }
+
+    .header {
+      justify-content: space-between;
+    }
+  }
+</style>

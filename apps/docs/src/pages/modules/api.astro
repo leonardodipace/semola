@@ -1,34 +1,59 @@
 ---
+import { Code } from "@astrojs/starlight/components";
 import CodeBlock from "../../components/CodeBlock.astro";
 import Feature from "../../components/Feature.astro";
-import LeakDemo from "../../components/LeakDemo.astro";
-import Terminal from "../../components/Terminal.astro";
 import Module from "../../layouts/Module.astro";
-import { client, openapi, route, test } from "../../lib/hero";
-import { HERO_TEST_OUTPUT } from "../../lib/output";
+import { client, openapi, route, test, testOutput } from "../../lib/hero";
 ---
 <Module module="api">
   <Feature title="The route's schemas type the handler." id="route">
     <p>Each route names its path, method, input schemas and one schema per status code. <code>c.json()</code> accepts only the statuses and shapes you declared.</p>
     <p>Requests that fail validation never reach the handler. They get a 400 whose body names each failing field.</p>
-    <CodeBlock slot="demo" code={route} file="api.ts" />
+    <Code slot="demo" code={route} lang="ts" title="api.ts" meta="twoslash" />
   </Feature>
 
   <Feature title="Return a field you did not declare, and it fails to compile." id="leaks" stack>
-    <p>The handler below returns the whole database row. The 200 schema has no <code>passwordHash</code>, so the compiler stops it before the code runs. Hover the underlined <code>row</code> to read the error.</p>
-    <LeakDemo slot="demo" />
+    <p>The handler below returns the whole database row. The 200 schema has no <code>passwordHash</code>, so the compiler stops it before the code runs.</p>
+    <CodeBlock slot="demo" file="handler, return the database row" is:raw>
+// @errors: 2345
+import { Api } from "semola/api";
+import { email, object, string } from "semola/schema";
+import { db } from "./db.js";
+
+const api = new Api();
+const User = object({ id: string(), email: email() });
+
+api.defineRoute({
+  path: "/users/:id",
+  method: "GET",
+  request: { params: object({ id: string() }) },
+  response: { 200: User, 404: object({ message: string() }) },
+  handler: async (c) => {
+// ---cut---
+const { id } = c.req.params;
+const row = await db.users.findFirst({ where: { id } });
+
+if (!row) {
+  return c.json(404, { message: "No such user" });
+}
+
+return c.json(200, row);
+// ---cut-after---
+  },
+});
+    </CodeBlock>
   </Feature>
 
   <Feature title="A client without a code generator." id="client">
     <p><code>ApiClient</code> takes the route objects themselves. Its methods, inputs and return types come from the same schemas the server validates against.</p>
     <p>Rename a field on the server and every caller that reads it fails to compile. Type <code>client.users.</code> and the editor offers <code>create, get</code>.</p>
-    <CodeBlock slot="demo" code={client} file="client.ts" />
+    <Code slot="demo" code={client} lang="ts" title="client.ts" meta="twoslash" />
   </Feature>
 
   <Feature title="OpenAPI from the same schemas." id="openapi">
     <p><code>api.getOpenApiSpec()</code> returns an OpenAPI 3.1 document. Point Swagger UI, Scalar or a client generator at it, including one for a browser.</p>
     <p>It works with Zod 4, ArkType and the built-in schema. This is the document for the <code>GET /users/:id</code> route above.</p>
-    <CodeBlock slot="demo" code={openapi} lang="json" file="openapi.json" capped />
+    <Code slot="demo" code={openapi} lang="json" title="openapi.json" class="capped" />
   </Feature>
 
   <Feature title="Middleware that adds to the context type." id="middleware">
@@ -69,8 +94,8 @@ api.defineRoute({
   <Feature title="Tests without a port." id="tests">
     <p><code>api.fetch</code> takes a <code>Request</code> and returns a <code>Response</code>, so tests call it directly and nothing listens on a socket.</p>
     <Fragment slot="demo">
-      <CodeBlock code={test} file="api.test.ts" />
-      <Terminal output={HERO_TEST_OUTPUT} title="bun test" label="Output of bun test for the example" />
+      <Code code={test} lang="ts" title="api.test.ts" meta="twoslash" />
+      <Code code={testOutput} lang="sh" title="bun test" />
     </Fragment>
   </Feature>
 

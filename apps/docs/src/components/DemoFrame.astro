@@ -1,12 +1,10 @@
 ---
-// Motion is CSS only: the script replays a pass every `loop` seconds, and at rest the styles show the last frame.
 import type { HTMLAttributes } from "astro/types";
 
 type Props = Omit<HTMLAttributes<"figure">, "class" | "style"> & {
   name: string;
   meta?: string;
   summary: string;
-  /** Seconds per pass. Without it the diagram runs its own story, as CrashDemo does. */
   loop?: number;
   icon: string;
   class?: string;
@@ -47,7 +45,6 @@ if (loop) {
     let timer = 0;
     let visible = false;
 
-    // Dropping the attribute and setting it again after a reflow restarts every animation.
     const play = () => {
       demo.removeAttribute("data-play");
       void demo.offsetWidth;
@@ -57,10 +54,10 @@ if (loop) {
     const sync = () => {
       window.clearInterval(timer);
 
-      if (!visible || reduced.matches) {
-        demo.removeAttribute("data-play");
-        return;
-      }
+      demo.removeAttribute("data-play");
+
+      if (!visible) return;
+      if (reduced.matches) return;
 
       play();
       timer = window.setInterval(play, loop);
@@ -87,7 +84,7 @@ if (loop) {
     background: var(--demo-bg);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    box-shadow: var(--highlight-top), var(--shadow-md);
+    box-shadow: var(--shadow-md);
     overflow: hidden;
   }
 
@@ -120,7 +117,6 @@ if (loop) {
     stroke-linejoin: round;
   }
 
-  /* Every line of the status sits in one cell, so the longest sets the width. */
   .demo-status {
     display: grid;
     justify-items: end;
@@ -128,7 +124,6 @@ if (loop) {
     text-align: right;
   }
 
-  /* A line fades in once the one before it has mostly gone. */
   .demo-status > :global(*) {
     --lag: 0.2s;
     grid-area: 1 / 1;
@@ -168,7 +163,6 @@ if (loop) {
     position: relative;
   }
 
-  /* Icons keep their size inside shrink-to-fit pills and chips. */
   .demo :global(svg) {
     flex: none;
     max-width: none;
@@ -230,7 +224,6 @@ if (loop) {
     }
   }
 
-  /* :where keeps these one class heavy, so each diagram's own rules can place and adjust its boxes. */
   :global(:where(.demo .stage) .wires) {
     position: absolute;
     inset: 0;
@@ -243,7 +236,6 @@ if (loop) {
     display: none;
   }
 
-  /* Hairlines stay one pixel wide however the box stretches. */
   :global(:where(.demo .stage) .wire) {
     fill: none;
     stroke: var(--line-strong);
@@ -295,7 +287,6 @@ if (loop) {
     color: var(--text-3);
   }
 
-  /* A box's state lines share one cell and replace each other in place. */
   :global(:where(.demo .stage) .states) {
     display: grid;
     justify-items: end;
@@ -306,7 +297,6 @@ if (loop) {
     grid-area: 1 / 1;
   }
 
-  /* .t appears at --in and stays in the last frame; .t.o also leaves at --out, so it is hidden at rest. */
   .demo :global(.t.o),
   .demo :global(.grow.o),
   .demo :global(.burst) {
@@ -351,7 +341,6 @@ if (loop) {
     animation: demo-grow var(--d) linear var(--in) both;
   }
 
-  /* Hidden at rest like .t.o, visible while the pass plays. */
   .demo[data-play] :global(.grow.o) {
     opacity: 1;
     animation:
@@ -412,7 +401,6 @@ if (loop) {
     }
   }
 
-  /* x and y move on separate layers so the light follows a curved wire (see ride() in demo.ts). */
   .demo :global(.rider) {
     --x0: var(--wx0);
     --y0: var(--wy0);
@@ -522,7 +510,6 @@ if (loop) {
     vector-effect: non-scaling-stroke;
   }
 
-  /* Narrow: every diagram switches to its top to bottom layout here. */
   @container demo (max-width: 56rem) {
     .demo :global(.rider) {
       --x0: var(--nx0);

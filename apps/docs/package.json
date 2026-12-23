@@ -1,30 +1,34 @@
 {
-  "name": "semola-site",
+  "name": "@semola/docs",
+  "version": "0.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build --force && pagefind --site dist",
+    "build": "astro build",
     "preview": "astro preview",
     "check": "astro check"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.8",
-    "@floating-ui/dom": "^1.8.1",
-    "astro": "7.5.1",
+    "@astrojs/starlight": "^0.43.4",
+    "@expressive-code/core": "^0.44.4",
+    "astro": "^7.5.3",
+    "expressive-code": "^0.44.4",
+    "expressive-code-twoslash": "^0.6.2",
+    "satteri": "^0.10.3",
     "semola": "0.6.11",
-    "shiki": "^4.6.1",
-    "zod": "^4.6.7"
+    "starlight-dot-md": "^0.2.1",
+    "starlight-llms-txt": "^0.12.0",
+    "starlight-package-managers": "^0.13.1"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@shikijs/twoslash": "^4.6.1",
     "@types/bun": "^1.4.5",
     "arktype": "^3.0.11",
     "ioredis": "^6.1.1",
-    "pagefind": "^1.6.0",
-    "twoslash": "0.3.9",
-    "typescript": "5.9.3",
-    "valibot": "^1.6.0"
+    "typescript": "^5.9.3",
+    "valibot": "^1.6.0",
+    "wrangler": "^4.153.0",
+    "zod": "^4.6.7"
   }
 }

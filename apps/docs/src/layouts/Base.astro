@@ -1,142 +1,36 @@
 ---
-import { Font } from "astro:assets";
-import "../styles/global.css";
-import "../styles/code.css";
-import Footer from "../components/Footer.astro";
-import Grains from "../components/Grains.astro";
-import Nav from "../components/Nav.astro";
-import { SITE } from "../lib/site";
-
-type Crumb = { name: string; path: string };
+import StarlightPage, { type StarlightPageProps } from "@astrojs/starlight/components/StarlightPage.astro";
 
 type Props = {
   title: string;
   description: string;
-  /** Title for the share card if it should differ from the page title. */
-  ogTitle?: string;
-  breadcrumbs?: Crumb[];
-  noindex?: boolean;
-  jsonLd?: Record<string, unknown>[];
+  hero: NonNullable<StarlightPageProps["frontmatter"]["hero"]>;
 };
 
-const { title, description, ogTitle, breadcrumbs = [], noindex = false, jsonLd = [] } = Astro.props;
-
-// No trailing slash, except on the home page.
-const absoluteUrl = (path: string) => {
-  const href = new URL(path, SITE.url).href;
-  if (path === "/") return href;
-
-  return href.replace(/\/$/, "");
-};
-
-let path = Astro.url.pathname
-  .replace(/\.html$/, "")
-  .replace(/\/index$/, "")
-  .replace(/\/$/, "");
-if (path === "") path = "/";
-
-const canonical = absoluteUrl(path);
-const ogImage = new URL("/og.png", SITE.url).href;
-
-let fullTitle = `${title} · Semola`;
-if (path === "/") fullTitle = title;
-
-let pagefindBody: string | undefined = "";
-if (noindex) pagefindBody = undefined;
-
-const structured: Record<string, unknown>[] = [
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: "Semola",
-    url: SITE.url,
-    logo: new URL("/icon-512.png", SITE.url).href,
-    sameAs: [SITE.repo, SITE.npm],
-  },
-];
-
-if (breadcrumbs.length > 0) {
-  structured.push({
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [{ name: "Semola", path: "/" }, ...breadcrumbs].map((crumb, position) => ({
-      "@type": "ListItem",
-      position: position + 1,
-      name: crumb.name,
-      item: absoluteUrl(crumb.path),
-    })),
-  });
-}
-
-structured.push(...jsonLd);
+const { title, description, hero } = Astro.props;
 ---
-<!doctype html>
-<html lang="en" data-theme="dark">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>{fullTitle}</title>
-    <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
-
-    <script is:inline>
-      (function () {
-        var root = document.documentElement;
-        var theme = null;
-        try { theme = localStorage.getItem("theme"); } catch (e) {}
-        if (theme !== "light" && theme !== "dark") {
-          theme = "dark";
-          if (matchMedia("(prefers-color-scheme: light)").matches) theme = "light";
-        }
-        root.dataset.theme = theme;
-      })();
-    </script>
-
-    <Font cssVariable="--font-sans" preload />
-    <Font cssVariable="--font-mono" preload />
-    <meta name="theme-color" content="#0e0e0d" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)" />
-    <meta name="color-scheme" content="dark light" />
-
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="icon" href="/favicon-96.png" type="image/png" sizes="96x96" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/site.webmanifest" />
-    <link rel="sitemap" href="/sitemap-index.xml" />
-
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Semola" />
-    <meta property="og:title" content={ogTitle ?? fullTitle} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Semola, a TypeScript backend toolkit" />
-    <meta name="twitter:card" content="summary_large_image" />
-
-    <script type="application/ld+json" set:html={JSON.stringify(structured).replace(/</g, "\\u003c")} />
-
-    <slot name="head" />
-  </head>
-  <body>
-    <a href="#main" class="skip-link">Skip to content</a>
-    <Nav />
-    <main id="main" tabindex="-1" data-pagefind-body={pagefindBody} data-title={title} data-url={path} data-pagefind-meta="title[data-title], url[data-url]">
-      <slot />
-    </main>
-    <Footer />
-    <pagefind-modal></pagefind-modal>
-    <div class="toast" role="status"><Grains /><span class="toast-label"></span></div>
-    <script>
-      import "../scripts/site.ts";
-    </script>
-  </body>
-</html>
+<StarlightPage frontmatter={{ title, description, hero, template: "splash" }}>
+  <div class="not-content">
+    <slot />
+    <footer>
+      <a href="/docs">Docs</a>
+      <a href="/modules">Modules</a>
+      <a href="/why">Why Semola</a>
+      <a href="/manifesto">Manifesto</a>
+      <a href="https://github.com/leonardodipace/semola/releases">Releases</a>
+      <span>MIT licensed</span>
+    </footer>
+  </div>
+</StarlightPage>
 
 <style>
-  main:focus {
-    outline: none;
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin-top: 4rem;
+    padding-block: 2rem;
+    border-top: 1px solid var(--line);
+    font-size: var(--sl-text-sm);
   }
 </style>

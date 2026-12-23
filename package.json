@@ -192,6 +192,9 @@
       }
     }
   },
+  "workspaces": [
+    "apps/*"
+  ],
   "files": [
     "dist",
     "README.md"
@@ -200,9 +203,9 @@
     "build": "tsdown",
     "check": "biome check --write . && tsc --noEmit",
     "test": "bun test",
-    "docs:dev": "cd apps/docs && bun install --frozen-lockfile && bun run dev",
-    "docs:build": "cd apps/docs && bun install --frozen-lockfile && bun run build",
-    "docs:preview": "bun run docs:build && cd apps/docs && bun run preview",
+    "docs:dev": "bun run --filter @semola/docs dev",
+    "docs:build": "bun run --filter @semola/docs build",
+    "docs:preview": "bun run --filter @semola/docs preview",
     "prepublishOnly": "bun run build"
   },
   "keywords": [

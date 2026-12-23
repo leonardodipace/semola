@@ -1,43 +1,19 @@
 ---
-import { getCollection, getEntry } from "astro:content";
-import { markdownOf } from "../lib/docs";
-import { llmsFullText, llmsText } from "../lib/llms";
-import InlineCode from "./InlineCode.astro";
-
-const index = await llmsText();
-const full = await llmsFullText();
-const twinCount = (await getCollection("docs")).length;
-
-const queue = await getEntry("docs", "queue");
-if (!queue) throw new Error("AgentDocs: no docs/queue.md in the docs collection");
-
-const linkCount = index.split("\n").filter((line) => line.startsWith("- [")).length;
-const fullKb = Math.round(new TextEncoder().encode(full).length / 1024);
-
-const peekOf = (text: string) =>
-  text
-    .split("\n")
-    .filter((line) => line.trim())
-    .slice(0, 3);
-
 const files = [
   {
     href: "/llms.txt",
-    tag: `${linkCount} links`,
-    text: "The index. One line per page, so an agent can pick what to read.",
-    peek: peekOf(index),
+    text: "The index. It says what Semola is and links to the files below.",
+    peek: ["# Semola", "> A TypeScript backend toolkit with zero runtime dependencies", "## Documentation Sets"],
   },
   {
     href: "/llms-full.txt",
-    tag: `${fullKb} KB`,
     text: "Everything in one file, for a prompt or a project's context.",
-    peek: peekOf(full),
+    peek: ["# Introduction", "# API", "# Cache"],
   },
   {
     href: "/docs/queue.md",
-    tag: `${twinCount} pages`,
-    text: "Every reference page, as Markdown: add `.md` to its URL.",
-    peek: peekOf(markdownOf(queue)),
+    text: "Every reference page as Markdown. Add .md to its URL.",
+    peek: ["title: Queue", "Run work in the background with Redis.", "## Import"],
   },
 ];
 ---
@@ -45,11 +21,8 @@ const files = [
   {files.map((file) => (
     <li>
       <a class="file" href={file.href}>
-        <span class="top">
-          <span class="name mono">{file.href}</span>
-          <span class="tag mono">{file.tag}</span>
-        </span>
-        <span class="text"><InlineCode text={file.text} /></span>
+        <span class="name mono">{file.href}</span>
+        <span class="text">{file.text}</span>
         <span class="peek mono" aria-hidden="true">{file.peek.map((line) => <span>{line}</span>)}</span>
       </a>
     </li>
@@ -74,7 +47,6 @@ const files = [
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface-1);
-    box-shadow: var(--highlight-top);
     color: inherit;
     text-decoration: none;
     transition:
@@ -84,29 +56,13 @@ const files = [
 
   .file:hover,
   .file:focus-visible {
-    border-color: color-mix(in oklch, var(--text) 22%, transparent);
-    box-shadow: var(--highlight-top), var(--shadow-md);
-  }
-
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-md);
   }
 
   .name {
     font-weight: 600;
     color: var(--text);
-  }
-
-  .tag {
-    flex-shrink: 0;
-    padding: 1px 8px;
-    border-radius: var(--radius-full);
-    background: var(--surface-2);
-    color: var(--text-2);
-    font-size: var(--text-xs);
   }
 
   .text {
@@ -119,7 +75,7 @@ const files = [
     margin-top: var(--space-2);
     padding: var(--space-3);
     border-radius: var(--radius-md);
-    background: var(--bg-sunken);
+    background: var(--surface-2);
     color: var(--text-3);
     font-size: var(--text-xs);
     line-height: 1.7;

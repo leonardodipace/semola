@@ -1,5 +1,4 @@
 ---
-// On Redis each process has its own subscriber connection, so PUBLISH hands the same JSON to all three at once.
 import DemoFrame from "./DemoFrame.astro";
 import { at, lines, ride } from "./demo";
 
@@ -20,7 +19,6 @@ const paths: Record<"wide" | "narrow", Record<string, string>> = {
   },
 };
 
-// Packets leave from the publisher's edge, not its center, so none shows half hidden.
 const LEAVE = { wide: "M21 50 L47 50", narrow: "M50 25 L50 42" };
 
 const TO_CHANNEL = 0.6;
@@ -55,7 +53,6 @@ const status = lines([
   { at: last.delivered + 0.8, text: "3 messages, each to all 3 subscribers" },
 ]);
 
-// Seconds before each publish that the publish() call shows its payload.
 const PAYLOAD_LEAD = 0.4;
 
 const sent = messages.map((message, index) => {
@@ -71,7 +68,6 @@ const sent = messages.map((message, index) => {
 
 const received = messages.map((message, index) => ({ ...message, from: message.delivered, to: messages[index + 1]?.delivered }));
 
-// One span per run of equal values, so a field that does not change does not blink.
 type Shown = { orderId: string; status: string; from: number; to?: number };
 const runs = (shown: Shown[], key: "orderId" | "status") => {
   const merged: { value: string; from: number; to?: number }[] = [];
@@ -225,21 +221,21 @@ const summary =
   code {
     display: grid;
     padding: 0;
-    font-family: var(--font-mono);
+    font-family: var(--sl-font-mono);
     font-size: var(--text-2xs);
     line-height: 1.6;
-    color: var(--code-fg);
+    color: var(--text);
     background: none;
     border: 0;
     white-space: pre;
   }
 
   .fn {
-    color: var(--shiki-token-function);
+    color: var(--sl-color-accent-high);
   }
 
   .str {
-    color: var(--shiki-token-string);
+    color: var(--ok);
   }
 
   .swap {
@@ -264,7 +260,7 @@ const summary =
     align-items: center;
     gap: 6px;
     padding: 2px 8px 2px 6px;
-    font-family: var(--font-mono);
+    font-family: var(--sl-font-mono);
     font-size: var(--text-2xs);
     color: var(--text);
     white-space: nowrap;
@@ -274,7 +270,6 @@ const summary =
     box-shadow: 0 0 16px var(--glow);
   }
 
-  /* Packets fade in clear of the node they leave, so three leaving together part first. */
   :global(.demo[data-play] .rider) .packet {
     animation-name: pubsub-carry;
   }
@@ -303,7 +298,6 @@ const summary =
     height: 7px;
   }
 
-  /* Stacked: top to bottom, the three subscribers side by side. */
   @container demo (max-width: 56rem) {
     .stage {
       height: 24rem;
@@ -338,7 +332,6 @@ const summary =
     }
   }
 
-  /* Phones: names and values only. */
   @container demo (max-width: 34rem) {
     .wide-only {
       display: none;

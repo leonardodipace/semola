@@ -387,7 +387,7 @@ Run locally: `bun run docs:dev` (http://localhost:4321). The site lives in `apps
 # Install dependencies
 bun install
 
-# Run the website (installs its dependencies in apps/docs/ first)
+# Run docs site
 bun run docs:dev
 
 # Run tests

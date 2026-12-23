@@ -1,96 +1,60 @@
 ---
 type Props = { title: string; id: string; stack?: boolean };
-const { title, id, stack = false } = Astro.props;
+
+const { title, id, stack } = Astro.props;
 ---
-<section class:list={["feature", "defer", { stack }]} id={id} aria-labelledby={`${id}-title`}>
-  <div class="text" data-reveal>
-    <h2 class="h-sub" id={`${id}-title`}>{title}</h2>
-    <div class="body"><slot /></div>
+<section class:list={["feature", { stack }]} id={id}>
+  <div class="text">
+    <h2>{title}</h2>
+    <slot />
   </div>
-  <div class="demo" data-reveal style="--reveal-index: 1"><slot name="demo" /></div>
+  <div class="demo"><slot name="demo" /></div>
 </section>
 
 <style>
   .feature {
     display: grid;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    gap: clamp(var(--space-8), 5vw, var(--space-16));
-    align-items: start;
-    padding-block: clamp(var(--space-12), 6vw, var(--space-20));
+    gap: 2rem 3rem;
+    padding-block: clamp(3rem, 7vw, 5rem);
     border-top: 1px solid var(--line);
   }
 
-  .feature.stack {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .feature.stack .text {
-    position: static;
-    max-width: 44rem;
-  }
-
-  /* Module-page section heads sit between the 64px H1 and the 14px card titles. */
-  @media (min-width: 1024px) {
-    .feature h2 {
-      font-size: 2rem;
-      letter-spacing: -0.02em;
-      line-height: 1.15;
-    }
-
-    .feature.stack .text {
-      max-width: none;
-      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-      column-gap: var(--space-16);
-      align-items: start;
-    }
-  }
-
-  .text {
-    display: grid;
-    gap: var(--space-4);
-    position: sticky;
-    top: calc(var(--nav-height) + var(--space-8));
-  }
-
-  .body {
-    display: grid;
-    gap: var(--space-4);
-    color: var(--text-2);
-    line-height: 1.65;
-  }
-
-  .body :global(ul) {
-    padding-left: var(--space-5);
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  .body :global(li::marker) {
-    color: var(--text-3);
-  }
-
-  .body :global(strong) {
-    color: var(--text);
-    font-weight: 600;
-  }
-
+  .text,
   .demo {
     display: grid;
-    gap: var(--space-4);
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
     min-width: 0;
   }
 
-  .demo:empty {
-    display: none;
+  .text {
+    max-width: 44rem;
   }
 
-  @media (max-width: 960px) {
-    .feature {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  h2 {
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-h3);
+    line-height: 1.2;
+  }
 
-    .text {
-      position: static;
+  @media (min-width: 60rem) {
+    .feature:not(.stack) {
+      grid-template-columns: 2fr 3fr;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .feature {
+      animation: reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 12rem;
+    }
+  }
+
+  @keyframes reveal {
+    from {
+      opacity: 0;
     }
   }
 </style>

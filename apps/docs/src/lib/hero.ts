@@ -1,4 +1,3 @@
-// The route on the home page and on /modules/api, and what it produces.
 export const route = `import { Api } from "semola/api";
 import { email, object, string } from "semola/schema";
 import { db } from "./db.js";
@@ -26,7 +25,6 @@ export const getUser = api.defineRoute({
   },
 });`;
 
-// POST /users, which the page does not show. The client calls it as `create`.
 const CREATE_USER = `export const createUser = api.defineRoute({
   path: "/users",
   method: "POST",
@@ -48,7 +46,6 @@ const CREATE_USER = `export const createUser = api.defineRoute({
   },
 });`;
 
-// The client and the test import api.ts, which twoslash compiles without showing it.
 const withApi = (file: string, code: string) => [`// @filename: api.ts`, route, CREATE_USER, `// @filename: ${file}`, code].join("\n");
 
 export const client = withApi(
@@ -83,7 +80,6 @@ test("GET /users/:id answers 404 for an unknown id", async () => {
 });`,
 );
 
-// What api.getOpenApiSpec() returns for the route.
 export const openapi = JSON.stringify(
   {
     openapi: "3.1.0",
@@ -113,3 +109,13 @@ export const openapi = JSON.stringify(
   null,
   2,
 );
+
+export const testOutput = `$ bun test api.test.ts
+api.test.ts:
+(pass) GET /users/:id answers 404 for an unknown id [2.45ms]
+(pass) POST /users then GET /users/:id round-trips through the typed client [96.18ms]
+
+ 2 pass
+ 0 fail
+ 3 expect() calls
+Ran 2 tests across 1 file. [156.00ms]`;

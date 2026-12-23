@@ -1,282 +1,78 @@
 ---
+import { PackageManagers } from "starlight-package-managers";
+import { dependencies } from "../../package.json";
 import AgentDocs from "../components/AgentDocs.astro";
 import CrashDemo from "../components/CrashDemo.astro";
 import Faq from "../components/Faq.astro";
+import Feature from "../components/Feature.astro";
 import HeroShowcase from "../components/HeroShowcase.astro";
-import Icon from "../components/Icon.astro";
-import InstallCommand from "../components/InstallCommand.astro";
 import ModuleGrid from "../components/ModuleGrid.astro";
 import Toolkit from "../components/Toolkit.astro";
 import WorksWith from "../components/WorksWith.astro";
 import Base from "../layouts/Base.astro";
-import { MODULE_COUNT_TITLE, SITE } from "../lib/site";
-
-const jsonLd = [
-  {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "Semola",
-    url: SITE.url,
-  },
-];
 ---
 <Base
-  title="Semola: a TypeScript backend toolkit with zero runtime dependencies"
-  ogTitle="A TypeScript backend toolkit with zero runtime dependencies"
+  title="A TypeScript backend toolkit with zero runtime dependencies"
   description="Typed routes with OpenAPI, Redis queues, durable workflows, a SQL ORM, cache, pub/sub, cron and more in one TypeScript package with zero runtime dependencies. Optimized for Bun."
-  jsonLd={jsonLd}
+  hero={{
+    title: "A TypeScript backend toolkit with zero runtime dependencies.",
+    tagline:
+      "Routes, queues, durable workflows, an ORM, cache, pub/sub, cron and more, in one package. Import the modules you use. The rest never loads.",
+    actions: [
+      { text: "Get started", link: "/docs/getting-started", icon: "right-arrow" },
+      {
+        text: `v${dependencies.semola} release notes`,
+        link: `https://github.com/leonardodipace/semola/releases/tag/v${dependencies.semola}`,
+        variant: "minimal",
+        icon: "external",
+      },
+    ],
+  }}
 >
-  <section class="hero">
-    <div class="container">
-      <a class="release enter" href={SITE.releaseNotes}>
-        <span class="tag mono">v{SITE.version}</span>
-        <span>Release notes</span>
-        <Icon name="arrow" size={12} />
-      </a>
+  <div class="stack">
+    <PackageManagers pkg="semola" pkgManagers={["bun", "npm", "pnpm", "yarn"]} />
+    <HeroShowcase />
+  </div>
 
-      <h1 class="h-display enter" style="--enter: 1">A TypeScript backend toolkit with zero runtime dependencies.</h1>
+  <Feature title="One package from request to receipt." id="toolkit" stack>
+    <p>
+      A route takes the order, a workflow ships it and a queue sends the receipt. Rename a field and
+      <code>tsc</code> fails everywhere it is used.
+    </p>
+    <Toolkit slot="demo" />
+  </Feature>
 
-      <p class="hero-lead enter" style="--enter: 2">
-        Routes, queues, durable workflows, an ORM, cache, pub/sub, cron and more, in one package.
-        Import the modules you use. The rest never loads.
-      </p>
+  <Feature title="Kill the process. The workflow picks up where it died." id="durability" stack>
+    <p>
+      Each step's result is saved to Redis before the next one starts. If the process dies, another one skips the
+      finished steps and runs the rest.
+    </p>
+    <CrashDemo slot="demo" transcript={false} />
+  </Feature>
 
-      <div class="actions hero-actions enter" style="--enter: 3">
-        <a class="btn btn-primary" href="/docs/getting-started">
-          Get started
-        </a>
-        <InstallCommand />
-      </div>
+  <Feature title="Seventeen modules, loaded only when imported." id="modules" stack>
+    <p>
+      Each module is its own subpath, from <code>semola/api</code> to <code>semola/prompts</code>. Start with one and add
+      the rest when you need them.
+    </p>
+    <ModuleGrid slot="demo" />
+  </Feature>
 
-      <div class="stage enter">
-        <HeroShowcase />
-      </div>
-    </div>
-  </section>
+  <Feature title="Bring your own validator." id="works-with" stack>
+    <p>
+      The same route with the schema library you already use. On Bun, the server, SQL and Redis clients are built in; on
+      Node, the same modules take Node drivers.
+    </p>
+    <WorksWith slot="demo" />
+  </Feature>
 
-  <section class="section defer" id="toolkit" aria-labelledby="toolkit-title">
-    <div class="container">
-      <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/modules"><span class="idx">01</span>Toolkit<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="toolkit-title">One package from request to receipt.</h2>
-        <p class="lead">
-          A route takes the order, a workflow ships it and a queue sends the receipt. Rename a field and
-          <code>tsc</code> fails everywhere it is used.
-        </p>
-      </div>
-      <div data-reveal><Toolkit /></div>
-    </div>
-  </section>
+  <Feature title="Docs your agent can read." id="agents" stack>
+    <p>The same docs, in the formats coding agents look for. The site builds them from the pages you read.</p>
+    <AgentDocs slot="demo" />
+  </Feature>
 
-  <section class="section band major defer" id="durability" aria-labelledby="durability-title">
-    <div class="container">
-      <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/modules/workflow#recovery"><span class="idx">02</span>Durability<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="durability-title">Kill the process. The workflow picks up where it died.</h2>
-        <p class="lead">
-          Each step's result is saved to Redis before the next one starts. If the process dies, another one
-          skips the finished steps and runs the rest.
-        </p>
-      </div>
-      <div data-reveal><CrashDemo transcript={false} /></div>
-    </div>
-  </section>
-
-  <section class="section defer" id="modules" aria-labelledby="modules-title">
-    <div class="container">
-      <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/modules"><span class="idx">03</span>Modules<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="modules-title">{MODULE_COUNT_TITLE} modules, loaded only when imported.</h2>
-        <p class="lead">
-          Each module is its own subpath, from <code>semola/api</code> to <code>semola/prompts</code>. Start with one and
-          add the rest when you need them. <a class="link" href="/modules">All modules</a>.
-        </p>
-      </div>
-      <div data-reveal><ModuleGrid /></div>
-    </div>
-  </section>
-
-  <section class="section quiet defer" id="works-with" aria-labelledby="works-with-title">
-    <div class="container">
-      <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/docs/schema"><span class="idx">04</span>Works with<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="works-with-title">Bring your own validator.</h2>
-        <p class="lead">
-          The same route with the schema library you already use. On Bun, the server, SQL and Redis clients are built
-          in; on Node, the same modules take Node drivers.
-        </p>
-      </div>
-      <div data-reveal><WorksWith /></div>
-    </div>
-  </section>
-
-  <section class="section defer" id="agents" aria-labelledby="agents-title">
-    <div class="container">
-      <div class="section-head" data-reveal>
-        <a class="eyebrow" href="/llms.txt"><span class="idx">05</span>Agents<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="agents-title">Docs your agent can read.</h2>
-        <p class="lead">The same docs, in the formats coding agents look for. The site builds them from the pages you read.</p>
-      </div>
-      <div data-reveal><AgentDocs /></div>
-    </div>
-  </section>
-
-  <section class="section defer" id="faq" aria-labelledby="faq-title">
-    <div class="container faq-layout" data-reveal>
-      <div class="faq-head">
-        <a class="eyebrow" href="/docs"><span class="idx">06</span>FAQ<Icon name="arrow" size={12} class="go" /></a>
-        <h2 class="h-section" id="faq-title">Questions before you start.</h2>
-        <p class="lead">Short answers, with links into the docs for the details.</p>
-      </div>
-      <Faq />
-    </div>
-  </section>
-
-  <section class="section" aria-labelledby="cta-title">
-    <div class="container cta-inner" data-reveal>
-      <h2 class="h-section" id="cta-title">Install one package.<br /><span class="soft">Add a route, a queue or a workflow when you need it.</span></h2>
-      <div class="actions">
-        <a class="btn btn-primary" href="/docs/getting-started">
-          Get started
-        </a>
-        <InstallCommand />
-      </div>
-    </div>
-  </section>
+  <Feature title="Questions before you start." id="faq">
+    <p>Short answers, with links into the docs for the details.</p>
+    <Faq slot="demo" />
+  </Feature>
 </Base>
-
-<style>
-  .hero {
-    position: relative;
-    padding-block: clamp(var(--space-12), 8vw, 7.5rem) var(--space-8);
-    isolation: isolate;
-    overflow: hidden;
-  }
-
-  .enter {
-    animation: enter 700ms var(--ease-out) both;
-    animation-delay: calc(var(--enter, 0) * 80ms);
-  }
-
-  .stage.enter {
-    animation-name: enter-rise;
-    animation-duration: 900ms;
-    animation-delay: 300ms;
-  }
-
-  @keyframes enter {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-
-  @keyframes enter-rise {
-    from {
-      opacity: 0;
-      transform: translateY(24px);
-    }
-  }
-
-  h1 {
-    max-width: 15em;
-  }
-
-  .hero-lead {
-    margin-top: var(--space-6);
-    max-width: 36rem;
-    font-size: clamp(var(--text-md), 0.9rem + 0.4vw, var(--text-lg));
-    line-height: 1.6;
-    letter-spacing: var(--tracking-tight);
-    color: var(--text-3);
-  }
-
-  .hero-actions {
-    margin-top: var(--space-10);
-    position: relative;
-    z-index: 1;
-  }
-
-  .release {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-    height: 1.875rem;
-    margin-bottom: var(--space-6);
-    padding: 0 var(--space-3) 0 0.25rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-full);
-    font-size: var(--text-xs);
-    color: var(--text-2);
-    transition: border-color var(--duration-1) var(--ease-out), color var(--duration-1) var(--ease-out);
-  }
-
-  .release:hover {
-    color: var(--text);
-    border-color: var(--line-strong);
-  }
-
-  .release .tag {
-    display: inline-flex;
-    align-items: center;
-    height: 1.375rem;
-    padding-inline: var(--space-2);
-    border-radius: var(--radius-full);
-    background: var(--surface-2);
-    color: var(--text);
-    font-size: var(--text-xs);
-  }
-
-  .stage {
-    position: relative;
-    margin-top: clamp(var(--space-12), 7vw, 5.5rem);
-  }
-
-  .stage::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: -12rem -15% 35%;
-    background: radial-gradient(closest-side at 50% 55%, color-mix(in oklch, var(--text) 8%, transparent), transparent);
-    pointer-events: none;
-  }
-
-  :global([data-theme="light"]) .stage::before {
-    display: none;
-  }
-
-  .cta-inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-8);
-  }
-
-  .faq-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    gap: clamp(var(--space-8), 5vw, var(--space-20));
-    align-items: start;
-  }
-
-  .faq-head {
-    display: grid;
-    gap: var(--space-4);
-    justify-items: start;
-  }
-
-  @media (max-width: 900px) {
-    .faq-layout {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-
-  @media (max-width: 520px) {
-    .actions {
-      flex-direction: column;
-      align-items: stretch;
-      width: 100%;
-    }
-  }
-</style>

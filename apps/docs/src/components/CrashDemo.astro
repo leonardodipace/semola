@@ -1,6 +1,6 @@
 ---
+import { Code } from "@astrojs/starlight/components";
 import DemoFrame from "./DemoFrame.astro";
-import Terminal from "./Terminal.astro";
 
 type Props = {
   transcript?: boolean;
@@ -35,7 +35,6 @@ const resumedState = (index: number) => {
   return "done";
 };
 
-// The HTML is the final state, which is also what reduced motion and no-JS show.
 const processA = {
   key: "a",
   label: "Process A",
@@ -130,14 +129,14 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
 
   {transcript && (
     <div class="terminals">
-      <Terminal output={first} title={`Process A, pid ${processA.pid}`} label="Process A output" />
-      <Terminal output={second} title={`Process B, pid ${processB.pid}`} label="Process B output" />
+      <Code code={first} lang="sh" title={`Process A, pid ${processA.pid}`} />
+      <Code code={second} lang="sh" title={`Process B, pid ${processB.pid}`} />
     </div>
   )}
 
   <p class="note">
     <code>{crashStep}</code> runs on both processes, because steps are at-least-once.
-    <a class="link" href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
+    <a href="/docs/workflow#durability-model">Write steps that are safe to repeat</a>.
   </p>
 </div>
 
@@ -263,7 +262,6 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
       timers.push(window.setTimeout(play, length));
     };
 
-    // The last two frames fade the card and reset it; without them it ends on the final state.
     const showFinal = () => {
       reset();
       for (const [, action] of storyFrames().frames.slice(0, -2)) action();
@@ -272,16 +270,20 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
     let visible = false;
 
     const sync = () => {
-      if (visible && !reduced.matches) {
-        if (!playing) play();
+      if (reduced.matches) {
+        if (!playing) return;
+
+        stop();
+        showFinal();
         return;
       }
 
-      if (!playing) return;
+      if (!visible) {
+        stop();
+        return;
+      }
 
-      stop();
-      // Reduced motion turned on mid-loop: show what a page that loads with it shows.
-      if (reduced.matches) showFinal();
+      if (!playing) play();
     };
 
     const observer = new IntersectionObserver(
@@ -303,7 +305,6 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
     container-type: inline-size;
   }
 
-  /* The script fades the whole card out at the end of a pass and resets it. */
   :global(.wf) {
     transition: opacity 400ms var(--ease-out);
   }
@@ -312,7 +313,6 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
     opacity: 0.35;
   }
 
-  /* One status line at a time, picked by the script through data-status. */
   [data-s] {
     visibility: hidden;
   }
@@ -664,7 +664,6 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
     }
   }
 
-  /* Steps after the crash never ran on A: fade them back. */
   .lane[data-state="killed"] .node[data-state="idle"] {
     opacity: 0.5;
   }
@@ -699,9 +698,7 @@ const summary = `Process A runs ${beforeCrash}, then is killed during ${crashSte
     }
   }
 
-  /* Narrow: steps run down the left, one column per process. */
   @container (max-width: 34rem) {
-    /* The status lines are short enough to stay beside the name. */
     :global(.demo.wf .demo-head) {
       flex-direction: row;
       align-items: center;
