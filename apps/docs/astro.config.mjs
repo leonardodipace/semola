@@ -42,6 +42,14 @@ export default defineConfig({
           label: "Utilities",
           items: ["docs/schema", "docs/errors", "docs/logging", "docs/otel", "docs/prompts", "docs/cli", "docs/extra"],
         },
+        {
+          label: "More",
+          items: [
+            { label: "Modules", link: "/modules" },
+            { label: "Why Semola", link: "/why" },
+            { label: "Manifesto", link: "/manifesto" },
+          ],
+        },
       ],
     }),
   ],
