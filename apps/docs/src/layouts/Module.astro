@@ -21,7 +21,7 @@ const page = pageOf(module);
         <nav class="crumbs" aria-label="Breadcrumb">
           <a href="/modules">Modules</a><span aria-hidden="true">/</span><span aria-current="page" class="mono">semola/{module}</span>
         </nav>
-        <h1 class="h-display">{page.headline}</h1>
+        <h1 id="_top" class="h-display">{page.headline}</h1>
         <p class="lead" set:html={page.lead} />
         <div class="actions">
           <a class="btn btn-primary" href={`/docs/${module}`}>Read the reference <Icon name="arrow" size={14} /></a>

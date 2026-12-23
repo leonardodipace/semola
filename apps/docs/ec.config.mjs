@@ -91,6 +91,7 @@ export default defineEcConfig({
     uiFontFamily: "var(--font-mono)",
     uiFontSize: "var(--text-xs)",
     frames: {
+      copyIcon: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5.5' y='5.5' width='8' height='8' rx='1.5'/%3E%3Cpath d='M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5'/%3E%3C/svg%3E")`,
       editorActiveTabBackground: "transparent",
       editorActiveTabBorderColor: "transparent",
       editorActiveTabForeground: "var(--text-2)",

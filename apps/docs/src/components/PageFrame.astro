@@ -1,6 +1,7 @@
 ---
 import Default from "@astrojs/starlight/components/PageFrame.astro";
 import SiteFooter from "./SiteFooter.astro";
+import Toast from "./Toast.astro";
 ---
 <Default>
   <slot name="header" slot="header" />
@@ -8,3 +9,4 @@ import SiteFooter from "./SiteFooter.astro";
   <slot />
 </Default>
 <SiteFooter />
+<Toast />

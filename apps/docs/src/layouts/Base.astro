@@ -6,7 +6,7 @@ type Props = { title: string; description: string };
 const { title, description } = Astro.props;
 ---
 <StarlightPage frontmatter={{ title, description, template: "splash" }}>
-  <div class="not-content" id="_top">
+  <div class="not-content">
     <slot />
   </div>
 </StarlightPage>

@@ -109,12 +109,37 @@
 }
 
 .expressive-code .copy button::after {
-  margin: 0.5rem;
+  margin: 0;
+  mask-position: center;
+  mask-size: 0.875rem;
   background: var(--text-3);
 }
 
 .expressive-code .copy button:hover::after {
   background: var(--text);
+}
+
+.expressive-code .copy button:focus-visible {
+  outline-offset: -2px;
+}
+
+.expressive-code .copy .feedback {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.expressive-code .copy:has(.feedback.show) button::after {
+  background: var(--ok);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.5 3 3 7-7'/%3E%3C/svg%3E");
+}
+
+.expressive-code .frame.is-terminal .copy button {
+  background: var(--terminal-bg);
 }
 
 .capped .expressive-code pre {
@@ -183,6 +208,16 @@
   box-shadow: var(--shadow-md);
 }
 
+[data-theme="light"] .twoslash-popup-container {
+  background: var(--surface-1);
+}
+
+@media (max-width: 500px) {
+  .twoslash-popup-container {
+    max-width: calc(100% - 2.5rem) !important;
+  }
+}
+
 .twoslash-popup-container::before {
   display: none;
 }
@@ -196,6 +231,10 @@
 
 .twoslash-popup-container .twoslash-popup-docs {
   font-family: var(--font-sans);
+}
+
+.twoslash-popup-container .twoslash-popup-code {
+  background: none;
 }
 
 .twoslash-popup-container .twoslash-popup-code-type {

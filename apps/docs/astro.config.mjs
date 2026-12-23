@@ -56,6 +56,7 @@ export default defineConfig({
         PageTitle: "./src/components/PageTitle.astro",
       },
       disable404Route: true,
+      pagefind: { index: { excludeSelectors: [".twoslash-popup-container"] } },
       plugins: [starlightLlmsTxt(), starlightDotMd()],
       sidebar: [
         { label: "Guide", items: ["docs", { label: "Get started", slug: "docs/getting-started" }] },

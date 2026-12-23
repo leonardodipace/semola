@@ -124,6 +124,7 @@ const { managers = false } = Astro.props;
 
   .install :global(.copy) {
     position: static;
+    gap: 0;
     border-left: 1px solid var(--line);
   }
 
@@ -132,10 +133,6 @@ const { managers = false } = Astro.props;
     height: 100%;
     border-radius: 0 var(--radius-full) var(--radius-full) 0;
     background: none;
-  }
-
-  .install :global(.copy button)::after {
-    margin: 0.8125rem 0.9375rem;
   }
 
   @media (max-width: 520px) {

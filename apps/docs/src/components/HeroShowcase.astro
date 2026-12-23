@@ -165,6 +165,12 @@ import Terminal from "./Terminal.astro";
     box-shadow: 0 1px 0 var(--text);
   }
 
+  .outputs :global(.tab [role="tab"]:focus-visible) {
+    border-radius: var(--radius-sm);
+    outline-offset: -3px;
+    box-shadow: none;
+  }
+
   .outputs :global([role="tabpanel"]) {
     flex: 1;
     margin: 0;

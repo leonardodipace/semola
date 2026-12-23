@@ -146,6 +146,10 @@ const runtimes = [
       background-color var(--duration-1) var(--ease-out);
   }
 
+  .works :global([role="tab"]:focus-visible) {
+    outline-offset: -2px;
+  }
+
   .works :global([role="tab"]:hover) {
     color: var(--text-2);
   }

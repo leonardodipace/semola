@@ -81,12 +81,14 @@
   --accent-soft: oklch(1 0 0 / 0.08);
   --accent-glow: color-mix(in oklch, var(--text) 6%, transparent);
 
+  --ok: oklch(0.8 0.13 150);
   --danger: oklch(0.72 0.16 25);
   --danger-soft: oklch(0.72 0.16 25 / 0.14);
 
   --highlight-top: inset 0 1px 0 0 oklch(1 0 0 / 0.05);
   --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.3);
   --shadow-md: 0 1px 2px oklch(0 0 0 / 0.25), 0 4px 12px oklch(0 0 0 / 0.25);
+  --shadow-pop: 0 0 0 1px oklch(1 0 0 / 0.1), 0 8px 24px oklch(0 0 0 / 0.45), 0 24px 48px oklch(0 0 0 / 0.35);
   --shadow-lg: 0 1px 2px oklch(0 0 0 / 0.2), 0 8px 24px oklch(0 0 0 / 0.3), 0 32px 64px oklch(0 0 0 / 0.35);
 
   --selection: oklch(0.7 0.02 265 / 0.35);
@@ -130,12 +132,14 @@
   --accent-soft: oklch(0.2 0.01 265 / 0.07);
   --accent-glow: transparent;
 
+  --ok: oklch(0.5 0.12 150);
   --danger: oklch(0.53 0.18 27);
   --danger-soft: oklch(0.6 0.18 27 / 0.1);
 
   --highlight-top: inset 0 1px 0 0 oklch(1 0 0 / 0.9);
   --shadow-sm: 0 1px 2px oklch(0.2 0.01 265 / 0.06);
   --shadow-md: 0 1px 2px oklch(0.2 0.01 265 / 0.05), 0 4px 12px oklch(0.2 0.01 265 / 0.06);
+  --shadow-pop: 0 0 0 1px oklch(0.2 0.01 265 / 0.1), 0 8px 24px oklch(0.2 0.01 265 / 0.12), 0 24px 48px oklch(0.2 0.01 265 / 0.1);
   --shadow-lg: 0 1px 2px oklch(0.2 0.01 265 / 0.04), 0 8px 24px oklch(0.2 0.01 265 / 0.07), 0 32px 64px oklch(0.2 0.01 265 / 0.08);
 
   --selection: oklch(0.6 0.03 265 / 0.25);
