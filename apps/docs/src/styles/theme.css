@@ -26,7 +26,6 @@
   --text-2: var(--sl-color-gray-2);
   --text-3: var(--sl-color-gray-3);
   --text-4: var(--sl-color-gray-4);
-  --surface-1: var(--sl-color-gray-7, var(--sl-color-gray-6));
   --surface-2: var(--sl-color-gray-6);
   --line: var(--sl-color-hairline);
   --line-strong: var(--sl-color-gray-5);
