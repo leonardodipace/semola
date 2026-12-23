@@ -26,10 +26,10 @@ export default defineConfig({
       weights: ["100 800"],
       styles: ["normal"],
       subsets: ["latin"],
-      display: "optional",
       fallbacks: ["monospace"],
     },
   ],
+  vite: { build: { cssTarget: ["chrome125", "firefox128", "safari17.5"] } },
   integrations: [
     starlight({
       title: "Semola",

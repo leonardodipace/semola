@@ -270,8 +270,9 @@
       linear-gradient(to right, transparent, #000 var(--edge-l)), linear-gradient(to left, transparent, #000 var(--edge-r)),
       linear-gradient(to top, transparent, #000 var(--edge-b));
     mask-composite: intersect;
-    animation: linear both;
     animation-name: edge-l, edge-r, edge-b;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
     animation-timeline: scroll(self inline), scroll(self inline), scroll(self block);
     animation-range-end: 40px, normal, normal;
   }
