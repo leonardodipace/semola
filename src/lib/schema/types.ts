@@ -124,7 +124,6 @@ type ObjectOutputFields<Shape extends ObjectShape> = {
     : never]?: InferOutput<Shape[K]>;
 };
 
-// Deferred for generic shapes; the empty mapped type keeps all-optional outputs from being weak types.
 export type InferObjectOutput<Shape extends ObjectShape> =
   Shape extends ObjectShape
     ? {
