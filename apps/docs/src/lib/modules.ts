@@ -9,13 +9,11 @@ export const MODULES: ModuleInfo[] = [
   {
     name: "pubsub",
     group: "HTTP and jobs",
-
     summary: "Typed messages on a channel, over Redis or in memory for one process and tests.",
   },
   {
     name: "cron",
     group: "HTTP and jobs",
-
     summary: "Cron schedules in your process, through the OS scheduler on Bun, or once per tick across replicas.",
   },
   { name: "redis", group: "HTTP and jobs", summary: "Adapters that let ioredis, node-redis and standalone Valkey GLIDE drive every Redis module." },

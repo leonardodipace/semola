@@ -37,10 +37,10 @@ export default defineConfig({
       sidebar: [
         { label: "Guide", items: ["docs", "docs/getting-started"] },
         { label: "HTTP & Jobs", items: ["docs/api", "docs/queue", "docs/pubsub", "docs/cron", "docs/workflow", "docs/redis"] },
-        { label: "Data & Auth", items: ["docs/orm", "docs/cache", "docs/policy", "docs/i18n"] },
+        { label: "Data & Auth", items: ["docs/orm", "docs/cache", "docs/policy", "docs/i18n", "docs/schema"] },
         {
           label: "Utilities",
-          items: ["docs/schema", "docs/errors", "docs/logging", "docs/otel", "docs/prompts", "docs/cli", "docs/extra"],
+          items: ["docs/errors", "docs/logging", "docs/otel", "docs/prompts", "docs/cli", "docs/extra"],
         },
         {
           label: "More",
