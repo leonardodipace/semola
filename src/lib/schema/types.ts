@@ -124,9 +124,8 @@ type ObjectOutputFields<Shape extends ObjectShape> = {
     : never]?: InferOutput<Shape[K]>;
 };
 
-// The empty mapped type lets all-optional outputs accept values with no shared keys.
+// Deferred for generic shapes; the empty mapped type keeps all-optional outputs from being weak types.
 export type InferObjectOutput<Shape extends ObjectShape> =
-  // Always true, but it defers generic shapes so route helpers can echo a parsed body.
   Shape extends ObjectShape
     ? {
         [K in keyof ObjectOutputFields<Shape>]: ObjectOutputFields<Shape>[K];
