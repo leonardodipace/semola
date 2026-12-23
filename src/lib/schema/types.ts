@@ -114,7 +114,7 @@ type OptionalObjectKey<T> = T extends {
   ? true
   : false;
 
-export type InferObjectOutput<Shape extends ObjectShape> = {
+type ObjectOutputFields<Shape extends ObjectShape> = {
   [K in keyof Shape as OptionalObjectKey<Shape[K]> extends true
     ? never
     : K]: InferOutput<Shape[K]>;
@@ -123,5 +123,12 @@ export type InferObjectOutput<Shape extends ObjectShape> = {
     ? K
     : never]?: InferOutput<Shape[K]>;
 };
+
+export type InferObjectOutput<Shape extends ObjectShape> =
+  Shape extends ObjectShape
+    ? {
+        [K in keyof ObjectOutputFields<Shape>]: ObjectOutputFields<Shape>[K];
+      } & ({} extends ObjectOutputFields<Shape> ? { [K in never]: never } : {})
+    : never;
 
 export type LiteralValue = string | number | boolean | bigint | null;
