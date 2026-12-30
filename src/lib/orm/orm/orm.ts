@@ -15,6 +15,7 @@ import type {
   OrmTableClients,
   RelationsFor,
   StringKeyOf,
+  TableClient,
   TableRelations,
   TableRelationsFor,
   TransactionClient,
@@ -60,7 +61,7 @@ export class Orm<T extends Record<string, Table>, R extends RelationsFor<T>> {
   }
 
   private setTableClient<K extends StringKeyOf<T>>(
-    clients: OrmTableClients<T, R>,
+    clients: Record<K, TableClient<T[K], TableRelationsFor<R, K>>>,
     sql: SqlExecutor,
     tableName: K,
     table: T[K],
