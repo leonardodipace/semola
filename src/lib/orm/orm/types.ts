@@ -129,7 +129,7 @@ export type OrmTableClients<
   T extends Record<string, Table>,
   R extends RelationsFor<T>,
 > = {
-  [K in keyof T]: TableClient<T[K], TableRelationsFor<R, K>>;
+  [K in keyof T]: TableClient<T[K], TableRelationsFor<R, K>, T, R>;
 };
 
 type ColumnRuntimeValue<T extends Column> =
@@ -203,6 +203,9 @@ type ColumnWhere<T extends Column> =
     ? ColumnWhereOperators<T>
     : ColumnValue<T> | ColumnWhereOperators<T>;
 
+// Without this, an array of filters is itself accepted as a filter object.
+type NotArray = { [Symbol.iterator]?: never };
+
 type TableLogicalWhere<
   T extends Table,
   TRelations extends TableRelations = Record<never, never>,
@@ -210,8 +213,8 @@ type TableLogicalWhere<
   [TKey in "$or"]?: TableWhere<T, TRelations>[];
 } & {
   [TKey in "$and" | "$not"]?:
-    | TableWhere<T, TRelations>
-    | TableWhere<T, TRelations>[];
+    | (TableWhere<T, TRelations> & NotArray)
+    | readonly TableWhere<T, TRelations>[];
 };
 
 type RelationWhereFilter<R extends HasMany<Table> | HasOne<Table>> = {
@@ -928,6 +931,11 @@ export type CreateTableClientInput<
   tableHooks?: TableHooks<T, TRelations>;
 };
 
+// A bare TOptions parameter accepts unknown keys; this form stays deferred for generic callers, so wrappers compile.
+type CheckedOptions<TShape, TOptions> = [TOptions] extends [unknown]
+  ? TShape
+  : TOptions;
+
 export type TableClient<
   T extends Table,
   TRelations extends TableRelations = TableRelations,
@@ -942,7 +950,10 @@ export type TableClient<
       TAllRelations
     >,
   >(
-    options?: TOptions,
+    options?: CheckedOptions<
+      FindManyOptions<T, TRelations, TAllTables, TAllRelations>,
+      TOptions
+    >,
   ): Promise<
     Array<FindManyResult<T, TRelations, TOptions, TAllTables, TAllRelations>>
   >;
@@ -955,7 +966,10 @@ export type TableClient<
       TAllRelations
     >,
   >(
-    options?: TOptions,
+    options?: CheckedOptions<
+      FindFirstOptions<T, TRelations, TAllTables, TAllRelations>,
+      TOptions
+    >,
   ): Promise<
     FindFirstResult<T, TRelations, TOptions, TAllTables, TAllRelations>
   >;
@@ -968,7 +982,10 @@ export type TableClient<
       TAllRelations
     >,
   >(
-    options: TOptions,
+    options: CheckedOptions<
+      FindUniqueOptions<T, TRelations, TAllTables, TAllRelations>,
+      TOptions
+    >,
   ): Promise<
     FindUniqueResult<T, TRelations, TOptions, TAllTables, TAllRelations>
   >;
@@ -981,7 +998,10 @@ export type TableClient<
       TAllRelations
     >,
   >(
-    options: TOptions,
+    options: CheckedOptions<
+      CreateOptions<T, TRelations, TAllTables, TAllRelations>,
+      TOptions
+    >,
   ): Promise<CreateResult<T, TRelations, TOptions, TAllTables, TAllRelations>>;
 
   createMany(options: CreateManyOptions<T>): Promise<Array<TableRow<T>>>;
@@ -994,7 +1014,10 @@ export type TableClient<
       TAllRelations
     >,
   >(
-    options: TOptions,
+    options: CheckedOptions<
+      UpdateOptions<T, TRelations, TAllTables, TAllRelations>,
+      TOptions
+    >,
   ): Promise<UpdateResult<T, TRelations, TOptions, TAllTables, TAllRelations>>;
 
   updateMany(
@@ -1009,7 +1032,10 @@ export type TableClient<
       TAllRelations
     >,
   >(
-    options: TOptions,
+    options: CheckedOptions<
+      DeleteOptions<T, TRelations, TAllTables, TAllRelations>,
+      TOptions
+    >,
   ): Promise<DeleteResult<T, TRelations, TOptions, TAllTables, TAllRelations>>;
 
   deleteMany(

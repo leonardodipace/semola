@@ -1,7 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, expectTypeOf, test } from "bun:test";
 import { boolean, enumType, number, string, uuid } from "../column/index.js";
 import { defineTable } from "../table/index.js";
+import type { Table } from "../table/types.js";
 import { createOrm, many, one } from "./index.js";
+import type { TableClient, TableWhere } from "./types.js";
 
 const usersTable = defineTable({
   sqlName: "users",
@@ -523,5 +525,180 @@ describe("nested include options", () => {
     expect(_typed).toBeDefined();
     expect(_badId).toBeDefined();
     await orm.$raw.close();
+  });
+});
+
+describe("unknown keys in method calls", () => {
+  const authorsTable = defineTable({
+    sqlName: "authors",
+    columns: {
+      id: uuid("id").primaryKey(),
+      name: string("name").notNull(),
+      nickname: string("nickname"),
+      done: boolean("done").dbDefault(false),
+    },
+  });
+
+  const booksTable = defineTable({
+    sqlName: "books",
+    columns: {
+      id: uuid("id").primaryKey(),
+      title: string("title").notNull(),
+      authorId: uuid("author_id").notNull(),
+    },
+  });
+
+  const tagsTable = defineTable({
+    sqlName: "tags",
+    columns: {
+      email: string("email").notNull(),
+      bread: string("bread").notNull(),
+    },
+  });
+
+  const tables = { authors: authorsTable, books: booksTable, tags: tagsTable };
+  const plain = createOrm({ client: new Bun.SQL(":memory:"), tables });
+  const related = createOrm({
+    client: new Bun.SQL(":memory:"),
+    tables,
+    relations: {
+      authors: { books: many(() => booksTable) },
+      books: { author: one("authorId", () => authorsTable) },
+    },
+  });
+
+  type AuthorWhere = TableWhere<typeof authorsTable>;
+
+  // Never executed: only real calls, not Parameters<>, go through the generic signatures.
+  const typeCheckOnly = (calls: () => unknown) => {
+    expect(calls).toBeFunction();
+  };
+
+  test("where rejects unknown columns without relations", () => {
+    typeCheckOnly(() => [
+      // @ts-expect-error unknown column
+      plain.authors.findMany({ where: { dnoe: false } }),
+      // @ts-expect-error unknown column
+      plain.authors.findMany({ where: { done: false, dnoe: false } }),
+      // @ts-expect-error unknown column
+      plain.authors.findFirst({ where: { dnoe: false } }),
+      // @ts-expect-error unknown column
+      plain.authors.findUnique({ where: { id: "a", dnoe: false } }),
+      // @ts-expect-error unknown column
+      plain.authors.update({ where: { id: "a", dnoe: false }, data: {} }),
+      // @ts-expect-error unknown column
+      plain.authors.delete({ where: { id: "a", dnoe: false } }),
+      // @ts-expect-error unknown column
+      plain.authors.updateMany({ where: { dnoe: false }, data: {} }),
+      // @ts-expect-error unknown column
+      plain.authors.deleteMany({ where: { dnoe: false } }),
+      // @ts-expect-error unknown column
+      plain.$transaction((tx) => tx.authors.findMany({ where: { nope: 1 } })),
+    ]);
+  });
+
+  test("where rejects unknown columns with relations", () => {
+    typeCheckOnly(() => [
+      // @ts-expect-error unknown column
+      related.authors.findMany({ where: { dnoe: false } }),
+      // @ts-expect-error unknown column
+      related.authors.findMany({ where: { done: false, dnoe: false } }),
+      // @ts-expect-error unknown column on a table left out of relations
+      related.tags.findMany({ where: { dnoe: false } }),
+      // @ts-expect-error unknown column
+      related.authors.findMany({ where: { books: { some: { nope: "x" } } } }),
+      // @ts-expect-error unknown column
+      related.authors.findMany({ where: { books: { every: { nope: "x" } } } }),
+      // @ts-expect-error unknown column
+      related.authors.findMany({ where: { books: { none: { nope: "x" } } } }),
+      related.authors.findMany({
+        // @ts-expect-error unknown column
+        include: { books: { where: { title: "x", nope: "x" } } },
+      }),
+    ]);
+  });
+
+  test("logical where rejects unknown columns", () => {
+    typeCheckOnly(() => [
+      // @ts-expect-error unknown column
+      plain.authors.findMany({ where: { $and: [{ nope: "x" }] } }),
+      // @ts-expect-error unknown column
+      plain.authors.findMany({ where: { $and: { nope: "x" } } }),
+      // @ts-expect-error unknown column
+      plain.authors.findMany({ where: { $or: [{ nope: "x" }] } }),
+      // @ts-expect-error unknown column
+      plain.authors.findMany({ where: { $not: [{ nope: "x" }] } }),
+      // @ts-expect-error unknown column
+      plain.authors.updateMany({ where: { $and: [{ nope: "x" }] }, data: {} }),
+      // @ts-expect-error unknown column
+      plain.authors.deleteMany({ where: { $and: [{ nope: "x" }] } }),
+      // @ts-expect-error unknown column
+      related.authors.findMany({ where: { $and: [{ nope: "x" }] } }),
+      // @ts-expect-error unknown column on a table left out of relations
+      related.tags.findMany({ where: { $and: [{ nope: "x" }] } }),
+      related.authors.findMany({
+        // @ts-expect-error unknown column
+        where: { books: { some: { $and: [{ nope: "x" }] } } },
+      }),
+    ]);
+  });
+
+  test("orderBy and data reject unknown columns", () => {
+    typeCheckOnly(() => [
+      // @ts-expect-error unknown column
+      plain.authors.findMany({ orderBy: { name: "asc", nope: "asc" } }),
+      // @ts-expect-error unknown column on a table with defaults
+      plain.authors.create({ data: { id: "a", name: "x", nmae: "x" } }),
+      // @ts-expect-error unknown column on a table without defaults
+      plain.tags.create({ data: { email: "e", bread: "b", bred: "x" } }),
+      // @ts-expect-error unknown column
+      plain.authors.update({ where: { id: "a" }, data: { done: true, no: 1 } }),
+    ]);
+  });
+
+  test("valid filters compile", () => {
+    const readonlyFilter = { $and: [{ name: "a" }] } as const;
+
+    typeCheckOnly(() => [
+      plain.authors.findMany({ where: { name: { contains: "a" } } }),
+      plain.authors.findMany({ where: { nickname: null, done: true } }),
+      plain.authors.findMany({ where: { nickname: { equals: null } } }),
+      plain.authors.findMany({ where: readonlyFilter }),
+      related.authors.findMany({
+        where: {
+          $or: [{ name: "a" }, { books: { none: {} } }],
+          $and: { name: "a" },
+          $not: [{ done: true }],
+          books: { some: { title: "a" }, every: { id: { in: ["a"] } } },
+        },
+      }),
+      related.books.create({
+        data: { id: "a", title: "b", author: { connect: { id: "c" } } },
+      }),
+    ]);
+  });
+
+  test("generic wrappers pass where and options through", () => {
+    const byWhere = <TWhere extends AuthorWhere>(where: TWhere) =>
+      plain.authors.findMany({ where: { $and: [where, { done: true }] } });
+
+    const byTable = <T extends Table>(
+      client: TableClient<T>,
+      where: TableWhere<T>,
+    ) => client.findMany({ where });
+
+    const byOptions = <
+      const TOptions extends { where?: AuthorWhere; select?: { id: true } },
+    >(
+      options: TOptions,
+    ) => plain.authors.findMany(options);
+
+    const selectId = () => byOptions({ select: { id: true } });
+
+    expectTypeOf<Awaited<ReturnType<typeof selectId>>>().toEqualTypeOf<
+      { id: string }[]
+    >();
+    expect(byWhere).toBeFunction();
+    expect(byTable).toBeFunction();
   });
 });
