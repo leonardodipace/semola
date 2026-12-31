@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LogDataType } from "../core/types.js";
@@ -126,6 +133,44 @@ describe("FileProvider", () => {
 
     expect(readLog("app.0.log")).toBe("a long first message\n");
     expect(readLog("app.1.log")).toBe("two\nthree\n");
+  });
+
+  test("should roll at 10 MB when no size limit is given", () => {
+    const provider = new FileProvider(join(directory, "app.log"), {
+      formatter,
+    });
+
+    writeFileSync(join(directory, "app.0.log"), "");
+    truncateSync(join(directory, "app.0.log"), 10 * 1024 * 1024 - 1);
+
+    provider.execute(createLogData("debug", "fits"));
+    expect(existsSync(join(directory, "app.1.log"))).toBe(false);
+
+    provider.execute(createLogData("debug", "rolled"));
+    expect(readLog("app.1.log")).toBe("rolled\n");
+  });
+
+  test("should continue from the highest numbered file after a restart", () => {
+    writeFileSync(join(directory, "app.2.log"), "older\n");
+    writeFileSync(join(directory, "app.10.log"), "newest\n");
+    writeFileSync(join(directory, "app.1.99.log"), "");
+    writeFileSync(join(directory, "other.99.log"), "");
+
+    const provider = new FileProvider(join(directory, "app.log"), {
+      formatter,
+    });
+
+    provider.execute(createLogData("debug", "after restart"));
+
+    expect(readLog("app.10.log")).toBe("newest\nafter restart\n");
+  });
+
+  test("should not throw on construction when the folder cannot be listed", () => {
+    writeFileSync(join(directory, "blocker"), "");
+
+    expect(() => {
+      new FileProvider(join(directory, "blocker", "app.log"), { formatter });
+    }).not.toThrow();
   });
 
   test("should write the formatted error when formatting fails", () => {
