@@ -22,9 +22,7 @@ export default defineConfig({
     "lib/extra/index": "src/lib/extra/index.ts",
     "lib/schema/index": "src/lib/schema/index.ts",
   },
-  dts: {
-    cjsReexport: true,
-  },
+  dts: true,
   format: ["esm", "cjs"],
   clean: true,
   minify: true,
