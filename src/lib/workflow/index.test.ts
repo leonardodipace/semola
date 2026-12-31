@@ -520,7 +520,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     for (const engine of engines) await engine.stop();
   });
 
-  // B holds the slot with a plain sleep, which frees the only poller. A long
+  // B holds the slot while it sleeps, which frees the only poller. A long
   // step would occupy it, so A could not be claimed and the test would prove
   // nothing about admission.
   test("a sleeper woken while its partition is full waits for a slot", async () => {
@@ -538,7 +538,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
           await step("enter", async () => {
             order.push("enter:A");
           });
-          await durableSleep(150, { releaseSlot: true });
+          await durableSleep(150);
           await step("after-sleep", async () => {
             order.push("after-sleep:A");
           });
@@ -548,7 +548,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
         await step("enter", async () => {
           order.push("enter:B");
         });
-        await durableSleep(300);
+        await durableSleep(300, { releaseSlot: false });
         await step("exit", async () => {
           order.push("exit:B");
         });
@@ -563,6 +563,40 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await waitStatus(wf, "woken-B", "completed", 5000);
 
     expect(order).toEqual(["enter:A", "enter:B", "exit:B", "after-sleep:A"]);
+
+    await wf.stop();
+  });
+
+  test("a retry backoff keeps the slot", async () => {
+    const redis = createRedis();
+    const order: string[] = [];
+    let attempts = 0;
+
+    const wf = defineWorkflow({
+      name: `backoff-slot-${crypto.randomUUID()}`,
+      redis,
+      ...fast,
+      concurrency: 1,
+      retries: 1,
+      retryBackoff: { baseDelay: 300, multiplier: 1, maxDelay: 300 },
+      handler: async ({ executionId, step }) => {
+        await step("work", async () => {
+          order.push(executionId);
+
+          if (executionId !== "flaky") return;
+          if (attempts++ === 0) throw new Error("transient");
+        });
+      },
+    });
+
+    await wf.start({}, { executionId: "flaky" });
+    await waitFor(() => order.length === 1);
+    await wf.start({}, { executionId: "next" });
+
+    await waitStatus(wf, "next", "completed");
+    await waitStatus(wf, "flaky", "completed");
+
+    expect(order).toEqual(["flaky", "flaky", "next"]);
 
     await wf.stop();
   });
@@ -595,7 +629,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
         await step("enter", async () => {
           order.push(`enter:${executionId}`);
         });
-        await durableSleep(sleepMs);
+        await durableSleep(sleepMs, { releaseSlot: false });
         await step("exit", async () => {
           order.push(`exit:${executionId}`);
         });
@@ -1171,7 +1205,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
       concurrency: 1,
       lockTTL: 300,
       handler: async ({ sleep: durableSleep }) => {
-        await durableSleep(600);
+        await durableSleep(600, { releaseSlot: false });
       },
     });
 
@@ -1255,7 +1289,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
         await step("enter", async () => {
           order.push("enter:B");
         });
-        await durableSleep(150);
+        await durableSleep(150, { releaseSlot: false });
         await step("exit", async () => {
           order.push("exit:B");
         });
@@ -1429,12 +1463,10 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     const name = `idle-sleep-${crypto.randomUUID()}`;
     let reads = 0;
 
-    // Sleepers keep their capacity slot, so the cap must fit all of them.
     const wf = defineWorkflow({
       name,
       redis,
       ...fast,
-      concurrency: 50,
       handler: async ({ sleep: durableSleep }) => {
         await durableSleep(60_000);
       },
@@ -2652,7 +2684,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
             active++;
             maxActive = Math.max(maxActive, active);
           });
-          await durableSleep(100);
+          await durableSleep(100, { releaseSlot: false });
           await step("exit", async () => {
             active--;
           });
@@ -2701,7 +2733,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
             active++;
             maxActive = Math.max(maxActive, active);
           });
-          await durableSleep(100);
+          await durableSleep(100, { releaseSlot: false });
           await step("exit", async () => {
             active--;
           });

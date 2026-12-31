@@ -74,8 +74,7 @@ export type WorkflowHandlerContext<TInput> = {
 };
 
 export type WorkflowSleepOptions = {
-  // Frees the capacity slot until the timer is due; the execution is
-  // admitted again (and may queue behind others) before it continues.
+  // Default: true. false keeps the capacity slot for the whole sleep.
   releaseSlot?: boolean;
 };
 

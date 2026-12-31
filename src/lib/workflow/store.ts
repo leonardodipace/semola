@@ -82,7 +82,7 @@ return 1
 // ARGV: token, executionId, due score, slot expiry
 // Releases the lease and lowers (never raises) the due score, so a cancel
 // that lowered it after the last commit is kept. A held capacity slot is kept
-// until the slot expiry (due + lockTTL), so a sleeping execution keeps it with
+// until the slot expiry (due + lockTTL), so a waiting execution keeps it with
 // nobody refreshing it.
 export const RELEASE_LEASE = `
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then

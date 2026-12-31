@@ -352,7 +352,7 @@ const advance = async <TInput, TResult>(
               decision = {
                 type: "waiting",
                 until: state.fireAt,
-                releaseSlot: sleepOptions?.releaseSlot,
+                releaseSlot: sleepOptions?.releaseSlot ?? true,
               };
             } else {
               decision = {

@@ -52,6 +52,8 @@ const { executionId } = await onboard.start({ userId: "u_1" });
 const execution = await onboard.get(executionId);
 ```
 
+A durable `sleep` frees its `concurrency` slot, so other executions of the workflow run while one waits. Pass `{ releaseSlot: false }` to keep the slot during the wait (see [Limit concurrency by partition](#limit-concurrency-by-partition)).
+
 `start()` enqueues work for embedded workers and returns `pending`. Poll `get(executionId)` for the eventual result. Call `stop()` on shutdown.
 
 `startSync()` starts (or attaches to) an execution and waits until it is terminal (`completed` / `failed` / `cancelled`). It does not throw on child failure: read `status` and `error`. Use it inside a parent `step` so replay reuses the memoized child result instead of waiting again.
@@ -449,26 +451,25 @@ await deploy.start({ envId: "staging" }, { partitionKey: "shared" });
 
 Different keys do not share the cap. Same-key executions are limited to `concurrency` across all replicas. Each process also runs at most `concurrency` handlers at a time, whatever the number of keys, so cross-key parallelism comes from running more replicas (or raising `concurrency`).
 
-A durable `sleep` keeps the execution's slot by default. For long waits where the execution does no work, pass `releaseSlot: true` to free the slot until the timer is due:
+A durable `sleep` frees the execution's slot until the timer is due. The execution must then get a slot again before it continues, with no priority over other executions, so while the key is full the sleep interval is a minimum, not a schedule. In a polling loop, each iteration adds events to the execution's history, which is replayed on every wake, so pick an interval that fits how long the wait can last.
+
+To keep the slot, for example so a second rollout to the same environment cannot start while the first one waits, pass `releaseSlot: false`:
 
 ```typescript
-const copyTemplate = defineWorkflow<{ envId: string; jobId: string }, void>({
-  name: "copy-template",
+const rollout = defineWorkflow<{ envId: string }, void>({
+  name: "rollout",
   redis: redisClient,
   concurrency: 1,
   partitionBy: (input) => input.envId,
   handler: async ({ input, step, sleep }) => {
-    while (true) {
-      const done = await step("check-job", () => isJobDone(input.jobId));
-      if (done) return;
+    await step("apply", () => applyDeployment(input.envId));
 
-      await sleep(30_000, { releaseSlot: true });
-    }
+    await sleep(300_000, { releaseSlot: false });
+
+    await step("check-health", () => checkHealth(input.envId));
   },
 });
 ```
-
-When the timer is due, the execution must get a slot again before it continues, with no priority over other executions, so while the key is full the sleep interval is a minimum, not a schedule. Each iteration of a polling loop adds events to the execution's history, which is replayed on every wake, so pick an interval that fits how long the wait can last.
 
 ### Keep terminal history
 
@@ -503,7 +504,7 @@ await onboard.stop();
 
 - `input`, `executionId`, `signal`
 - `step(name, handler, options?)` - durable side effect; handler gets `{ input, signal, fail }`. `options.compensate` undoes a started step on failure or cancel; it gets `{ input, completed, result, signal, fail }` (`result` only when `completed`). Forward `signal` is aborted only by `stop()` or a lost lease. Compensate `signal` is never aborted, so cleanup can finish.
-- `sleep(ms, options?)` - durable timer (survives replay and restarts). It counts as fired once a lease holder sees its fire time pass and records `TimerFired`; it stays fired after that, even if replica clocks disagree. By default the execution keeps its capacity slot while it sleeps; `options.releaseSlot: true` (`WorkflowSleepOptions`) frees it until the timer is due (see [Limit concurrency by partition](#limit-concurrency-by-partition)).
+- `sleep(ms, options?)` - durable timer (survives replay and restarts). It counts as fired once a lease holder sees its fire time pass and records `TimerFired`; it stays fired after that, even if replica clocks disagree. By default the execution frees its capacity slot until the timer is due; `options.releaseSlot: false` (`WorkflowSleepOptions`) keeps it (see [Limit concurrency by partition](#limit-concurrency-by-partition)).
 
 `fail(error)` inside a step marks a non-retryable failure and passes that `Error` to `onError`. Same inside `compensate`. History and status store the failure's `name` and message. `throw new NonRetryableStepError(...)` remains non-retryable without going through `fail`.
 
@@ -515,10 +516,10 @@ await onboard.stop();
 - **`retries`** - step retries before workflow fails (default: 3; `0` = fail on first error)
 - **`retryBackoff`** - `{ baseDelay, multiplier, maxDelay }` (defaults: 1000 / 2x / 30000)
 - **`hooks`** - `onEvent`, `onStart`, `onRetry`, `onError`, `onFail`, `onComplete`, `onCancel` (see [Hooks](#hooks))
-- **`lockTTL`** - execution lease TTL in ms (default: 300000); also how long a crashed replica's execution waits before another replica picks it up, and the grace period on capacity slots. The lease and the slot are renewed every 40% of `lockTTL` while a step runs. When a run stops to wait (`sleep`, retry backoff) the slot is kept (except for a `sleep` with `releaseSlot`, which frees it) until the wait ends plus `lockTTL`, with no process refreshing it; whoever runs the execution next renews it. If every replica is gone, the slot frees itself `lockTTL` after the execution was due. Terminal executions free their slot in the same write that records the final status.
+- **`lockTTL`** - execution lease TTL in ms (default: 300000); also how long a crashed replica's execution waits before another replica picks it up, and the grace period on capacity slots. The lease and the slot are renewed every 40% of `lockTTL` while a step runs. When a run stops for a retry backoff or a `sleep` with `releaseSlot: false`, the slot is kept until the wait ends plus `lockTTL`, with no process refreshing it; whoever runs the execution next renews it. If every replica is gone, the slot frees itself `lockTTL` after the execution was due. Terminal executions free their slot in the same write that records the final status.
 - **`retentionTTL`** - how long terminal executions (`completed` / `failed` / `cancelled`) stay in Redis, in ms (default: 86400000, 24h). `Infinity` keeps them forever. Any other value must be a non-negative number. `0` unlinks immediately after terminal. Pending, running, and compensating keys are never expired. Failed executions can be `resume`d only while they still exist. Retention is applied when the execution becomes terminal, using the replica's settings at that moment; changing `retentionTTL` later does not touch executions that are already terminal.
 - **`retentionMax`** - optional cap on terminal executions per workflow name. Must be a positive integer. Oldest are `UNLINK`ed when the cap is exceeded. Works with or without a finite `retentionTTL`.
-- **`concurrency`** - max running or waiting executions per capacity key across replicas (default: 1), and the number of handlers one process runs at a time. A `sleep` with `releaseSlot` does not count while it waits. Without `partitionBy`, all executions share one pool (key `*`). With `partitionBy`, each key has its own pool of size `concurrency` (no global cap). Each replica admits against its own `concurrency`, so if replicas disagree the effective cap is the max.
+- **`concurrency`** - max executions holding a slot per capacity key across replicas (default: 1), and the number of handlers one process runs at a time. A retry backoff keeps the slot; a `sleep` keeps it only with `releaseSlot: false`. Without `partitionBy`, all executions share one pool (key `*`). With `partitionBy`, each key has its own pool of size `concurrency` (no global cap). Each replica admits against its own `concurrency`, so if replicas disagree the effective cap is the max.
 - **`partitionBy`** - `(input) => string` for per-key concurrency across replicas. Empty keys throw. Replaces the global `concurrency` cap. The key `*` is reserved for the unpartitioned pool.
 - **`pollInterval`** - idle poll backoff ms (default: 100)
 - **`errors`** - error classes `startSync` rebuilds failures into, matched by `name` (see [Fail without retrying](#fail-without-retrying)). A class without its own `name`, one that cannot be constructed without arguments, or two classes with the same `name` throws `WorkflowStoreError`
@@ -531,7 +532,7 @@ Without `partitionBy`, `partitionKey` is stored on meta but capacity stays on th
 
 Failed steps retry with exponential backoff before the workflow is marked `failed`. Default `retries: 3` means 4 total attempts. `retries: 0` fails on the first error. The same retry policy applies to `compensate` handlers, and `onRetry` / `onError` fire for them too with step name `undo:<name>`.
 
-`cancel` is honored during retry backoff and `sleep`, not only between steps. A step that is running when `cancel()` is called keeps going, its outcome is recorded, and the cancel is honored at that write; the forward `signal` is not aborted by cancel. Started steps with `compensate` unwind before status becomes `cancelled`. A cancel during a `sleep` with `releaseSlot` is honored once the execution gets a slot again, so it waits while the key is full. After terminal failure, `resume(executionId)` re-queues the execution unless compensation already ran.
+`cancel` is honored during retry backoff and `sleep`, not only between steps. A step that is running when `cancel()` is called keeps going, its outcome is recorded, and the cancel is honored at that write; the forward `signal` is not aborted by cancel. Started steps with `compensate` unwind before status becomes `cancelled`. A cancel during a `sleep` that freed its slot is honored once the execution gets a slot again, so it waits while the key is full. After terminal failure, `resume(executionId)` re-queues the execution unless compensation already ran.
 
 ### Hooks
 
