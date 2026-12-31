@@ -28,6 +28,8 @@ export type WorkflowExecution<TInput, TResult> = {
   completedAt: number | null;
   failedAt: number | null;
   cancelledAt: number | null;
+  cancelRequestedAt: number | null;
+  partitionKey: string | null;
   steps: StepSnapshot[];
 };
 
@@ -246,6 +248,8 @@ export type WorkflowListItem = {
   completedAt: number | null;
   failedAt: number | null;
   cancelledAt: number | null;
+  cancelRequestedAt: number | null;
+  partitionKey: string | null;
 };
 
 export type WorkflowMeta = {
@@ -287,6 +291,7 @@ export type Workflow<TInput, TResult> = {
   ) => Promise<WorkflowStartSyncResult<TResult>>;
   resume: (executionId: string) => Promise<WorkflowStartResult>;
   get: (executionId: string) => Promise<WorkflowExecution<TInput, TResult>>;
+  history: (executionId: string) => Promise<HistoryEvent[]>;
   cancel: (executionId: string) => Promise<WorkflowCancelResult>;
   stop: () => Promise<void>;
 };

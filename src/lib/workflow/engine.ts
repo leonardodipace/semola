@@ -56,7 +56,7 @@ const DEFAULT_RETRY_BASE = 1000;
 const DEFAULT_RETRY_MULTIPLIER = 2;
 const DEFAULT_RETRY_MAX = 30_000;
 const HEARTBEAT_RATIO = 0.4;
-const GLOBAL_CAPACITY_KEY = "*";
+export const GLOBAL_CAPACITY_KEY = "*";
 
 const plainError: RestoreFailure = ({ name, message }) =>
   Object.assign(new Error(message), { name });

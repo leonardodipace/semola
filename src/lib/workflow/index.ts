@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { mightThrow, mightThrowSync } from "../errors/index.js";
 import { readHash } from "../redis/reply.js";
 import type { RedisClient } from "../redis/types.js";
-import { WorkflowEngine } from "./engine.js";
+import { GLOBAL_CAPACITY_KEY, WorkflowEngine } from "./engine.js";
 import {
   DuplicateWorkflowError,
   NotFoundError,
@@ -49,6 +49,13 @@ const optionalTimestamp = (raw: string) => {
   if (!raw) return null;
 
   return Number(raw);
+};
+
+const storedPartitionKey = (raw: string) => {
+  if (!raw) return null;
+  if (raw === GLOBAL_CAPACITY_KEY) return null;
+
+  return raw;
 };
 
 // An empty name stores nothing to match on, and one inherited from Error or a
@@ -185,6 +192,8 @@ export const listWorkflows = async (
         completedAt: optionalTimestamp(meta.completedAt ?? ""),
         failedAt: optionalTimestamp(meta.failedAt ?? ""),
         cancelledAt: optionalTimestamp(meta.cancelledAt ?? ""),
+        cancelRequestedAt: optionalTimestamp(meta.cancelRequestedAt ?? ""),
+        partitionKey: storedPartitionKey(meta.partitionKey ?? ""),
       });
     }
   } while (cursor !== "0");
@@ -270,8 +279,25 @@ export const getWorkflow = async <TInput = unknown, TResult = unknown>(
     completedAt: optionalTimestamp(meta.completedAt),
     failedAt: optionalTimestamp(meta.failedAt),
     cancelledAt: optionalTimestamp(meta.cancelledAt),
+    cancelRequestedAt: optionalTimestamp(meta.cancelRequestedAt),
+    partitionKey: storedPartitionKey(meta.partitionKey),
     steps,
   };
+};
+
+export const getWorkflowHistory = async (
+  redis: RedisClient,
+  { name, executionId }: WorkflowExecutionRef,
+) => {
+  const store = new WorkflowStore(redis, name);
+
+  const rows = await store.loadHistory(executionId);
+
+  if (rows.length === 0) {
+    throw new NotFoundError(`Workflow execution ${executionId} not found`);
+  }
+
+  return parseHistory(rows).events;
 };
 
 export const cancelWorkflow = async (
@@ -308,7 +334,7 @@ const resolvePartitionKey = <TInput, TResult>(
     return startOptions.partitionKey;
   }
 
-  if (!options.partitionBy) return "*";
+  if (!options.partitionBy) return GLOBAL_CAPACITY_KEY;
 
   const partitionKey = options.partitionBy(workflowInput);
 
@@ -435,6 +461,9 @@ export const defineWorkflow = <TInput, TResult = void>(
       name: options.name,
       executionId,
     });
+
+  const history = (executionId: string) =>
+    getWorkflowHistory(options.redis, { name: options.name, executionId });
 
   const cancel = (executionId: string) =>
     cancelWorkflow(options.redis, { name: options.name, executionId });
@@ -572,6 +601,7 @@ export const defineWorkflow = <TInput, TResult = void>(
     startSync,
     resume,
     get,
+    history,
     cancel,
     stop,
   };
