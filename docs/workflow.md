@@ -52,11 +52,11 @@ const { executionId } = await onboard.start({ userId: "u_1" });
 const execution = await onboard.get(executionId);
 ```
 
-A durable `sleep` frees its `concurrency` slot, so other executions of the workflow run while one waits. Pass `{ releaseSlot: false }` to keep the slot during the wait (see [Limit concurrency by partition](#limit-concurrency-by-partition)).
-
 `start()` enqueues work for embedded workers and returns `pending`. Poll `get(executionId)` for the eventual result. Call `stop()` on shutdown.
 
 `startSync()` starts (or attaches to) an execution and waits until it is terminal (`completed` / `failed` / `cancelled`). It does not throw on child failure: read `status` and `error`. Use it inside a parent `step` so replay reuses the memoized child result instead of waiting again.
+
+A durable `sleep` frees its `concurrency` slot, so other executions of the workflow run while one waits. Pass `{ releaseSlot: false }` to keep the slot during the wait (see [Limit concurrency by partition](#limit-concurrency-by-partition)).
 
 ## Durability model
 
@@ -451,7 +451,7 @@ await deploy.start({ envId: "staging" }, { partitionKey: "shared" });
 
 Different keys do not share the cap. Same-key executions are limited to `concurrency` across all replicas. Each process also runs at most `concurrency` handlers at a time, whatever the number of keys, so cross-key parallelism comes from running more replicas (or raising `concurrency`).
 
-A durable `sleep` frees the execution's slot until the timer is due. The execution must then get a slot again before it continues, with no priority over other executions, so while the key is full the sleep interval is a minimum, not a schedule. In a polling loop, each iteration adds events to the execution's history, which is replayed on every wake, so pick an interval that fits how long the wait can last.
+A durable `sleep` frees the execution's slot until the timer is due. The execution must then get a slot again before it continues, with no priority over other executions, so while the key is full the sleep interval is a minimum, not a schedule. If you poll by sleeping in a loop, each iteration adds events to the execution's history, which is replayed on every wake, so pick an interval that fits how long the wait can last.
 
 To keep the slot, for example so a second rollout to the same environment cannot start while the first one waits, pass `releaseSlot: false`:
 
