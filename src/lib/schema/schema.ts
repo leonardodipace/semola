@@ -1220,7 +1220,7 @@ export const literal = <const T extends LiteralValue>(value: T) => {
 export const enumValues = <const T extends readonly [string, ...string[]]>(
   values: T,
 ) => {
-  return new EnumSchema(values);
+  return new EnumSchema<T[number]>(values);
 };
 
 export const array = <Output>(element: SchemaBase<Output>) => {

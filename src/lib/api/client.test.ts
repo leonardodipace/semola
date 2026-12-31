@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { z } from "zod";
-import { object, optional, string } from "../schema/schema.js";
+import { enumValues, object, optional, string } from "../schema/schema.js";
 import { Api } from "./api.js";
 import { ApiClient } from "./client.js";
 import { ApiClientError } from "./errors.js";
@@ -96,7 +96,11 @@ describe("ApiClient", () => {
 
   test("infers plain shapes from semola schemas", async () => {
     const api = new Api();
-    const User = object({ id: string(), nick: optional(string()) });
+    const User = object({
+      id: string(),
+      nick: optional(string()),
+      role: enumValues(["admin", "member"]),
+    });
 
     const update = api.defineRoute({
       path: "/users/:id",
@@ -112,6 +116,7 @@ describe("ApiClient", () => {
         expectTypeOf(c.req.body).toEqualTypeOf<{
           id: string;
           nick?: string;
+          role: "admin" | "member";
         }>();
         expectTypeOf(c.req.query).toEqualTypeOf<{ q: string; page?: string }>();
 
@@ -127,11 +132,15 @@ describe("ApiClient", () => {
 
     const user = await client.update({
       params: { id: "1" },
-      body: { id: "1" },
+      body: { id: "1", role: "admin" },
       query: { q: "semola" },
     });
 
-    expectTypeOf(user).toEqualTypeOf<{ id: string; nick?: string }>();
+    expectTypeOf(user).toEqualTypeOf<{
+      id: string;
+      nick?: string;
+      role: "admin" | "member";
+    }>();
   });
 
   test("resolves group prefixes after mount", async () => {

@@ -3,6 +3,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { InferOutput as ApiInferOutput } from "../api/types.js";
 import {
   array,
+  enumValues,
   number,
   object,
   optional,
@@ -80,6 +81,18 @@ describe("Standard Schema type inference", () => {
       tags: { name: string }[];
       contact: { email: string } | { phone: string };
       pair: readonly [{ x: number }, string];
+    }>();
+  });
+
+  test("enum output is the union of its members", () => {
+    const inline = enumValues(["en", "it"]);
+    const explicit = enumValues(["en", "it"] as const);
+    const inObject = object({ locale: enumValues(["en", "it"]) });
+
+    expectTypeOf(inline.parse("en")).toEqualTypeOf<"en" | "it">();
+    expectTypeOf(explicit.parse("en")).toEqualTypeOf<"en" | "it">();
+    expectTypeOf(inObject.parse({ locale: "en" })).toEqualTypeOf<{
+      locale: "en" | "it";
     }>();
   });
 
