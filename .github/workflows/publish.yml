@@ -32,6 +32,13 @@ jobs:
           bun test
           bun run build
 
+      - name: Check every entry loads with require()
+        run: |
+          node -e '
+            const { name, exports } = require("./package.json");
+            for (const entry of Object.keys(exports)) require(name + entry.slice(1));
+          '
+
       - name: Resolve npm tag
         id: meta
         run: |
