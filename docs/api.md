@@ -237,7 +237,7 @@ api.defineSSERoute({
 
 String `data` is sent raw; other values are JSON-encoded. Omit `data` and set `comment` to write SSE comment lines (for example heartbeats): `{ comment: "keep-alive" }` becomes `: keep-alive\n\n`.
 
-`c.signal` aborts when the client disconnects (or when `c.raw.signal` aborts). `gen.return()` on cancel does not wake a suspended `await`, so race long waits against `c.signal` and return early - otherwise `finally` and subscription cleanup stay pending until that await settles.
+`c.signal` aborts when the client disconnects (or when `c.raw.signal` aborts). `gen.return()` on cancel does not wake a suspended `await`, so race long waits against `c.signal` and return early - otherwise `finally` and subscription cleanup stay pending until that await settles. On Workers, a disconnect during a quiet stream may go unnoticed until the next write.
 
 ```typescript
 api.defineSSERoute({
@@ -256,6 +256,8 @@ api.defineSSERoute({
   },
 });
 ```
+
+`serve()` keeps SSE streams open however long they stay quiet. If you start Bun's server yourself, see [Other runtimes](#other-runtimes).
 
 ## OpenAPI
 
@@ -398,7 +400,7 @@ Headers from middleware and the route are copied onto the returned `Response`.
 
 ### Start a server
 
-`serve()` starts an HTTP server and resolves to `{ port, url, stop }`. The optional callback receives the same object. `stop()` lets in-flight requests finish; `stop(true)` closes every connection at once. On Bun it uses `Bun.serve`, on Node `node:http`. Both route through `api.fetch`, so matching and params behave the same on every runtime.
+`serve()` starts an HTTP server and resolves to `{ port, url, stop }`. The optional callback receives the same object. `stop()` waits for in-flight requests, including open SSE streams; `stop(true)` closes every connection at once. On Bun it uses `Bun.serve`, on Node `node:http`. Both route through `api.fetch`, so matching and params behave the same on every runtime.
 
 ```typescript
 const server = await api.serve(3000);
@@ -425,6 +427,13 @@ Run it with `bun server.ts` (port from `PORT`, default 3000), deploy it as a Wor
 Bun.serve({ port: 3000, fetch: api.fetch });
 
 Deno.serve({ port: 3000 }, api.fetch);
+```
+
+Bun closes connections that stay quiet for 10 seconds, including SSE streams. With `Bun.serve` or a default export, set `idleTimeout: 0`, which lifts the limit for every route:
+
+```typescript
+// server.ts
+export default { fetch: api.fetch, idleTimeout: 0 };
 ```
 
 Node needs 22.3 or newer for `serve()`. On Node, `serve()` reads the whole request body before calling the handler and answers 413 past 128MB, the default limit of `Bun.serve`. Node's default `requestTimeout` (300 seconds to receive a whole request) also applies.

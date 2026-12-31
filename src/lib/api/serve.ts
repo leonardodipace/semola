@@ -7,7 +7,20 @@ import type { ApiServer, RequestHandler } from "./types.js";
 // Routes through api.fetch like every other runtime, so matching and params
 // behave the same everywhere.
 export const serveWithBun = (port: number, handler: RequestHandler) => {
-  const server = Bun.serve({ port, fetch: handler });
+  const server = Bun.serve({
+    port,
+    fetch: async (req, bunServer) => {
+      const response = await handler(req);
+      const contentType = response.headers.get("content-type");
+
+      // Bun closes connections after 10 quiet seconds, normal for an event stream.
+      if (contentType?.startsWith("text/event-stream")) {
+        bunServer.timeout(req, 0);
+      }
+
+      return response;
+    },
+  });
 
   const apiServer: ApiServer = {
     port: server.port ?? port,
