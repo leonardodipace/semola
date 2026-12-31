@@ -12,184 +12,76 @@
   },
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.mts",
-        "default": "./dist/index.mjs"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
     },
     "./errors": {
-      "import": {
-        "types": "./dist/lib/errors/index.d.mts",
-        "default": "./dist/lib/errors/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/errors/index.d.cts",
-        "default": "./dist/lib/errors/index.cjs"
-      }
+      "types": "./dist/lib/errors/index.d.mts",
+      "default": "./dist/lib/errors/index.mjs"
     },
     "./cache": {
-      "import": {
-        "types": "./dist/lib/cache/index.d.mts",
-        "default": "./dist/lib/cache/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/cache/index.d.cts",
-        "default": "./dist/lib/cache/index.cjs"
-      }
+      "types": "./dist/lib/cache/index.d.mts",
+      "default": "./dist/lib/cache/index.mjs"
     },
     "./otel": {
-      "import": {
-        "types": "./dist/lib/otel/index.d.mts",
-        "default": "./dist/lib/otel/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/otel/index.d.cts",
-        "default": "./dist/lib/otel/index.cjs"
-      }
+      "types": "./dist/lib/otel/index.d.mts",
+      "default": "./dist/lib/otel/index.mjs"
     },
     "./i18n": {
-      "import": {
-        "types": "./dist/lib/i18n/index.d.mts",
-        "default": "./dist/lib/i18n/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/i18n/index.d.cts",
-        "default": "./dist/lib/i18n/index.cjs"
-      }
+      "types": "./dist/lib/i18n/index.d.mts",
+      "default": "./dist/lib/i18n/index.mjs"
     },
     "./policy": {
-      "import": {
-        "types": "./dist/lib/policy/index.d.mts",
-        "default": "./dist/lib/policy/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/policy/index.d.cts",
-        "default": "./dist/lib/policy/index.cjs"
-      }
+      "types": "./dist/lib/policy/index.d.mts",
+      "default": "./dist/lib/policy/index.mjs"
     },
     "./api": {
-      "import": {
-        "types": "./dist/lib/api/index.d.mts",
-        "default": "./dist/lib/api/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/api/index.d.cts",
-        "default": "./dist/lib/api/index.cjs"
-      }
+      "types": "./dist/lib/api/index.d.mts",
+      "default": "./dist/lib/api/index.mjs"
     },
     "./queue": {
-      "import": {
-        "types": "./dist/lib/queue/index.d.mts",
-        "default": "./dist/lib/queue/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/queue/index.d.cts",
-        "default": "./dist/lib/queue/index.cjs"
-      }
+      "types": "./dist/lib/queue/index.d.mts",
+      "default": "./dist/lib/queue/index.mjs"
     },
     "./pubsub": {
-      "import": {
-        "types": "./dist/lib/pubsub/index.d.mts",
-        "default": "./dist/lib/pubsub/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/pubsub/index.d.cts",
-        "default": "./dist/lib/pubsub/index.cjs"
-      }
+      "types": "./dist/lib/pubsub/index.d.mts",
+      "default": "./dist/lib/pubsub/index.mjs"
     },
     "./redis": {
-      "import": {
-        "types": "./dist/lib/redis/index.d.mts",
-        "default": "./dist/lib/redis/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/redis/index.d.cts",
-        "default": "./dist/lib/redis/index.cjs"
-      }
+      "types": "./dist/lib/redis/index.d.mts",
+      "default": "./dist/lib/redis/index.mjs"
     },
     "./cron": {
-      "import": {
-        "types": "./dist/lib/cron/index.d.mts",
-        "default": "./dist/lib/cron/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/cron/index.d.cts",
-        "default": "./dist/lib/cron/index.cjs"
-      }
+      "types": "./dist/lib/cron/index.d.mts",
+      "default": "./dist/lib/cron/index.mjs"
     },
     "./logging": {
-      "import": {
-        "types": "./dist/lib/logging/index.d.mts",
-        "default": "./dist/lib/logging/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/logging/index.d.cts",
-        "default": "./dist/lib/logging/index.cjs"
-      }
+      "types": "./dist/lib/logging/index.d.mts",
+      "default": "./dist/lib/logging/index.mjs"
     },
     "./prompts": {
-      "import": {
-        "types": "./dist/lib/prompts/index.d.mts",
-        "default": "./dist/lib/prompts/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/prompts/index.d.cts",
-        "default": "./dist/lib/prompts/index.cjs"
-      }
+      "types": "./dist/lib/prompts/index.d.mts",
+      "default": "./dist/lib/prompts/index.mjs"
     },
     "./cli": {
-      "import": {
-        "types": "./dist/lib/cli/index.d.mts",
-        "default": "./dist/lib/cli/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/cli/index.d.cts",
-        "default": "./dist/lib/cli/index.cjs"
-      }
+      "types": "./dist/lib/cli/index.d.mts",
+      "default": "./dist/lib/cli/index.mjs"
     },
     "./workflow": {
-      "import": {
-        "types": "./dist/lib/workflow/index.d.mts",
-        "default": "./dist/lib/workflow/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/workflow/index.d.cts",
-        "default": "./dist/lib/workflow/index.cjs"
-      }
+      "types": "./dist/lib/workflow/index.d.mts",
+      "default": "./dist/lib/workflow/index.mjs"
     },
     "./orm": {
-      "import": {
-        "types": "./dist/lib/orm/index.d.mts",
-        "default": "./dist/lib/orm/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/orm/index.d.cts",
-        "default": "./dist/lib/orm/index.cjs"
-      }
+      "types": "./dist/lib/orm/index.d.mts",
+      "default": "./dist/lib/orm/index.mjs"
     },
     "./extra": {
-      "import": {
-        "types": "./dist/lib/extra/index.d.mts",
-        "default": "./dist/lib/extra/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/extra/index.d.cts",
-        "default": "./dist/lib/extra/index.cjs"
-      }
+      "types": "./dist/lib/extra/index.d.mts",
+      "default": "./dist/lib/extra/index.mjs"
     },
     "./schema": {
-      "import": {
-        "types": "./dist/lib/schema/index.d.mts",
-        "default": "./dist/lib/schema/index.mjs"
-      },
-      "require": {
-        "types": "./dist/lib/schema/index.d.cts",
-        "default": "./dist/lib/schema/index.cjs"
-      }
+      "types": "./dist/lib/schema/index.d.mts",
+      "default": "./dist/lib/schema/index.mjs"
     }
   },
   "workspaces": [
