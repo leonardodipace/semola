@@ -23,7 +23,7 @@ export default defineConfig({
     "lib/schema/index": "src/lib/schema/index.ts",
   },
   dts: true,
-  format: ["esm", "cjs"],
+  format: "esm",
   clean: true,
   minify: true,
 });
