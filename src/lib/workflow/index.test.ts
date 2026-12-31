@@ -1260,7 +1260,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await wf.stop();
   });
 
-  test("cancel during a released sleep waits for a slot when the key is full", async () => {
+  test("cancel during a default sleep waits for a slot when the key is full", async () => {
     const redis = createRedis();
     const order: string[] = [];
 
@@ -1282,7 +1282,7 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
               },
             },
           );
-          await durableSleep(60_000, { releaseSlot: true });
+          await durableSleep(60_000);
           return;
         }
 

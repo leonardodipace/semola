@@ -153,7 +153,7 @@ const parent = defineWorkflow<{ userId: string }, { ok: true }>({
 
 ### Cancel an execution
 
-`cancel()` records the request; it does not abort a step that is running. The return value may still be `pending`, `running`, or `compensating`. Cancelling a `completed` / `failed` / `cancelled` or `compensating` execution changes nothing and returns its current status. Poll until status is `cancelled`, or `failed` if compensation itself exhausts retries.
+`cancel()` records the request; it does not abort a step that is running. A sleeping execution that freed its `concurrency` slot needs a free one before it is cancelled, so it waits while other executions hold them all. The return value may still be `pending`, `running`, or `compensating`. Cancelling a `completed` / `failed` / `cancelled` or `compensating` execution changes nothing and returns its current status. Poll until status is `cancelled`, or `failed` if compensation itself exhausts retries.
 
 ```typescript
 const requested = await onboard.cancel(executionId);
