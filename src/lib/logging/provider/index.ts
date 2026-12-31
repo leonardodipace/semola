@@ -1,4 +1,10 @@
-import { appendFileSync, existsSync, mkdirSync, statSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { mightThrowSync } from "../../errors/index.js";
 import { PROVIDER_OPTION_DEFAULT } from "../core/index.js";
@@ -12,7 +18,7 @@ import type {
   TimeBasedPolicyType,
 } from "./types.js";
 
-const DEFAULT_MAX_SIZE = 4 * 1024; // 4KB
+const DEFAULT_MAX_SIZE = 10 * 1024 * 1024; // 10MB
 
 const DurationUnit = {
   hour: 1000 * 60 * 60,
@@ -62,7 +68,7 @@ export class FileProvider extends LoggerProvider {
     this.policy = options.policy ?? FILE_PROVIDER_OPTION_DEFAULT.policy;
 
     this.filePath = file;
-    this.counter = 0;
+    this.counter = this.findLatestCounter();
     this.file = this.createNewFileName();
   }
 
@@ -173,19 +179,40 @@ export class FileProvider extends LoggerProvider {
     return extname(this.filePath) === ".json";
   }
 
+  private findLatestCounter() {
+    const [error, names] = mightThrowSync(() => {
+      return readdirSync(dirname(this.filePath));
+    });
+
+    if (error) return 0;
+
+    let latest = 0;
+
+    for (const name of names) {
+      const counter = Number(name.split(".").at(-2));
+
+      if (name !== this.numberedFileName(counter)) continue;
+      if (counter > latest) latest = counter;
+    }
+
+    return latest;
+  }
+
+  private numberedFileName(counter: number) {
+    const fileInfo = basename(this.filePath).split(".");
+    const extension = fileInfo.pop();
+
+    return [...fileInfo, counter, extension].join(".");
+  }
+
   private createNewFileName() {
-    const fileName = basename(this.filePath);
     const directory = dirname(this.filePath);
 
     if (!existsSync(directory)) {
       mkdirSync(directory, { recursive: true });
     }
 
-    const fileInfo = fileName.split(".");
-    const extension = fileInfo.pop();
-    const newFileName = [...fileInfo, this.counter, extension].join(".");
-
-    return join(directory, newFileName);
+    return join(directory, this.numberedFileName(this.counter));
   }
 }
 

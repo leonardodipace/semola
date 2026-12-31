@@ -54,17 +54,19 @@ const log = new Logger("worker", [
 
 `FileProvider` accepts a path and optional rotation `policy` (size-based by default, or time-based). A `.json` path writes simple JSON lines.
 
+By default, `FileProvider` starts a new file once the current one reaches 10 MB. Set `maxSize`, in bytes, to change that. After a restart, it continues from the highest numbered file for that path.
+
 ## Examples
 
 ### Console and file providers
 
-Info-and-higher entries go to the console, while the file provider writes and rotates `api.0.log`.
+Info-and-higher entries go to the console, while the file provider starts a new file once the current one reaches 50 MB.
 
 ```typescript
 const log = new Logger("api", [
   new ConsoleProvider({ level: "info" }),
   new FileProvider("./logs/api.log", {
-    policy: { type: "size" },
+    policy: { type: "size", maxSize: 50 * 1024 * 1024 },
   }),
 ]);
 
