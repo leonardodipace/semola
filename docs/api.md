@@ -237,7 +237,7 @@ api.defineSSERoute({
 
 String `data` is sent raw; other values are JSON-encoded. Omit `data` and set `comment` to write SSE comment lines (for example heartbeats): `{ comment: "keep-alive" }` becomes `: keep-alive\n\n`.
 
-`c.signal` aborts when the client disconnects (or when `c.raw.signal` aborts). `gen.return()` on cancel does not wake a suspended `await`, so race long waits against `c.signal` and return early - otherwise `finally` and subscription cleanup stay pending until that await settles. On Workers, a disconnect during a quiet stream may go unnoticed until the next write.
+`c.signal` aborts when the client disconnects (or when `c.raw.signal` aborts). `gen.return()` on cancel does not wake a suspended `await`, so race long waits against `c.signal` and return early - otherwise `finally` and subscription cleanup stay pending until that await settles.
 
 ```typescript
 api.defineSSERoute({
