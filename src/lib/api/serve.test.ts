@@ -331,6 +331,98 @@ describe("Api.serve", () => {
     expect(await events.text()).toBe("data: first\n\ndata: later\n\n");
   }, 20_000);
 
+  const runtimes = [
+    ["Bun", (api: Api) => api.serve(0)],
+    ["node:http", (api: Api) => serveWithNode(0, api.fetch)],
+  ] as const;
+
+  test.each(
+    runtimes,
+  )("ends open SSE streams when stopped on %s", async (_, serve) => {
+    const api = createApi();
+    const aborted = Promise.withResolvers<void>();
+
+    api.defineSSERoute({
+      path: "/events",
+      handler: async function* (c) {
+        c.signal.addEventListener("abort", () => aborted.resolve());
+        yield { data: "first" };
+        await new Promise(() => {});
+      },
+    });
+
+    const tokens = async function* () {
+      yield "data: token\n\n";
+      await new Promise(() => {});
+    };
+
+    api.defineRoute({
+      path: "/tokens",
+      method: "GET",
+      handler: () => {
+        return new Response(tokens(), {
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      },
+    });
+
+    server = await serve(api);
+
+    const events = await fetch(new URL("/events", server.url));
+    const handBuilt = await fetch(new URL("/tokens", server.url));
+
+    await server.stop();
+    await aborted.promise;
+
+    expect(await events.text()).toBe("data: first\n\n");
+    expect(await handBuilt.text()).toBe("data: token\n\n");
+  });
+
+  test.each(
+    runtimes,
+  )("breaks a failing SSE stream for the client on %s", async (_, serve) => {
+    spyOn(console, "error").mockImplementation(() => {});
+
+    const api = createApi();
+
+    api.defineSSERoute({
+      path: "/events",
+      handler: async function* () {
+        yield { data: "first" };
+        throw new Error("source failed");
+      },
+    });
+
+    server = await serve(api);
+
+    const text = fetch(new URL("/events", server.url)).then((res) =>
+      res.text(),
+    );
+
+    await expect(text).rejects.toThrow();
+  });
+
+  test.each(
+    runtimes,
+  )("aborts an SSE handler after a HEAD request on %s", async (_, serve) => {
+    const api = createApi();
+    const aborted = Promise.withResolvers<void>();
+
+    api.defineSSERoute({
+      path: "/events",
+      handler: async function* (c) {
+        c.signal.addEventListener("abort", () => aborted.resolve());
+        yield { data: "first" };
+        await new Promise(() => {});
+      },
+    });
+
+    server = await serve(api);
+
+    await fetch(new URL("/events", server.url), { method: "HEAD" });
+    await aborted.promise;
+  });
+
   test("rejects at startup when routes are misconfigured", async () => {
     const api = createApi();
 
@@ -467,10 +559,12 @@ agent.destroy();
 
 const inFlight = fetch(new URL("/slow-ok", server.url)).then((res) => res.text());
 const inFlightStream = fetch(new URL("/slow-stream", server.url)).then((res) => res.text());
+const openEvents = fetch(new URL("/events", server.url)).then((res) => res.text());
 await new Promise((resolve) => setTimeout(resolve, 50));
 const stopStarted = Date.now();
 const stopped = server.stop();
 result.gracefulStop = [await inFlight, await inFlightStream];
+result.endedEvents = (await openEvents).endsWith("data: tick\\n\\n");
 await stopped;
 result.stoppedQuickly = Date.now() - stopStarted < 2000;
 console.log(JSON.stringify(result));
@@ -503,6 +597,7 @@ describe.skipIf(!Bun.which("node"))("on real Node", () => {
       oversized: "413",
       hopHeaders: "keep-alive timeout=5",
       gracefulStop: ["finished", "ab"],
+      endedEvents: true,
       stoppedQuickly: true,
       proxied: "200 5",
       unreadBody: "401 no",
