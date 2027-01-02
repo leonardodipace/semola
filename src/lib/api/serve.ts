@@ -12,9 +12,10 @@ export const serveWithBun = (port: number, handler: RequestHandler) => {
     fetch: async (req, bunServer) => {
       const response = await handler(req);
       const contentType = response.headers.get("content-type");
+      const isEventStream = contentType?.startsWith("text/event-stream");
 
       // Bun closes connections after 10 quiet seconds, normal for an event stream.
-      if (contentType?.startsWith("text/event-stream")) {
+      if (isEventStream) {
         bunServer.timeout(req, 0);
       }
 
