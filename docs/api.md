@@ -237,7 +237,7 @@ api.defineSSERoute({
 
 String `data` is sent raw; other values are JSON-encoded. Omit `data` and set `comment` to write SSE comment lines (for example heartbeats): `{ comment: "keep-alive" }` becomes `: keep-alive\n\n`.
 
-`c.signal` aborts when the client disconnects (or when `c.raw.signal` aborts). `gen.return()` on cancel does not wake a suspended `await`, so race long waits against `c.signal` and return early - otherwise `finally` and subscription cleanup stay pending until that await settles.
+`c.signal` aborts when the client disconnects or the server from `serve()` is stopped (or when `c.raw.signal` aborts). `gen.return()` on cancel does not wake a suspended `await`, so race long waits against `c.signal` and return early - otherwise `finally` and subscription cleanup stay pending until that await settles.
 
 ```typescript
 api.defineSSERoute({
@@ -400,7 +400,7 @@ Headers from middleware and the route are copied onto the returned `Response`.
 
 ### Start a server
 
-`serve()` starts an HTTP server and resolves to `{ port, url, stop }`. The optional callback receives the same object. `stop()` waits for in-flight requests, including open SSE streams; `stop(true)` closes every connection at once. On Bun it uses `Bun.serve`, on Node `node:http`. Both route through `api.fetch`, so matching and params behave the same on every runtime.
+`serve()` starts an HTTP server and resolves to `{ port, url, stop }`. The optional callback receives the same object. `stop()` lets in-flight requests finish and ends open SSE streams; `stop(true)` closes every connection at once. On Bun it uses `Bun.serve`, on Node `node:http`. Both route through `api.fetch`, so matching and params behave the same on every runtime.
 
 ```typescript
 const server = await api.serve(3000);

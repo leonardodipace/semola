@@ -4,18 +4,64 @@ import { mightThrow, mightThrowSync } from "../errors/index.js";
 import { PayloadTooLargeError, UnsupportedRuntimeError } from "./errors.js";
 import type { ApiServer, RequestHandler } from "./types.js";
 
+const isEventStream = (response: Response) => {
+  const contentType = response.headers.get("content-type");
+
+  return contentType?.startsWith("text/event-stream");
+};
+
+const pipeUntilStopped = async (
+  source: ReadableStream,
+  target: WritableStream,
+  signal: AbortSignal,
+) => {
+  const [error] = await mightThrow(
+    source.pipeTo(target, { signal, preventAbort: true, preventCancel: true }),
+  );
+
+  // null marks success. A cancelled stream can reject with undefined.
+  if (error === null) return;
+
+  // Not awaited: a generator stuck on an await never finishes cancelling.
+  void mightThrow(source.cancel(error));
+
+  if (signal.aborted) {
+    await mightThrow(target.close());
+    return;
+  }
+
+  await mightThrow(target.abort(error));
+};
+
+// Event streams can stay open forever, so stop() ends them instead of waiting.
+const endStreamsOnStop = (handler: RequestHandler, signal: AbortSignal) => {
+  return async (request: Request) => {
+    const response = await handler(request);
+
+    if (!response.body) return response;
+    if (!isEventStream(response)) return response;
+
+    const { readable, writable } = new TransformStream();
+
+    void pipeUntilStopped(response.body, writable, signal);
+
+    return new Response(readable, response);
+  };
+};
+
 // Routes through api.fetch like every other runtime, so matching and params
 // behave the same everywhere.
 export const serveWithBun = (port: number, handler: RequestHandler) => {
+  const stopping = new AbortController();
+  const handle = endStreamsOnStop(handler, stopping.signal);
+
   const server = Bun.serve({
     port,
     fetch: async (req, bunServer) => {
-      const response = await handler(req);
-      const contentType = response.headers.get("content-type");
-      const isEventStream = contentType?.startsWith("text/event-stream");
+      const response = await handle(req);
 
       // Bun closes connections after 10 quiet seconds, normal for an event stream.
-      if (isEventStream) {
+      if (isEventStream(response)) {
         bunServer.timeout(req, 0);
       }
 
@@ -26,7 +72,11 @@ export const serveWithBun = (port: number, handler: RequestHandler) => {
   const apiServer: ApiServer = {
     port: server.port ?? port,
     url: server.url,
-    stop: (force = false) => server.stop(force),
+    stop: (force = false) => {
+      stopping.abort();
+
+      return server.stop(force);
+    },
   };
 
   return apiServer;
@@ -261,7 +311,8 @@ export const serveWithNode = (port: number, handler: RequestHandler) => {
 
   const { createServer } = process.getBuiltinModule("node:http");
 
-  let stopping = false;
+  const stopping = new AbortController();
+  const handle = endStreamsOnStop(handler, stopping.signal);
 
   // Handler errors and responses Node cannot send (Response.error() has status
   // 0) land here, so one bad request never crashes the process.
@@ -269,12 +320,12 @@ export const serveWithNode = (port: number, handler: RequestHandler) => {
     // While stopping, close each connection once its response is done, so a
     // graceful stop does not wait out the keep-alive timeout.
     res.once("finish", () => {
-      if (!stopping) return;
+      if (!stopping.signal.aborted) return;
 
       server.closeIdleConnections();
     });
 
-    const [error] = await mightThrow(respond(handler, incoming, res));
+    const [error] = await mightThrow(respond(handle, incoming, res));
 
     // null marks success. A handler can reject with undefined, which still
     // needs a 500.
@@ -304,7 +355,7 @@ export const serveWithNode = (port: number, handler: RequestHandler) => {
   // close() waits for in-flight requests. Idle keep-alive connections would hold
   // it open, so drop them too (Node does this itself from v19, Bun's does not).
   const stop = (force = false) => {
-    stopping = true;
+    stopping.abort();
 
     return new Promise<void>((resolve) => {
       server.close(() => resolve());
