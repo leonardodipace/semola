@@ -296,6 +296,41 @@ describe("Api.serve", () => {
     expect(await res.text()).toBe("");
   });
 
+  test("keeps a quiet SSE stream open while other requests time out", async () => {
+    const serve = Bun.serve;
+
+    spyOn(Bun, "serve").mockImplementation((options) => {
+      return serve(Object.assign(options, { idleTimeout: 1 }));
+    });
+
+    const api = createApi();
+    const idle = Promise.withResolvers<void>();
+
+    api.defineSSERoute({
+      path: "/events",
+      handler: async function* () {
+        yield { data: "first" };
+        await idle.promise;
+        yield { data: "later" };
+      },
+    });
+
+    api.defineRoute({
+      path: "/hang",
+      method: "GET",
+      handler: () => new Promise<Response>(() => {}),
+    });
+
+    server = await api.serve(0);
+
+    const events = await fetch(new URL("/events", server.url));
+
+    await expect(fetch(new URL("/hang", server.url))).rejects.toThrow();
+    idle.resolve();
+
+    expect(await events.text()).toBe("data: first\n\ndata: later\n\n");
+  }, 20_000);
+
   test("rejects at startup when routes are misconfigured", async () => {
     const api = createApi();
 
