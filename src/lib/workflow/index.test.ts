@@ -653,38 +653,41 @@ describe.skipIf(!SEMOLA_REDIS_URL)("workflow", () => {
     await wf.stop();
   });
 
-  test("heartbeats keep a step longer than lockTTL leased and in its slot", async () => {
+  test("heartbeats extend the lease, due time and slot of a running step", async () => {
     const redis = createRedis();
-    const order: string[] = [];
-
-    const options: WorkflowOptions<unknown, void> = {
-      name: `heartbeat-${crypto.randomUUID()}`,
+    const name = `heartbeat-${crypto.randomUUID()}`;
+    const { state, handler } = blockingStep();
+    const wf = defineWorkflow({
+      name,
       redis,
       ...fast,
-      lockTTL: 150,
-      concurrency: 1,
-      handler: async ({ executionId, step }) => {
-        await step("work", async () => {
-          order.push(`start:${executionId}`);
-          await sleep(500);
-          order.push(`end:${executionId}`);
-        });
-      },
-    };
-    const wf = defineWorkflow(options);
-    const other = replica(options);
+      lockTTL: 3000,
+      handler,
+    });
+
+    const readExpiries = async () => ({
+      lease: await redis.pexpiretime(`workflow:${name}:lease:long`),
+      due: Number(await redis.zscore(`workflow:${name}:due`, "long")),
+      slot: Number(await redis.zscore(`workflow:${name}:capacity:*`, "long")),
+    });
 
     await wf.start({}, { executionId: "long" });
-    await waitFor(() => order.includes("start:long"));
-    await wf.start({}, { executionId: "next" });
+    await waitFor(() => state.entered);
 
+    const before = await readExpiries();
+
+    await waitFor(async () => {
+      const after = await readExpiries();
+
+      if (after.lease <= before.lease) return false;
+      if (after.due <= before.due) return false;
+
+      return after.slot > before.slot;
+    });
+
+    state.released = true;
     await waitStatus(wf, "long", "completed");
-    await waitStatus(wf, "next", "completed");
 
-    // A lapsed lease re-runs "long"; a lapsed slot lets "next" in early.
-    expect(order).toEqual(["start:long", "end:long", "start:next", "end:next"]);
-
-    await other.stop();
     await wf.stop();
   });
 
